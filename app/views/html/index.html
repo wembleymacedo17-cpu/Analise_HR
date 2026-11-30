@@ -16,6 +16,20 @@
     <link rel="stylesheet" href="{{ url_for('static', filename='css/integracao_senior.css') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/dashboard_powerbi.css') }}">
     {% endif %}
+    <style>
+        .kpi-grid-root {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(430px, 1fr));
+            gap: 16px;
+            margin-bottom: 18px;
+        }
+        .kpi-grid-gestor {
+            display: grid;
+            grid-template-columns: 1fr;
+            gap: 16px;
+            margin-bottom: 18px;
+        }
+    </style>
 </head>
 <body>
 
@@ -179,30 +193,81 @@
         </div>
 
         <main class="container">
-            <section id="kpi-grid" class="premium-kpi-panel">
-                <div class="premium-kpi-header">Resumo Operacional de Faltas</div>
-                <div class="premium-kpi-rings">
-                    <div class="premium-kpi-ring-card ring-pendente">
-                        <span class="premium-kpi-num" id="kpi-pendentes">--</span>
-                        <span class="premium-kpi-lbl">Pendentes</span>
+            <!-- PAINÉIS DE RESUMO NA VISÃO GLOBAL (SEPARADOS POR DOMÍNIO) -->
+            <div id="kpi-grid" class="{{ 'kpi-grid-root' if perfil == 'ROOT' else 'kpi-grid-gestor' }}">
+
+                <!-- BLOCO 1: ANÁLISE DE FALTAS & HORA EXTRA -->
+                <section class="premium-kpi-panel" style="margin-bottom: 0; border-top: 4px solid #1e3a8a;">
+                    <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:10px;">
+                        <div class="premium-kpi-header" style="margin-bottom:0; color:#1e3a8a;">
+                            1 • Análise de Faltas &amp; Hora Extra
+                        </div>
+                        <span style="font-size:0.68rem; font-weight:800; text-transform:uppercase; letter-spacing:0.04em; background:#eff6ff; color:#1e40af; border:1px solid #bfdbfe; padding:3px 9px; border-radius:999px;">
+                            Ponto &amp; Cobertura
+                        </span>
                     </div>
-                    <div class="premium-kpi-ring-card ring-analisada">
-                        <span class="premium-kpi-num" id="kpi-analisadas">--</span>
-                        <span class="premium-kpi-lbl">Analisadas</span>
+                    <div class="premium-kpi-rings">
+                        <div class="premium-kpi-ring-card ring-pendente">
+                            <span class="premium-kpi-num" id="kpi-pendentes">--</span>
+                            <span class="premium-kpi-lbl">Pendentes</span>
+                        </div>
+                        <div class="premium-kpi-ring-card ring-analisada">
+                            <span class="premium-kpi-num" id="kpi-analisadas">--</span>
+                            <span class="premium-kpi-lbl">Analisadas</span>
+                        </div>
+                        {% if perfil == 'ROOT' %}
+                        <div class="premium-kpi-ring-card ring-info">
+                            <span class="premium-kpi-num" id="kpi-gestores">--</span>
+                            <span class="premium-kpi-lbl">Gestores Ativos</span>
+                        </div>
+                        <div class="premium-kpi-ring-card ring-neutro">
+                            <span class="premium-kpi-num" id="kpi-convites">--</span>
+                            <span class="premium-kpi-lbl">Convites Ativos</span>
+                        </div>
+                        {% endif %}
                     </div>
-                    {% if perfil == 'ROOT' %}
-                    <div class="premium-kpi-ring-card ring-info">
-                        <span class="premium-kpi-num" id="kpi-gestores">--</span>
-                        <span class="premium-kpi-lbl">Gestores Ativos</span>
+                    <div class="premium-kpi-footer-pill">Controle de Absenteísmo e Hora Extra • FUNFARME</div>
+                </section>
+
+                {% if perfil == 'ROOT' %}
+                <!-- BLOCO 2: MAPA ASSISTENCIAL & CENSO HOSPITALAR (DOMÍNIO SEPARADO) -->
+                <section class="premium-kpi-panel" style="margin-bottom: 0; border-top: 4px solid #059669; background: linear-gradient(180deg, #f0fdf4 0%, #ffffff 36%);">
+                    <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:10px;">
+                        <div class="premium-kpi-header" style="margin-bottom:0; color:#065f46;">
+                            2 • Mapa Assistencial &amp; Censo MV
+                        </div>
+                        <span style="font-size:0.68rem; font-weight:800; text-transform:uppercase; letter-spacing:0.04em; background:#ecfdf5; color:#047857; border:1px solid #a7f3d0; padding:3px 9px; border-radius:999px;">
+                            Leitos &amp; Dimensionamento
+                        </span>
                     </div>
-                    <div class="premium-kpi-ring-card ring-neutro">
-                        <span class="premium-kpi-num" id="kpi-convites">--</span>
-                        <span class="premium-kpi-lbl">Convites Ativos</span>
+                    <div class="premium-kpi-rings">
+                        <div class="premium-kpi-ring-card ring-analisada">
+                            <span class="premium-kpi-num" id="vg-mkpi-programadas">--</span>
+                            <span class="premium-kpi-lbl">Programadas</span>
+                        </div>
+                        <div class="premium-kpi-ring-card ring-pendente">
+                            <span class="premium-kpi-num" id="vg-mkpi-pendentes">--</span>
+                            <span class="premium-kpi-lbl">Pend. Envio</span>
+                        </div>
+                        <div class="premium-kpi-ring-card ring-info">
+                            <span class="premium-kpi-num" id="vg-mkpi-internados">--</span>
+                            <span class="premium-kpi-lbl">Internados</span>
+                        </div>
+                        <div class="premium-kpi-ring-card ring-neutro">
+                            <span class="premium-kpi-num" id="vg-mkpi-leitos">--</span>
+                            <span class="premium-kpi-lbl">Leitos Op/Vag</span>
+                        </div>
+                        <div class="premium-kpi-ring-card ring-info">
+                            <span class="premium-kpi-num" id="vg-mkpi-colaboradores">--</span>
+                            <span class="premium-kpi-lbl">Equipe Efetiva</span>
+                        </div>
                     </div>
-                    {% endif %}
-                </div>
-                <div class="premium-kpi-footer-pill">Monitoramento em tempo real • FUNFARME</div>
-            </section>
+                    <div class="premium-kpi-footer-pill" id="vg-mkpi-footer" style="background:#ecfdf5; color:#065f46; border:1px solid #a7f3d0;">
+                        Dimensionamento Assistencial em Tempo Real • FUNFARME
+                    </div>
+                </section>
+                {% endif %}
+            </div>
 
             <!-- TELA 1: VISÃO GLOBAL / ANÁLISE DE FALTAS -->
             {% include 'visao_global.html' %}
@@ -234,7 +299,7 @@
         </main>
     </div>
 
-    <!-- MODAL MEU PERFIL (CENTROS DE CUSTO VINCULADOS + ALTERAR SENHA) -->
+    <!-- MODAL MEU PERFIL -->
     <div id="modal-meu-perfil" class="modal-backdrop">
         <div class="modal-card" style="max-width: 500px;" onclick="event.stopPropagation()">
             <div class="modal-header">
@@ -335,7 +400,7 @@
 
     <div id="toast-msg" class="toast"></div>
 
-    <!-- MODAL DE ALERTA DE SEGURANÇA E EXPIRAÇÃO DE SESSÃO COM CONTADOR DE 30S -->
+    <!-- MODAL DE ALERTA DE SEGURANÇA -->
     <div id="modal-sessao-derrubada" style="display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(15, 23, 42, 0.90); backdrop-filter: blur(10px); z-index: 999999; align-items: center; justify-content: center;">
         <div style="background: #1e293b; border: 1px solid #ef4444; border-radius: 16px; padding: 32px 24px; max-width: 430px; width: 92%; text-align: center; box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.6);">
             <div style="background: rgba(239, 68, 68, 0.15); width: 64px; height: 64px; border-radius: 50%; display: flex; align-items: center; justify-content: center; margin: 0 auto 16px auto; border: 1px solid rgba(239, 68, 68, 0.3);">
@@ -644,14 +709,17 @@
             if (btn) btn.classList.add("active");
 
             const kpiGrid = document.getElementById("kpi-grid");
-            if (kpiGrid) kpiGrid.style.display = (idAba === "aba-faltas") ? "block" : "none";
+            if (kpiGrid) kpiGrid.style.display = (idAba === "aba-faltas") ? "grid" : "none";
 
             if (window.innerWidth <= 920) {
                 document.getElementById("sidebar").classList.remove("open");
                 document.getElementById("sidebar-overlay").classList.remove("open");
             }
 
-            if (idAba === "aba-faltas" && typeof carregarFaltas === "function") carregarFaltas();
+            if (idAba === "aba-faltas") {
+                if (typeof carregarFaltas === "function") carregarFaltas();
+                carregarMetricasRoot();
+            }
             else if (idAba === "aba-mapa-assistencial" && typeof carregarMapaAssistencial === "function") carregarMapaAssistencial();
             else if (idAba === "aba-convites" && typeof carregarCentrosCusto === "function") carregarCentrosCusto();
             else if (idAba === "aba-gestores" && typeof carregarGestores === "function") carregarGestores();
@@ -728,16 +796,45 @@
             return listaCCsGlobal;
         }
 
+        function atualizarCardsAssistenciaisVisaoGlobal(dadosMapa) {
+            if (!dadosMapa || !dadosMapa.resumo) return;
+            const r = dadosMapa.resumo;
+            const elProg = document.getElementById("vg-mkpi-programadas");
+            if (elProg) elProg.innerText = `${r.unidades_programadas}/${r.total_unidades}`;
+            const elPend = document.getElementById("vg-mkpi-pendentes");
+            if (elPend) elPend.innerText = r.unidades_pendentes;
+            const elInt = document.getElementById("vg-mkpi-internados");
+            if (elInt) elInt.innerText = r.total_internados;
+            const elLeit = document.getElementById("vg-mkpi-leitos");
+            if (elLeit) elLeit.innerText = `${r.total_leitos_operacionais}/${r.total_leitos_vagos}`;
+            const elCol = document.getElementById("vg-mkpi-colaboradores");
+            if (elCol) elCol.innerText = r.total_colab_efetivos;
+            const elFoot = document.getElementById("vg-mkpi-footer");
+            if (elFoot) {
+                elFoot.innerText = `Ref.: ${dadosMapa.data_br} (${dadosMapa.turno})` +
+                    (r.censo_atualizado_em ? ` • Censo MV: ${r.censo_atualizado_em}` : "");
+            }
+        }
+
         async function carregarMetricasRoot() {
             if (PERFIL_LOGADO !== "ROOT") return;
-            const res = await fetch("/api/dashboard/metricas");
-            const d = await res.json();
-            if (d.sucesso) {
-                document.getElementById("kpi-pendentes").innerText = d.kpis.pendentes;
-                document.getElementById("kpi-analisadas").innerText = d.kpis.analisadas;
-                document.getElementById("kpi-gestores").innerText = d.kpis.gestores_ativos;
-                document.getElementById("kpi-convites").innerText = d.kpis.convites_disponiveis;
-            }
+            try {
+                const [resFaltas, resMapa] = await Promise.all([
+                    fetch("/api/dashboard/metricas", { cache: "no-store" }),
+                    fetch("/api/root/mapa-assistencial", { cache: "no-store" })
+                ]);
+                const dF = await resFaltas.json();
+                if (dF.sucesso) {
+                    document.getElementById("kpi-pendentes").innerText = dF.kpis.pendentes;
+                    document.getElementById("kpi-analisadas").innerText = dF.kpis.analisadas;
+                    document.getElementById("kpi-gestores").innerText = dF.kpis.gestores_ativos;
+                    document.getElementById("kpi-convites").innerText = dF.kpis.convites_disponiveis;
+                }
+                const dM = await resMapa.json();
+                if (dM.sucesso) {
+                    atualizarCardsAssistenciaisVisaoGlobal(dM);
+                }
+            } catch (_) {}
         }
 
         document.addEventListener("DOMContentLoaded", () => {

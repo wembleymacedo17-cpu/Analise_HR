@@ -352,3 +352,24 @@ class LeitoFisicoUnidade(Base):
     qtd_leitos_pcp = Column(Integer, default=0, nullable=False)
     total_leitos = Column(Integer, default=0, nullable=False)
     atualizado_em = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False)    
+
+
+class MapaAssistencialUnidadeConfig(Base):
+    """
+    Controla quais unidades/centros de custo do Censo aparecem no Mapa Assistencial.
+    Permite ao ROOT ligar/desligar setores sazonais ou desativados.
+    """
+    __tablename__ = "mapa_assistencial_unidades_config"
+    __table_args__ = (
+        Index("ix_mapa_un_cfg_ativo", "ativo_mapa"),
+    )
+
+    id = Column(Integer, primary_key=True)
+    nome_unidade = Column(String(180), unique=True, nullable=False, index=True)
+    ativo_mapa = Column(Boolean, default=True, nullable=False)
+    atualizado_em = Column(
+        DateTime(timezone=True),
+        default=lambda: datetime.now(timezone.utc),
+        nullable=False,
+    )
+    

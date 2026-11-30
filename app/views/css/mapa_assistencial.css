@@ -1,112 +1,190 @@
 /* ==========================================================================
-   MAPA ASSISTENCIAL (VISÃO ARQUITETÔNICA DO PRÉDIO POR ANDAR E BLOCO - ROOT)
+   MAPA ASSISTENCIAL (MENU PREMIUM + ESTRUTURA POR ANDAR + MATRIZ DE CRITICIDADE)
    ========================================================================== */
 
-.mapa-toolbar-card {
-    background: #ffffff;
-    border: 1px solid #e2e8f0;
-    border-radius: 16px;
+.mapa-toolbar-premium {
+    background: linear-gradient(180deg, #ffffff 0%, #f8fafc 100%);
+    border: 1px solid #dbe4f0;
+    border-radius: 18px;
     padding: 18px 20px;
     margin-bottom: 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    box-shadow: 0 10px 28px -12px rgba(15, 23, 42, 0.12), inset 0 1px 0 #ffffff;
+}
+
+.mapa-header-row {
+    width: 100%;
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
-    gap: 14px;
-    box-shadow: 0 4px 16px rgba(15, 23, 42, 0.04);
+    gap: 12px;
+    padding-bottom: 13px;
+    border-bottom: 1px solid #e2e8f0;
 }
 
-.mapa-filtros-grupo {
+.mapa-view-switcher {
+    display: inline-flex;
+    background: #0f172a;
+    padding: 4px;
+    border-radius: 13px;
+    gap: 4px;
+    box-shadow: 0 6px 16px rgba(15, 23, 42, 0.18);
+}
+
+.mapa-view-btn {
+    border: none;
+    background: transparent;
+    color: #94a3b8;
+    font-size: 0.78rem;
+    font-weight: 700;
+    padding: 8px 14px;
+    border-radius: 9px;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    transition: all 0.18s ease;
+}
+
+.mapa-view-btn:hover {
+    color: #ffffff;
+}
+
+.mapa-view-btn.active {
+    background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%);
+    color: #ffffff;
+    box-shadow: 0 3px 10px rgba(37, 99, 235, 0.42);
+}
+
+/* BARRA DE FILTROS PREMIUM */
+.mapa-filtros-premium-bar {
+    width: 100%;
     display: flex;
     flex-wrap: wrap;
     align-items: center;
+    justify-content: space-between;
     gap: 10px;
 }
 
-.mapa-complexo-tabs {
+.mapa-filter-pill-group {
     display: inline-flex;
-    background: #f1f5f9;
+    background: #eef2f6;
     padding: 4px;
-    border-radius: 11px;
-    border: 1px solid #e2e8f0;
-    gap: 4px;
+    border-radius: 12px;
+    border: 1px solid #dce4ee;
+    gap: 3px;
 }
 
 .mapa-comp-btn {
     border: none;
     background: transparent;
     color: #475569;
-    font-size: 0.8rem;
+    font-size: 0.79rem;
     font-weight: 700;
     padding: 7px 14px;
-    border-radius: 8px;
+    border-radius: 9px;
     cursor: pointer;
     transition: all 0.18s ease;
+}
+
+.mapa-comp-btn:hover {
+    color: #1e3a8a;
 }
 
 .mapa-comp-btn.active {
     background: #1e3a8a;
     color: #ffffff;
-    box-shadow: 0 3px 10px rgba(30, 58, 138, 0.25);
+    box-shadow: 0 3px 10px rgba(30, 58, 138, 0.28);
 }
 
-.mapa-legenda-row {
+.mapa-filtros-controls {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 12px;
-    font-size: 0.75rem;
-    font-weight: 700;
-    color: #475569;
+    gap: 8px;
 }
 
-.mapa-leg-item {
+.mapa-premium-input,
+.mapa-premium-select {
+    height: 36px;
+    padding: 0 12px;
+    border-radius: 11px;
+    border: 1px solid #cbd5e1;
+    background: #ffffff;
+    color: #0f172a;
+    font-size: 0.8rem;
+    font-weight: 600;
+    outline: none;
+    transition: border-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.mapa-premium-input:focus,
+.mapa-premium-select:focus {
+    border-color: #2563eb;
+    box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.14);
+}
+
+.mapa-search-wrap {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+}
+
+.mapa-search-wrap svg {
+    position: absolute;
+    left: 11px;
+    color: #64748b;
+    pointer-events: none;
+}
+
+.mapa-premium-search {
+    height: 36px;
+    width: 185px;
+    padding: 0 12px 0 32px;
+    border-radius: 11px;
+    border: 1px solid #cbd5e1;
+    background: #ffffff;
+    color: #0f172a;
+    font-size: 0.8rem;
+    font-weight: 600;
+    outline: none;
+    transition: border-color 0.16s ease, box-shadow 0.16s ease, width 0.2s ease;
+}
+
+.mapa-premium-search:focus {
+    width: 215px;
+    border-color: #2563eb;
+    box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.14);
+}
+
+.mapa-btn-refresh {
+    height: 36px;
+    padding: 0 15px;
+    border: none;
+    border-radius: 11px;
+    background: linear-gradient(135deg, #1d4ed8 0%, #1e3a8a 100%);
+    color: #ffffff;
+    font-size: 0.8rem;
+    font-weight: 700;
     display: inline-flex;
     align-items: center;
     gap: 6px;
+    cursor: pointer;
+    box-shadow: 0 4px 12px rgba(29, 78, 216, 0.26);
+    transition: transform 0.15s ease, box-shadow 0.15s ease;
 }
 
-.mapa-leg-dot {
-    width: 10px;
-    height: 10px;
-    border-radius: 50%;
+.mapa-btn-refresh:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 6px 16px rgba(29, 78, 216, 0.34);
 }
 
-/* KPIs EXECUTIVOS DO HOSPITAL */
-.mapa-kpis-bar {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
-    gap: 12px;
-    margin-bottom: 20px;
-}
-
-.mapa-kpi-mini {
-    background: #ffffff;
-    border: 1px solid #e2e8f0;
-    border-radius: 14px;
-    padding: 14px 16px;
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.03);
-}
-
-.mapa-kpi-mini span {
-    font-size: 0.7rem;
-    font-weight: 800;
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
-    color: #64748b;
-}
-
-.mapa-kpi-mini strong {
-    font-size: 1.55rem;
-    font-weight: 800;
-    color: #0f172a;
-    font-variant-numeric: tabular-nums;
-}
-
-/* FACHADA DO PRÉDIO (ESTILO CORTE ARQUITETÔNICO DA IMAGEM) */
+/* ==========================================================================
+   MODO 1: FACHADA DO PRÉDIO (ESTRUTURA POR ANDAR E BLOCO)
+   ========================================================================== */
 .predio-wrapper {
     background: #e2e8f0;
     border: 3px solid #cbd5e1;
@@ -180,7 +258,6 @@
     }
 }
 
-/* PLACA LATERAL DO ANDAR */
 .andar-badge-col {
     border-radius: 12px;
     padding: 12px 8px;
@@ -216,7 +293,6 @@
     font-weight: 700;
 }
 
-/* COLUNAS DE BLOCOS DENTRO DO ANDAR */
 .andar-blocos-grid {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
@@ -244,7 +320,6 @@
     background: #1e3a8a;
 }
 
-/* CORES DOS CABEÇALHOS DE BLOCO IGUAIS À IMAGEM */
 .bloco-header-bar.bl-BLOCO_A { background: linear-gradient(90deg, #1e3a8a, #1d4ed8); }
 .bloco-header-bar.bl-BLOCO_B { background: linear-gradient(90deg, #365314, #4d7c0f); }
 .bloco-header-bar.bl-BLOCO_C { background: linear-gradient(90deg, #9a3412, #c2410c); }
@@ -264,7 +339,6 @@
     background: linear-gradient(180deg, #f8fafc 0%, #f1f5f9 100%);
 }
 
-/* CARD INTERATIVO DA UNIDADE DENTRO DO BLOCO */
 .unidade-room-card {
     background: #ffffff;
     border: 1.5px solid #cbd5e1;
@@ -283,10 +357,10 @@
     box-shadow: 0 8px 18px rgba(15, 23, 42, 0.12);
 }
 
-.unidade-room-card.st-NORMAL { border-left-color: #10b981; }
-.unidade-room-card.st-ATENCAO { border-left-color: #f59e0b; background: #fffbeb; }
-.unidade-room-card.st-CRITICO { border-left-color: #ef4444; background: #fef2f2; }
-.unidade-room-card.st-PENDENTE { border-left-color: #94a3b8; background: #f8fafc; opacity: 0.92; }
+.unidade-room-card.risco-BAIXO { border-left-color: #10b981; }
+.unidade-room-card.risco-MEDIO { border-left-color: #f59e0b; background: #fffbeb; }
+.unidade-room-card.risco-ALTO  { border-left-color: #ef4444; background: #fef2f2; }
+.unidade-room-card.risco-PENDENTE { border-left-color: #94a3b8; background: #f8fafc; opacity: 0.92; }
 
 .room-top-line {
     display: flex;
@@ -353,4 +427,190 @@
     height: 100%;
     border-radius: 999px;
     transition: width 0.3s ease;
+}
+
+/* ==========================================================================
+   MODO 2: MATRIZ DE CRITICIDADE (NOME COMPLETO DO CC EM 2 LINHAS + BARRAS)
+   ========================================================================== */
+.matriz-board-card {
+    background: #0f172a;
+    border: 1px solid #1e293b;
+    border-radius: 18px;
+    padding: 18px 20px;
+    box-shadow: 0 18px 38px -15px rgba(15, 23, 42, 0.45);
+    color: #f8fafc;
+}
+
+.matriz-board-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding-bottom: 14px;
+    margin-bottom: 16px;
+    border-bottom: 1px solid rgba(148, 163, 184, 0.16);
+}
+
+.matriz-board-kicker {
+    display: block;
+    font-size: 0.68rem;
+    font-weight: 800;
+    letter-spacing: 0.08em;
+    color: #38bdf8;
+}
+
+.matriz-board-title {
+    margin: 2px 0 0 0;
+    font-size: 1.05rem;
+    font-weight: 800;
+    color: #ffffff;
+}
+
+.matriz-dots-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(168px, 1fr));
+    gap: 10px;
+}
+
+.matriz-dot-node {
+    appearance: none;
+    background: #162033;
+    border: 1.5px solid #334155;
+    border-radius: 14px;
+    padding: 10px 10px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    cursor: pointer;
+    transition: transform 0.14s ease, box-shadow 0.14s ease, border-color 0.14s ease;
+    text-align: center;
+}
+
+.matriz-dot-node:hover {
+    transform: translateY(-2px) scale(1.02);
+    box-shadow: 0 8px 20px rgba(0, 0, 0, 0.42);
+    z-index: 2;
+}
+
+.matriz-dot-node.is-below-75 {
+    opacity: 0.48;
+}
+
+.dot-node-top {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+}
+
+.dot-circle-indicator {
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    display: inline-block;
+    flex-shrink: 0;
+}
+
+.dot-risk-tag {
+    font-size: 0.62rem;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+}
+
+.dot-cols-stage {
+    width: 100%;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px;
+    background: rgba(15, 23, 42, 0.65);
+    border: 1px solid rgba(148, 163, 184, 0.14);
+    border-radius: 9px;
+    padding: 6px 6px 5px 6px;
+}
+
+.dot-cols-stage.single-col {
+    grid-template-columns: 1fr;
+}
+
+.dot-cols-stage.single-col .dot-col-track {
+    width: 24px;
+}
+
+.dot-col-box {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 3px;
+}
+
+.dot-col-val {
+    font-size: 0.74rem;
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
+    line-height: 1;
+}
+
+.dot-col-track {
+    width: 16px;
+    height: 36px;
+    background: rgba(30, 41, 59, 0.95);
+    border: 1px solid rgba(148, 163, 184, 0.22);
+    border-radius: 5px;
+    display: flex;
+    align-items: flex-end;
+    overflow: hidden;
+    padding: 1px;
+}
+
+.dot-col-fill {
+    width: 100%;
+    border-radius: 3px;
+    transition: height 0.3s ease;
+}
+
+.dot-col-lbl {
+    font-size: 0.54rem;
+    font-weight: 800;
+    color: #94a3b8;
+    letter-spacing: 0.03em;
+    line-height: 1;
+}
+
+.dot-node-label {
+    font-size: 0.7rem;
+    font-weight: 700;
+    color: #f1f5f9;
+    line-height: 1.25;
+    width: 100%;
+    min-height: 2.5em;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    word-break: break-word;
+}
+
+/* BORDA DO CARTÃO COERENTE COM A CLASSIFICAÇÃO EXIBIDA NO TOPO */
+.matriz-dot-node.risco-borda-ALTO {
+    border-color: rgba(239, 68, 68, 0.85);
+    box-shadow: inset 0 0 0 1px rgba(239, 68, 68, 0.24);
+}
+
+.matriz-dot-node.risco-borda-MEDIO {
+    border-color: rgba(245, 158, 11, 0.82);
+    box-shadow: inset 0 0 0 1px rgba(245, 158, 11, 0.2);
+}
+
+.matriz-dot-node.risco-borda-BAIXO {
+    border-color: rgba(16, 185, 129, 0.78);
+    box-shadow: inset 0 0 0 1px rgba(16, 185, 129, 0.18);
+}
+
+.matriz-dot-node.risco-borda-PENDENTE {
+    background: rgba(30, 41, 59, 0.55);
+    border-color: #334155;
+    opacity: 0.75;
 }

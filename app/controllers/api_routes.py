@@ -15,9 +15,10 @@ from app.models.models import (
     Colaborador, CentroCusto, Cargo, Usuario, UsuarioCentroCusto,
     ConviteAcesso, ConviteCentroCusto, OcorrenciaFalta, AnaliseFalta,
     LogEnvioEmail, HistoricoAnaliseDesfeita,
-    CensoInternacaoUnidade, ProgramacaoAssistencial, RemanejamentoAssistencial,LeitoFisicoUnidade,
-    CoordenadorSupervisor
+    CensoInternacaoUnidade, ProgramacaoAssistencial, RemanejamentoAssistencial, LeitoFisicoUnidade,
+    CoordenadorSupervisor, MapaAssistencialUnidadeConfig
 )
+
 #---------------------------------------------------------------------------------------------------------------------
 from app.services.etl_estrutura import ETLEstruturaSenior
 from app.services.etl_faltas import ETLFaltasDiario
@@ -2845,7 +2846,8 @@ def _classificar_unidade_predio(nome_unidade: str) -> dict:
 def root_mapa_assistencial():
     """
     Consolida o Censo em tempo real (CENSO_FUNFARME.XLSX) com os resumos enviados
-    na Programação Assistencial por Data e Turno para a visão arquitetônica do ROOT.
+    na Programação Assistencial por Data e Turno para a visão arquitetônica do ROOT,
+    respeitando as unidades habilitadas na Configuração Global (Mapeamento de CC).
     """
     if session.get('usuario_perfil') != 'ROOT':
         return jsonify({'sucesso': False, 'mensagem': 'Acesso negado.'}), 403
@@ -2863,13 +2865,27 @@ def root_mapa_assistencial():
 
     db = get_db()
 
-    unidades_censo = (
+    # Lê configurações de visibilidade do Mapa Assistencial (unidades sem registro assumem True)
+    try:
+        configs_mapa = {
+            cfg.nome_unidade: bool(cfg.ativo_mapa)
+            for cfg in db.query(MapaAssistencialUnidadeConfig).all()
+        }
+    except Exception:
+        db.rollback()
+        configs_mapa = {}
+
+    unidades_censo_todas = (
         db.query(CensoInternacaoUnidade)
         .order_by(CensoInternacaoUnidade.nome_unidade.asc())
         .all()
     )
+    unidades_censo = [
+        u for u in unidades_censo_todas
+        if configs_mapa.get(u.nome_unidade, True)
+    ]
 
-    programacoes = (
+    programacoes_todas = (
         db.query(ProgramacaoAssistencial)
         .options(
             joinedload(ProgramacaoAssistencial.gestor).joinedload(Usuario.colaborador),
@@ -2881,6 +2897,10 @@ def root_mapa_assistencial():
         )
         .all()
     )
+    programacoes = [
+        p for p in programacoes_todas
+        if configs_mapa.get(p.nome_unidade, True)
+    ]
     prog_por_unidade = {p.nome_unidade: p for p in programacoes}
 
     # Garante inclusão mesmo se alguma programação existir para unidade ausente no censo atual
@@ -2904,7 +2924,7 @@ def root_mapa_assistencial():
         'censo_atualizado_em': None,
     }
 
-    ultima_sync = max((u.atualizado_em for u in unidades_censo if u.atualizado_em), default=None)
+    ultima_sync = max((u.atualizado_em for u in unidades_censo_todas if u.atualizado_em), default=None)
     if ultima_sync:
         resumo_geral['censo_atualizado_em'] = (ultima_sync - timedelta(hours=3)).strftime('%d/%m/%Y %H:%M')
 
@@ -3056,7 +3076,7 @@ def root_mapa_assistencial():
         'turno': turno,
         'resumo': resumo_geral,
         'complexos': complexos_ordenados,
-    }), 200 
+    }), 200
 
 
 def _normalizar_texto_setor(texto: str) -> str:
@@ -3345,3 +3365,124 @@ def upload_planilha_leitos_root():
     except Exception as e:
         db.rollback()
         return jsonify({'sucesso': False, 'mensagem': f'Erro ao importar planilha: {str(e)}'}), 500
+
+
+@api_bp.route('/root/configuracao-global/mapeamento-cc', methods=['GET'])
+def listar_mapeamento_cc_mapa():
+    """Retorna todas as unidades agrupadas por Complexo e Andar com o status da chavinha do Mapa Assistencial."""
+    if session.get('usuario_perfil') != 'ROOT':
+        return jsonify({'sucesso': False, 'mensagem': 'Acesso negado.'}), 403
+
+    db = get_db()
+
+    nomes_censo = {r[0] for r in db.query(CensoInternacaoUnidade.nome_unidade).all() if r[0]}
+    nomes_prog = {r[0] for r in db.query(ProgramacaoAssistencial.nome_unidade).distinct().all() if r[0]}
+    configs_rows = db.query(MapaAssistencialUnidadeConfig).all()
+    configs_map = {c.nome_unidade: c for c in configs_rows}
+
+    todos_nomes = sorted(nomes_censo | nomes_prog | set(configs_map.keys()))
+
+    # Garante registro persistido para unidades novas descobertas no censo
+    agora = datetime.now(timezone.utc)
+    criou_novo = False
+    for nome_un in todos_nomes:
+        if nome_un not in configs_map:
+            novo_cfg = MapaAssistencialUnidadeConfig(
+                nome_unidade=nome_un,
+                ativo_mapa=True,
+                atualizado_em=agora,
+            )
+            db.add(novo_cfg)
+            configs_map[nome_un] = novo_cfg
+            criou_novo = True
+    if criou_novo:
+        db.commit()
+
+    censo_qtd_map = dict(
+        db.query(CensoInternacaoUnidade.nome_unidade, CensoInternacaoUnidade.qtd_internacao).all()
+    )
+
+    grupos = {}
+    for nome_un in todos_nomes:
+        meta = _classificar_unidade_predio(nome_un)
+        cfg = configs_map[nome_un]
+        chave_grupo = (meta['complexo'], meta['andar_cod'])
+        grp = grupos.setdefault(chave_grupo, {
+            'complexo': meta['complexo'],
+            'complexo_label': meta['complexo_label'],
+            'andar_cod': meta['andar_cod'],
+            'andar_label': meta['andar_label'],
+            'andar_ordem': meta['andar_ordem'],
+            'unidades': [],
+        })
+        grp['unidades'].append({
+            'nome_unidade': nome_un,
+            'ativo_mapa': bool(cfg.ativo_mapa),
+            'bloco_label': meta['bloco_label'],
+            'qtd_internacao_atual': int(censo_qtd_map.get(nome_un, 0)),
+            'atualizado_em': (
+                (cfg.atualizado_em - timedelta(hours=3)).strftime('%d/%m/%Y %H:%M')
+                if cfg.atualizado_em else '--'
+            ),
+        })
+
+    ordem_comp = {'HB': 1, 'HCM': 2, 'OUTROS': 3}
+    lista_grupos = sorted(
+        grupos.values(),
+        key=lambda g: (ordem_comp.get(g['complexo'], 9), -g['andar_ordem']),
+    )
+
+    total_ativas = sum(1 for c in configs_map.values() if c.ativo_mapa)
+
+    return jsonify({
+        'sucesso': True,
+        'total_unidades': len(todos_nomes),
+        'total_ativas': total_ativas,
+        'total_inativas': len(todos_nomes) - total_ativas,
+        'grupos': lista_grupos,
+    }), 200
+
+
+@api_bp.route('/root/configuracao-global/mapeamento-cc', methods=['PUT'])
+def atualizar_mapeamento_cc_mapa():
+    """Atualiza o status (ligado/desligado) de uma ou várias unidades no Mapa Assistencial."""
+    if session.get('usuario_perfil') != 'ROOT':
+        return jsonify({'sucesso': False, 'mensagem': 'Acesso negado.'}), 403
+
+    data = request.json or {}
+    itens = data.get('itens') or []
+    if not isinstance(itens, list) or not itens:
+        return jsonify({'sucesso': False, 'mensagem': 'Nenhuma alteração informada.'}), 400
+
+    db = get_db()
+    agora = datetime.now(timezone.utc)
+    try:
+        for item in itens:
+            nome_un = str(item.get('nome_unidade') or '').strip()
+            if not nome_un:
+                continue
+            ativo_val = bool(item.get('ativo_mapa'))
+
+            cfg = (
+                db.query(MapaAssistencialUnidadeConfig)
+                .filter(MapaAssistencialUnidadeConfig.nome_unidade == nome_un)
+                .first()
+            )
+            if not cfg:
+                db.add(MapaAssistencialUnidadeConfig(
+                    nome_unidade=nome_un,
+                    ativo_mapa=ativo_val,
+                    atualizado_em=agora,
+                ))
+            else:
+                cfg.ativo_mapa = ativo_val
+                cfg.atualizado_em = agora
+
+        db.commit()
+        return jsonify({
+            'sucesso': True,
+            'mensagem': 'Mapeamento do Mapa Assistencial atualizado com sucesso!',
+        }), 200
+    except Exception as e:
+        db.rollback()
+        return jsonify({'sucesso': False, 'mensagem': f'Erro ao salvar mapeamento: {str(e)}'}), 500    
