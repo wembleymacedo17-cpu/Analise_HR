@@ -372,4 +372,63 @@ class MapaAssistencialUnidadeConfig(Base):
         default=lambda: datetime.now(timezone.utc),
         nullable=False,
     )
-    
+
+class OcorrenciaCondutaAssistencial(Base):
+    """
+    Registro executivo (ROOT) de Ocorrências (Ausência / Cancelamento de Empréstimo)
+    e Conduta Aplicada por Unidade, Data e Turno no Mapa Assistencial.
+    """
+    __tablename__ = "ocorrencias_condutas_assistenciais"
+    __table_args__ = (
+        UniqueConstraint(
+            "nome_unidade", "data_programacao", "turno",
+            name="uq_ocorr_conduta_unidade_data_turno",
+        ),
+        CheckConstraint("turno IN ('DIURNO', 'NOTURNO')", name="ck_ocorr_conduta_turno"),
+        Index("ix_ocorr_conduta_data_turno", "data_programacao", "turno"),
+    )
+
+    id = Column(Integer, primary_key=True)
+    nome_unidade = Column(String(180), nullable=False, index=True)
+    data_programacao = Column(Date, nullable=False, index=True)
+    turno = Column(String(15), nullable=False)
+
+    # Checkboxes (podem ambos serem True simultaneamente)
+    ocorrencia_ausencia = Column(Boolean, default=False, nullable=False)
+    ocorrencia_cancelamento_emprestimo = Column(Boolean, default=False, nullable=False)
+
+    # Radio button único
+    conduta_tipo = Column(String(50), nullable=False)
+    conduta_label = Column(String(120), nullable=False)
+    conduta_detalhe = Column(Text, nullable=True)
+
+    registrado_por_id = Column(Integer, ForeignKey("usuarios.id", ondelete="RESTRICT"), nullable=False)
+    criado_em = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False)
+    atualizado_em = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False)
+
+    registrado_por = relationship("Usuario")    
+
+
+
+class CondutaAssistencialCatalogo(Base):
+    """
+    Catálogo dinâmico de Condutas gerenciável pelo ROOT na Configuração Global,
+    alimentando os radio buttons do Registro de Ocorrência no Mapa Assistencial.
+    """
+    __tablename__ = "condutas_assistenciais_catalogo"
+    __table_args__ = (
+        CheckConstraint(
+            "tipo_complemento IN ('NENHUM', 'SETORES_ORIGEM', 'TEXTO_LIVRE')",
+            name="ck_conduta_cat_complemento",
+        ),
+        Index("ix_conduta_cat_ativo_ordem", "ativo", "ordem"),
+    )
+
+    id = Column(Integer, primary_key=True)
+    codigo = Column(String(60), unique=True, nullable=False)
+    nome = Column(String(120), unique=True, nullable=False)
+    tipo_complemento = Column(String(25), default="NENHUM", nullable=False)
+    ordem = Column(Integer, default=10, nullable=False)
+    ativo = Column(Boolean, default=True, nullable=False)
+    criado_em = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False)
+    atualizado_em = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False)

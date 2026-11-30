@@ -10,16 +10,16 @@ from app import get_db
 import unicodedata
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
-#---------------------------------------------------------------------------------------------------------------------
+# ---------------------------------------------------------------------------------------------------------------------
 from app.models.models import (
     Colaborador, CentroCusto, Cargo, Usuario, UsuarioCentroCusto,
     ConviteAcesso, ConviteCentroCusto, OcorrenciaFalta, AnaliseFalta,
     LogEnvioEmail, HistoricoAnaliseDesfeita,
     CensoInternacaoUnidade, ProgramacaoAssistencial, RemanejamentoAssistencial, LeitoFisicoUnidade,
-    CoordenadorSupervisor, MapaAssistencialUnidadeConfig
+    CoordenadorSupervisor, MapaAssistencialUnidadeConfig, OcorrenciaCondutaAssistencial,
+    CondutaAssistencialCatalogo
 )
-
-#---------------------------------------------------------------------------------------------------------------------
+# ---------------------------------------------------------------------------------------------------------------------
 from app.services.etl_estrutura import ETLEstruturaSenior
 from app.services.etl_faltas import ETLFaltasDiario
 from app.services.notificador_email import NotificadorEmail
@@ -27,7 +27,7 @@ from app.services.cookie_service import CookieService
 import re
 from sqlalchemy import func, or_, text
 from app.services.etl_censo_local import persistir_censo_no_banco
-#---------------------------------------------------------------------------------------------------------------------
+# ---------------------------------------------------------------------------------------------------------------------
 from app.services.scheduler_service import (
     executar_task_faltas,
     executar_task_estrutura,
@@ -39,11 +39,9 @@ from app.services.scheduler_service import (
     limpar_logs_terminal,
     registrar_log,
 )
-#---------------------------------------------------------------------------------------------------------------------
-from  app.services.queries_senior  import PALAVRAS_PROIBIDAS_SQL,LISTA_COORDENACAO, LISTA_PLANTAO_ADM
-import os 
-
-
+# ---------------------------------------------------------------------------------------------------------------------
+from app.services.queries_senior import PALAVRAS_PROIBIDAS_SQL, LISTA_COORDENACAO, LISTA_PLANTAO_ADM, CONDUTAS_SEED_INICIAL
+import os
 
 
 api_bp = Blueprint('api', __name__, url_prefix='/api')
@@ -368,6 +366,7 @@ def alterar_propria_senha_api():
         print(f"❌ [ERRO ALTERAR SENHA] {e}")
         return jsonify({'sucesso': False, 'mensagem': f'Erro ao alterar senha: {str(e)}'}), 500
 
+
 # ==============================================================================
 # BUSCA DE COLABORADOR PARA COBERTURA & TRANSFERÊNCIA DE CENTRO DE CUSTO
 # ==============================================================================
@@ -532,7 +531,6 @@ def buscar_ocorrencia_externa():
 
     rows = query.order_by(OcorrenciaFalta.data_ocorrencia.desc()).limit(300).all()
 
-    # 1 item por colaborador, usando a falta mais recente como referência
     agrupado = {}
     for r in rows:
         item = agrupado.get(r.colaborador_id)
@@ -540,7 +538,7 @@ def buscar_ocorrencia_externa():
             if len(agrupado) >= 15:
                 continue
             item = agrupado[r.colaborador_id] = {
-                'id': r.id,  # ocorrência de referência usada na rota mover-cc
+                'id': r.id,
                 'colaborador_id': r.colaborador_id,
                 'cracha': r.cracha,
                 'colaborador_nome': r.colaborador_nome,
@@ -567,7 +565,6 @@ def buscar_ocorrencia_externa():
         'ocorrencias': itens,
         'faltas': itens
     }), 200
-
 
 
 def _mapa_colaboradores_movimentados(db, colaborador_ids: set[int]) -> dict[int, dict]:
@@ -705,7 +702,6 @@ def mover_centro_custo_ocorrencia(ocorrencia_id):
 
             falta.centro_custo_id = novo_cc_id
 
-        # Garante registro da movimentação no histórico mesmo quando as faltas estavam pendentes
         if analises_desfeitas == 0:
             db.add(HistoricoAnaliseDesfeita(
                 ocorrencia_id=ocorrencia_ref.id,
@@ -836,6 +832,7 @@ def devolver_centro_custo_ocorrencia(ocorrencia_id):
     except Exception as e:
         db.rollback()
         return jsonify({'sucesso': False, 'mensagem': f'Erro ao devolver Centro de Custo: {str(e)}'}), 500
+
 
 @api_bp.route('/faltas', methods=['GET'])
 def listar_faltas():
@@ -979,6 +976,7 @@ def listar_faltas():
             'analisadas': kpi_map.get('ANALISADA', 0)
         }
     }), 200
+
 
 def _normalizar_nome_lista(texto: str) -> str:
     return unicodedata.normalize('NFC', str(texto or '')).strip()
@@ -1238,6 +1236,9 @@ def analisar_falta():
     db.commit()
 
     return jsonify({'sucesso': True, 'mensagem': 'Análise registrada com sucesso!'}), 200
+
+
+# ==============================================================================
 # ADMINISTRAÇÃO ROOT (VALIDAÇÃO CRACHÁ, CONVITES, GESTORES, ETL E MÉTRICAS)
 # ==============================================================================
 @api_bp.route('/colaboradores/<string:cracha>', methods=['GET'])
@@ -1315,7 +1316,6 @@ def validar_cracha_colaborador(cracha):
             'setor_atual': row.setor_atual
         }
     }), 200
-
 
 
 @api_bp.route('/visao-global/gestores', methods=['GET'])
@@ -1502,7 +1502,6 @@ def historico_movimentacoes_gestor(usuario_id):
     ccs_gestor = [uc.centro_custo_id for uc in user.centros_custo]
     eventos = []
 
-    # 1. Análises registradas nos CCs do gestor OU feitas diretamente por ele
     AutorUser = aliased(Usuario)
     AutorColab = aliased(Colaborador)
 
@@ -1563,7 +1562,6 @@ def historico_movimentacoes_gestor(usuario_id):
             'outro_perfil': outro_perfil,
         })
 
-    # 2. Análises desfeitas, transferências e devoluções de CC
     q_hist = (
         db.query(
             HistoricoAnaliseDesfeita.id,
@@ -2147,6 +2145,7 @@ def executar_etl():
     status_code = 200 if res.get('sucesso') else 500
     return jsonify(res), status_code
 
+
 @api_bp.route('/etl/agendamentos', methods=['GET'])
 def listar_agendamentos_etl():
     if session.get('usuario_perfil') != 'ROOT':
@@ -2191,8 +2190,6 @@ def terminal_logs_etl():
     return jsonify({'sucesso': True, **dados}), 200
 
 
-
-
 @api_bp.route('/etl/sql/schema', methods=['GET'])
 def obter_schema_sql_autocomplete():
     """Retorna tabelas e colunas do PostgreSQL (public) para o IntelliSense do Console SQL."""
@@ -2229,11 +2226,9 @@ def executar_sql_console():
     if not sql_raw:
         return jsonify({'sucesso': False, 'mensagem': 'Digite uma consulta SELECT antes de executar.'}), 400
 
-    # Remove comentários SQL (-- e /* */) apenas para validar comandos ocultos
     sql_sem_comentarios = re.sub(r'--.*?$|/\*.*?\*/', '', sql_raw, flags=re.MULTILINE | re.DOTALL).strip()
     sql_limpo = sql_sem_comentarios.rstrip(';').strip()
 
-    # Bloqueia múltiplas queries encadeadas com ';'
     if ';' in sql_limpo:
         return jsonify({
             'sucesso': False,
@@ -2258,7 +2253,6 @@ def executar_sql_console():
 
     db = get_db()
     try:
-        # Garante transação estritamente somente-leitura no PostgreSQL
         db.execute(text("SET TRANSACTION READ ONLY"))
         result = db.execute(text(sql_limpo))
 
@@ -2319,6 +2313,7 @@ def dashboard_metricas():
         }
     }), 200
 
+
 @api_bp.route('/dashboard/powerbi-url', methods=['GET'])
 def obter_url_powerbi():
     if session.get('usuario_perfil') != 'ROOT':
@@ -2328,6 +2323,7 @@ def obter_url_powerbi():
         'sucesso': True,
         'url': 'https://app.powerbi.com/view?r=eyJrIjoiMjAwNDc1ZTEtYzQ3OC00MTUyLWI4NjMtOTJhZDEwNDczNDdjIiwidCI6ImNlMDNjMzhjLTgxYjYtNDdmNC1hMTZmLTk4MWZmMWQzMjU3MCJ9'
     }), 200
+
 
 # ==============================================================================
 # PROGRAMAÇÃO ASSISTENCIAL (GESTOR) & SINCRONIZAÇÃO CENSO
@@ -2724,6 +2720,7 @@ def historico_programacao_assistencial():
 
     return jsonify({'sucesso': True, 'relatorios': relatorios}), 200
 
+
 @api_bp.route('/censo/sincronizar', methods=['POST'])
 def sincronizar_censo_unidades():
     """Recebe o resumo agrupado da planilha CENSO_FUNFARME.XLSX enviado pela VM da TI."""
@@ -2758,6 +2755,7 @@ def sincronizar_censo_unidades():
         registrar_log(f"❌ [CENSO] Erro na sincronização: {str(e)}", nivel="ERROR", origem="CENSO")
         return jsonify({'sucesso': False, 'mensagem': f'Erro ao sincronizar censo: {str(e)}'}), 500
 
+
 def _remover_acentos_upper(texto: str) -> str:
     nfd = unicodedata.normalize('NFD', str(texto or '').upper().strip())
     return ''.join(c for c in nfd if unicodedata.category(c) != 'Mn')
@@ -2770,7 +2768,6 @@ def _classificar_unidade_predio(nome_unidade: str) -> dict:
     """
     un = _remover_acentos_upper(nome_unidade)
 
-    # 1. Complexo Hospitalar
     if un.startswith('HCM'):
         complexo = 'HCM'
         complexo_label = 'HCM • Hospital da Criança e Maternidade'
@@ -2781,7 +2778,6 @@ def _classificar_unidade_predio(nome_unidade: str) -> dict:
         complexo = 'OUTROS'
         complexo_label = 'Unidades Externas / Ambulatórios / ICA'
 
-    # 2. Andar
     if re.search(r'\b(SS|SSOLO|SUBSOLO)\b', un) or '-SS-' in un:
         andar_cod = 'SUBSOLO'
         andar_label = 'SUBSOLO'
@@ -2796,13 +2792,12 @@ def _classificar_unidade_predio(nome_unidade: str) -> dict:
             num = int(m_andar.group(1))
             andar_cod = f'{num}_ANDAR'
             andar_label = f'{num}º ANDAR'
-            andar_ordem = num + 1  # 2 a 9
+            andar_ordem = num + 1
         else:
             andar_cod = 'SEM_ANDAR'
             andar_label = 'ALAS ESPECIAIS'
             andar_ordem = -1
 
-    # 3. Bloco / Ala
     m_bloco = re.search(r'\bBL(?:OCO)?\.?\s*([A-E])\b', un)
     if m_bloco:
         letra = m_bloco.group(1)
@@ -2842,12 +2837,34 @@ def _classificar_unidade_predio(nome_unidade: str) -> dict:
     }
 
 
+def _garantir_tabela_ocorrencia_conduta(db):
+    """Garante que a tabela exista no PostgreSQL com as colunas exatas."""
+    db.execute(text("""
+        CREATE TABLE IF NOT EXISTS ocorrencias_condutas_assistenciais (
+            id SERIAL PRIMARY KEY,
+            nome_unidade VARCHAR(180) NOT NULL,
+            data_programacao DATE NOT NULL,
+            turno VARCHAR(15) NOT NULL,
+            ocorrencia_ausencia BOOLEAN NOT NULL DEFAULT FALSE,
+            ocorrencia_cancelamento_emprestimo BOOLEAN NOT NULL DEFAULT FALSE,
+            conduta_tipo VARCHAR(60) NOT NULL,
+            conduta_label VARCHAR(120) NOT NULL,
+            conduta_detalhe TEXT NULL,
+            registrado_por_id INTEGER NOT NULL,
+            criado_em TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+            atualizado_em TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+            CONSTRAINT uq_ocorr_conduta_unidade_data_turno UNIQUE (nome_unidade, data_programacao, turno)
+        );
+    """))
+    db.commit()
+
+
 @api_bp.route('/root/mapa-assistencial', methods=['GET'])
 def root_mapa_assistencial():
     """
     Consolida o Censo em tempo real (CENSO_FUNFARME.XLSX) com os resumos enviados
     na Programação Assistencial por Data e Turno para a visão arquitetônica do ROOT,
-    respeitando as unidades habilitadas na Configuração Global (Mapeamento de CC).
+    respeitando as unidades habilitadas na Configuração Global e exibindo condutas aplicadas.
     """
     if session.get('usuario_perfil') != 'ROOT':
         return jsonify({'sucesso': False, 'mensagem': 'Acesso negado.'}), 403
@@ -2865,7 +2882,6 @@ def root_mapa_assistencial():
 
     db = get_db()
 
-    # Lê configurações de visibilidade do Mapa Assistencial (unidades sem registro assumem True)
     try:
         configs_mapa = {
             cfg.nome_unidade: bool(cfg.ativo_mapa)
@@ -2903,7 +2919,47 @@ def root_mapa_assistencial():
     ]
     prog_por_unidade = {p.nome_unidade: p for p in programacoes}
 
-    # Garante inclusão mesmo se alguma programação existir para unidade ausente no censo atual
+    _garantir_tabela_ocorrencia_conduta(db)
+    condutas_sql = db.execute(text("""
+        SELECT
+            oc.id,
+            oc.nome_unidade,
+            oc.ocorrencia_ausencia,
+            oc.ocorrencia_cancelamento_emprestimo,
+            oc.conduta_tipo,
+            oc.conduta_label,
+            oc.conduta_detalhe,
+            oc.atualizado_em,
+            COALESCE(c.nome, 'Administrador') AS autor_nome
+        FROM ocorrencias_condutas_assistenciais oc
+        LEFT JOIN usuarios u ON u.id = oc.registrado_por_id
+        LEFT JOIN colaboradores c ON c.id = u.colaborador_id
+        WHERE oc.data_programacao = :data_ref
+          AND oc.turno = :turno
+    """), {'data_ref': data_ref, 'turno': turno}).fetchall()
+
+    condutas_por_unidade = {}
+    for row in condutas_sql:
+        ocorr_lista = []
+        if row.ocorrencia_ausencia:
+            ocorr_lista.append('Ausência')
+        if row.ocorrencia_cancelamento_emprestimo:
+            ocorr_lista.append('Cancelamento de empréstimo')
+        resumo_txt = f"{row.conduta_label} ({row.conduta_detalhe})" if row.conduta_detalhe else row.conduta_label
+        dt_fmt = (row.atualizado_em - timedelta(hours=3)).strftime('%d/%m/%Y %H:%M') if row.atualizado_em else '--'
+        condutas_por_unidade[row.nome_unidade] = {
+            'id': row.id,
+            'ocorrencia_ausencia': bool(row.ocorrencia_ausencia),
+            'ocorrencia_cancelamento_emprestimo': bool(row.ocorrencia_cancelamento_emprestimo),
+            'ocorrencias_lista': ocorr_lista,
+            'conduta_tipo': row.conduta_tipo,
+            'conduta_label': row.conduta_label,
+            'conduta_detalhe': row.conduta_detalhe or '',
+            'resumo_completo': resumo_txt,
+            'registrado_por': row.autor_nome,
+            'atualizado_em': dt_fmt,
+        }
+
     todos_nomes = sorted(
         {u.nome_unidade for u in unidades_censo} | set(prog_por_unidade.keys())
     )
@@ -3027,6 +3083,7 @@ def root_mapa_assistencial():
             'status_criticidade': status_criticidade,
             'bloco_cod': meta['bloco_cod'],
             'bloco_label': meta['bloco_label'],
+            'conduta_assistencial': condutas_por_unidade.get(nome_un),
             **detalhe_prog,
         }
 
@@ -3069,6 +3126,19 @@ def root_mapa_assistencial():
             'andares': andares_list,
         })
 
+    try:
+        condutas_catalogo = [
+            {
+                'codigo': c.codigo,
+                'nome': c.nome,
+                'tipo_complemento': c.tipo_complemento,
+            }
+            for c in _garantir_e_listar_condutas_ativas(db)
+        ]
+    except Exception:
+        db.rollback()
+        condutas_catalogo = []
+
     return jsonify({
         'sucesso': True,
         'data_iso': data_ref.isoformat(),
@@ -3076,6 +3146,8 @@ def root_mapa_assistencial():
         'turno': turno,
         'resumo': resumo_geral,
         'complexos': complexos_ordenados,
+        'todas_unidades_nomes': [u.nome_unidade for u in unidades_censo_todas],
+        'condutas_catalogo': condutas_catalogo,
     }), 200
 
 
@@ -3110,7 +3182,6 @@ def listar_coordenadores_root():
         .all()
     )
 
-    # Seed inicial automático caso a tabela ainda esteja vazia
     if not rows:
         agora = datetime.now(timezone.utc)
         for nome_padrao in LISTA_COORDENACAO:
@@ -3382,7 +3453,6 @@ def listar_mapeamento_cc_mapa():
 
     todos_nomes = sorted(nomes_censo | nomes_prog | set(configs_map.keys()))
 
-    # Garante registro persistido para unidades novas descobertas no censo
     agora = datetime.now(timezone.utc)
     criou_novo = False
     for nome_un in todos_nomes:
@@ -3485,4 +3555,319 @@ def atualizar_mapeamento_cc_mapa():
         }), 200
     except Exception as e:
         db.rollback()
-        return jsonify({'sucesso': False, 'mensagem': f'Erro ao salvar mapeamento: {str(e)}'}), 500    
+        return jsonify({'sucesso': False, 'mensagem': f'Erro ao salvar mapeamento: {str(e)}'}), 500
+
+
+def _gerar_codigo_conduta(nome: str) -> str:
+    base = _remover_acentos_upper(nome)
+    slug = re.sub(r'[^A-Z0-9]+', '_', base).strip('_')
+    return (slug or 'CONDUTA')[:55]
+
+
+def _garantir_e_listar_condutas_ativas(db) -> list[CondutaAssistencialCatalogo]:
+    """Garante o seed inicial caso a tabela esteja vazia e retorna as condutas ativas ordenadas."""
+    total = db.query(func.count(CondutaAssistencialCatalogo.id)).scalar() or 0
+    if total == 0:
+        agora = datetime.now(timezone.utc)
+        for cod, nome, comp, ord_num in CONDUTAS_SEED_INICIAL:
+            db.add(CondutaAssistencialCatalogo(
+                codigo=cod,
+                nome=nome,
+                tipo_complemento=comp,
+                ordem=ord_num,
+                ativo=True,
+                criado_em=agora,
+                atualizado_em=agora,
+            ))
+        db.commit()
+
+    return (
+        db.query(CondutaAssistencialCatalogo)
+        .filter(CondutaAssistencialCatalogo.ativo.is_(True))
+        .order_by(CondutaAssistencialCatalogo.ordem.asc(), CondutaAssistencialCatalogo.nome.asc())
+        .all()
+    )
+
+
+def _serializar_conduta_assistencial(reg) -> dict | None:
+    if not reg:
+        return None
+    ocorrencias_lista = []
+    if reg.ocorrencia_ausencia:
+        ocorrencias_lista.append('Ausência')
+    if reg.ocorrencia_cancelamento_emprestimo:
+        ocorrencias_lista.append('Cancelamento de empréstimo')
+
+    resumo_texto = reg.conduta_label
+    if reg.conduta_detalhe:
+        resumo_texto = f"{reg.conduta_label} ({reg.conduta_detalhe})"
+
+    autor_nome = (
+        reg.registrado_por.colaborador.nome
+        if reg.registrado_por and reg.registrado_por.colaborador else 'Administrador'
+    )
+    dt_fmt = (reg.atualizado_em - timedelta(hours=3)).strftime('%d/%m/%Y %H:%M') if reg.atualizado_em else '--'
+
+    return {
+        'id': reg.id,
+        'ocorrencia_ausencia': bool(reg.ocorrencia_ausencia),
+        'ocorrencia_cancelamento_emprestimo': bool(reg.ocorrencia_cancelamento_emprestimo),
+        'ocorrencias_lista': ocorrencias_lista,
+        'conduta_tipo': reg.conduta_tipo,
+        'conduta_label': reg.conduta_label,
+        'conduta_detalhe': reg.conduta_detalhe or '',
+        'resumo_completo': resumo_texto,
+        'registrado_por': autor_nome,
+        'atualizado_em': dt_fmt,
+    }
+
+
+@api_bp.route('/root/configuracao-global/condutas', methods=['GET'])
+def listar_condutas_catalogo_root():
+    if session.get('usuario_perfil') != 'ROOT':
+        return jsonify({'sucesso': False, 'mensagem': 'Acesso negado.'}), 403
+
+    db = get_db()
+    try:
+        rows = _garantir_e_listar_condutas_ativas(db)
+        return jsonify({
+            'sucesso': True,
+            'condutas': [
+                {
+                    'id': r.id,
+                    'codigo': r.codigo,
+                    'nome': r.nome,
+                    'tipo_complemento': r.tipo_complemento,
+                    'ordem': r.ordem,
+                    'atualizado_em': (r.atualizado_em - timedelta(hours=3)).strftime('%d/%m/%Y %H:%M') if r.atualizado_em else '--',
+                }
+                for r in rows
+            ],
+        }), 200
+    except Exception as e:
+        db.rollback()
+        return jsonify({'sucesso': False, 'mensagem': f'Erro ao consultar tabela de condutas: {str(e)}'}), 500
+
+
+@api_bp.route('/root/configuracao-global/condutas', methods=['POST'])
+def criar_conduta_catalogo_root():
+    if session.get('usuario_perfil') != 'ROOT':
+        return jsonify({'sucesso': False, 'mensagem': 'Acesso negado.'}), 403
+
+    data = request.json or {}
+    nome = str(data.get('nome') or '').strip()[:120]
+    tipo_comp = str(data.get('tipo_complemento') or 'NENHUM').strip().upper()
+
+    if len(nome) < 2:
+        return jsonify({'sucesso': False, 'mensagem': 'Informe o nome da conduta (mínimo 2 caracteres).'}), 400
+    if tipo_comp not in ('NENHUM', 'SETORES_ORIGEM', 'TEXTO_LIVRE'):
+        tipo_comp = 'NENHUM'
+
+    db = get_db()
+    try:
+        existente = (
+            db.query(CondutaAssistencialCatalogo)
+            .filter(func.lower(CondutaAssistencialCatalogo.nome) == nome.lower())
+            .first()
+        )
+        agora = datetime.now(timezone.utc)
+        if existente:
+            existente.nome = nome
+            existente.tipo_complemento = tipo_comp
+            existente.ativo = True
+            existente.atualizado_em = agora
+            db.commit()
+            return jsonify({'sucesso': True, 'mensagem': 'Conduta reativada e atualizada com sucesso!'}), 200
+
+        base_cod = _gerar_codigo_conduta(nome)
+        cod_final = base_cod
+        sufixo = 2
+        while db.query(CondutaAssistencialCatalogo.id).filter(CondutaAssistencialCatalogo.codigo == cod_final).first():
+            cod_final = f"{base_cod[:50]}_{sufixo}"
+            sufixo += 1
+
+        max_ordem = db.query(func.max(CondutaAssistencialCatalogo.ordem)).scalar() or 0
+        nova = CondutaAssistencialCatalogo(
+            codigo=cod_final,
+            nome=nome,
+            tipo_complemento=tipo_comp,
+            ordem=int(max_ordem) + 1,
+            ativo=True,
+            criado_em=agora,
+            atualizado_em=agora,
+        )
+        db.add(nova)
+        db.commit()
+        return jsonify({'sucesso': True, 'mensagem': 'Conduta cadastrada com sucesso!'}), 201
+    except Exception as e:
+        db.rollback()
+        return jsonify({'sucesso': False, 'mensagem': f'Erro ao cadastrar conduta: {str(e)}'}), 500
+
+
+@api_bp.route('/root/configuracao-global/condutas/<int:conduta_id>', methods=['PUT', 'DELETE'])
+def gerenciar_conduta_catalogo_item_root(conduta_id):
+    if session.get('usuario_perfil') != 'ROOT':
+        return jsonify({'sucesso': False, 'mensagem': 'Acesso negado.'}), 403
+
+    db = get_db()
+    item = db.query(CondutaAssistencialCatalogo).filter(CondutaAssistencialCatalogo.id == conduta_id).first()
+    if not item:
+        return jsonify({'sucesso': False, 'mensagem': 'Conduta não encontrada.'}), 404
+
+    if request.method == 'DELETE':
+        try:
+            db.delete(item)
+            db.commit()
+            return jsonify({'sucesso': True, 'mensagem': 'Conduta excluída com sucesso!'}), 200
+        except Exception as e:
+            db.rollback()
+            return jsonify({'sucesso': False, 'mensagem': f'Erro ao excluir conduta: {str(e)}'}), 500
+
+    data = request.json or {}
+    novo_nome = str(data.get('nome') or '').strip()[:120]
+    novo_comp = str(data.get('tipo_complemento') or item.tipo_complemento or 'NENHUM').strip().upper()
+    if len(novo_nome) < 2:
+        return jsonify({'sucesso': False, 'mensagem': 'Informe um nome válido.'}), 400
+    if novo_comp not in ('NENHUM', 'SETORES_ORIGEM', 'TEXTO_LIVRE'):
+        novo_comp = 'NENHUM'
+
+    duplicado = (
+        db.query(CondutaAssistencialCatalogo.id)
+        .filter(
+            func.lower(CondutaAssistencialCatalogo.nome) == novo_nome.lower(),
+            CondutaAssistencialCatalogo.id != conduta_id,
+        )
+        .first()
+    )
+    if duplicado:
+        return jsonify({'sucesso': False, 'mensagem': 'Já existe outra conduta com esse nome.'}), 409
+
+    try:
+        item.nome = novo_nome
+        item.tipo_complemento = novo_comp
+        item.atualizado_em = datetime.now(timezone.utc)
+        db.commit()
+        return jsonify({'sucesso': True, 'mensagem': 'Conduta atualizada com sucesso!'}), 200
+    except Exception as e:
+        db.rollback()
+        return jsonify({'sucesso': False, 'mensagem': f'Erro ao atualizar conduta: {str(e)}'}), 500
+
+
+@api_bp.route('/root/mapa-assistencial/ocorrencia-conduta', methods=['POST'])
+def salvar_ocorrencia_conduta_mapa():
+    """Salva ou atualiza o Registro de Ocorrência e Conduta Aplicada pelo ROOT via UPSERT direto no PostgreSQL."""
+    id_user = session.get('usuario_id')
+    if not id_user or session.get('usuario_perfil') != 'ROOT':
+        return jsonify({'sucesso': False, 'mensagem': 'Acesso negado.'}), 403
+
+    data = request.json or {}
+    nome_unidade = str(data.get('nome_unidade') or '').strip()
+    data_str = str(data.get('data_programacao') or '').strip()
+    turno = str(data.get('turno') or '').strip().upper()
+
+    ocorr_ausencia = bool(data.get('ocorrencia_ausencia'))
+    ocorr_canc_emp = bool(data.get('ocorrencia_cancelamento_emprestimo'))
+    conduta_tipo = str(data.get('conduta_tipo') or '').strip().upper()
+    setores_origem = data.get('setores_origem') or []
+    outros_texto = str(data.get('outros_texto') or '').strip()
+
+    if not nome_unidade or not data_str or turno not in ('DIURNO', 'NOTURNO'):
+        return jsonify({'sucesso': False, 'mensagem': 'Unidade, data e turno são obrigatórios.'}), 400
+
+    if not ocorr_ausencia and not ocorr_canc_emp:
+        return jsonify({'sucesso': False, 'mensagem': 'Marque pelo menos uma ocorrência.'}), 400
+
+    db = get_db()
+    try:
+        _garantir_tabela_ocorrencia_conduta(db)
+        catalogo_map = {c.codigo: c for c in _garantir_e_listar_condutas_ativas(db)}
+    except Exception as e:
+        db.rollback()
+        return jsonify({'sucesso': False, 'mensagem': f'Erro no banco: {str(e)}'}), 500
+
+    conduta_obj = catalogo_map.get(conduta_tipo)
+    if not conduta_obj:
+        return jsonify({'sucesso': False, 'mensagem': 'Selecione uma conduta válida.'}), 400
+
+    try:
+        data_prog = datetime.strptime(data_str, '%Y-%m-%d').date()
+    except ValueError:
+        return jsonify({'sucesso': False, 'mensagem': 'Data inválida.'}), 400
+
+    conduta_label = conduta_obj.nome
+    conduta_detalhe = None
+
+    if conduta_obj.tipo_complemento == 'SETORES_ORIGEM':
+        setores_limpos = [str(s).strip() for s in setores_origem if str(s).strip()]
+        if not setores_limpos:
+            return jsonify({'sucesso': False, 'mensagem': 'Selecione pelo menos um setor de origem.'}), 400
+        conduta_detalhe = f"Origem: {', '.join(setores_limpos)}"
+    elif conduta_obj.tipo_complemento == 'TEXTO_LIVRE':
+        if len(outros_texto) < 3:
+            return jsonify({'sucesso': False, 'mensagem': 'Descreva a conduta aplicada.'}), 400
+        conduta_detalhe = outros_texto
+
+    try:
+        agora_utc = datetime.now(timezone.utc)
+        db.execute(text("""
+            INSERT INTO ocorrencias_condutas_assistenciais (
+                nome_unidade, data_programacao, turno,
+                ocorrencia_ausencia, ocorrencia_cancelamento_emprestimo,
+                conduta_tipo, conduta_label, conduta_detalhe,
+                registrado_por_id, criado_em, atualizado_em
+            ) VALUES (
+                :nome_unidade, :data_programacao, :turno,
+                :ocorr_ausencia, :ocorr_canc_emp,
+                :conduta_tipo, :conduta_label, :conduta_detalhe,
+                :registrado_por_id, :agora, :agora
+            )
+            ON CONFLICT (nome_unidade, data_programacao, turno)
+            DO UPDATE SET
+                ocorrencia_ausencia = EXCLUDED.ocorrencia_ausencia,
+                ocorrencia_cancelamento_emprestimo = EXCLUDED.ocorrencia_cancelamento_emprestimo,
+                conduta_tipo = EXCLUDED.conduta_tipo,
+                conduta_label = EXCLUDED.conduta_label,
+                conduta_detalhe = EXCLUDED.conduta_detalhe,
+                registrado_por_id = EXCLUDED.registrado_por_id,
+                atualizado_em = EXCLUDED.atualizado_em
+        """), {
+            'nome_unidade': nome_unidade,
+            'data_programacao': data_prog,
+            'turno': turno,
+            'ocorr_ausencia': ocorr_ausencia,
+            'ocorr_canc_emp': ocorr_canc_emp,
+            'conduta_tipo': conduta_obj.codigo,
+            'conduta_label': conduta_label,
+            'conduta_detalhe': conduta_detalhe,
+            'registrado_por_id': int(id_user),
+            'agora': agora_utc,
+        })
+        db.commit()
+
+        ocorrencias_lista = []
+        if ocorr_ausencia:
+            ocorrencias_lista.append('Ausência')
+        if ocorr_canc_emp:
+            ocorrencias_lista.append('Cancelamento de empréstimo')
+
+        resumo_texto = f"{conduta_label} ({conduta_detalhe})" if conduta_detalhe else conduta_label
+        dt_fmt = (agora_utc - timedelta(hours=3)).strftime('%d/%m/%Y %H:%M')
+
+        return jsonify({
+            'sucesso': True,
+            'mensagem': 'Registro de ocorrência e conduta salvo com sucesso!',
+            'conduta_assistencial': {
+                'ocorrencia_ausencia': ocorr_ausencia,
+                'ocorrencia_cancelamento_emprestimo': ocorr_canc_emp,
+                'ocorrencias_lista': ocorrencias_lista,
+                'conduta_tipo': conduta_obj.codigo,
+                'conduta_label': conduta_label,
+                'conduta_detalhe': conduta_detalhe or '',
+                'resumo_completo': resumo_texto,
+                'registrado_por': session.get('usuario_nome', 'Administrador'),
+                'atualizado_em': dt_fmt,
+            },
+        }), 200
+    except Exception as e:
+        db.rollback()
+        return jsonify({'sucesso': False, 'mensagem': f'Erro ao salvar conduta: {str(e)}'}), 500

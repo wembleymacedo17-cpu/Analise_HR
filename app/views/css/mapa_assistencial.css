@@ -390,6 +390,20 @@
 .room-badge.crit { background: #fee2e2; color: #991b1b; }
 .room-badge.pend { background: #e2e8f0; color: #475569; }
 
+.room-conduta-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 4px 8px;
+    border-radius: 7px;
+    background: #eff6ff;
+    border: 1px solid #93c5fd;
+    color: #1e40af;
+    font-size: 0.68rem;
+    font-weight: 700;
+    line-height: 1.2;
+}
+
 .room-metrics-grid {
     display: grid;
     grid-template-columns: repeat(3, 1fr);
@@ -593,6 +607,22 @@
     word-break: break-word;
 }
 
+.matriz-conduta-pill {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 3px 8px;
+    border-radius: 999px;
+    background: rgba(37, 99, 235, 0.28);
+    border: 1px solid rgba(96, 165, 250, 0.65);
+    color: #93c5fd;
+    font-size: 0.63rem;
+    font-weight: 800;
+    letter-spacing: 0.02em;
+    width: 100%;
+    margin-top: 2px;
+}
+
 /* BORDA DO CARTÃO COERENTE COM A CLASSIFICAÇÃO EXIBIDA NO TOPO */
 .matriz-dot-node.risco-borda-ALTO {
     border-color: rgba(239, 68, 68, 0.85);
@@ -613,4 +643,45 @@
     background: rgba(30, 41, 59, 0.55);
     border-color: #334155;
     opacity: 0.75;
+}
+
+/* ==========================================================================
+   MODAL DE REGISTRO DE OCORRÊNCIA (CHECKBOXES & RADIOS)
+   ========================================================================== */
+.ro-check-card,
+.ro-radio-row {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    padding: 10px 12px;
+    border-radius: 10px;
+    background: #ffffff;
+    border: 1.5px solid #cbd5e1;
+    font-size: 0.84rem;
+    font-weight: 700;
+    color: #0f172a;
+    cursor: pointer;
+    transition: all 0.15s ease;
+}
+
+.ro-check-card:hover,
+.ro-radio-row:hover {
+    border-color: #2563eb;
+    background: #eff6ff;
+}
+
+.ro-check-card:has(input:checked),
+.ro-radio-row:has(input:checked) {
+    border-color: #1d4ed8;
+    background: #eff6ff;
+    color: #1e3a8a;
+}
+
+.ro-check-card input[type="checkbox"],
+.ro-radio-row input[type="radio"] {
+    width: 16px;
+    height: 16px;
+    accent-color: #1d4ed8;
+    cursor: pointer;
+    flex-shrink: 0;
 }

@@ -106,3 +106,12 @@ LISTA_COORDENACAO = [
     "Samantha Melara",
     "Cleber Candido",
 ]
+
+CONDUTAS_SEED_INICIAL = [
+    ('REDIVISAO_INTERNA', 'Redivisão Interna', 'NENHUM', 1),
+    ('REMANEJAMENTO_SETORES', 'Remanejamento entre Setores', 'SETORES_ORIGEM', 2),
+    ('LIBERADO_HORA_EXTRA', 'Liberado Hora Extra', 'NENHUM', 3),
+    ('CANCELAMENTO_EMPRESTIMO', 'Cancelamento de Empréstimo', 'NENHUM', 4),
+    ('OUTROS', 'Outros', 'TEXTO_LIVRE', 5),
+]
+

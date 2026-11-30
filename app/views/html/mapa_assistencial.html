@@ -36,14 +36,12 @@
 
         <!-- LINHA INFERIOR: BARRA DE FILTROS -->
         <div class="mapa-filtros-premium-bar">
-            <!-- COMPLEXO HOSPITALAR -->
             <div class="mapa-filter-pill-group" role="group" aria-label="Complexo">
                 <button type="button" class="mapa-comp-btn active" data-comp="HB" onclick="selecionarComplexoMapa('HB', this)">Hospital de Base (HB)</button>
                 <button type="button" class="mapa-comp-btn" data-comp="HCM" onclick="selecionarComplexoMapa('HCM', this)">HCM</button>
                 <button type="button" class="mapa-comp-btn" data-comp="TODOS" onclick="selecionarComplexoMapa('TODOS', this)">Todos</button>
             </div>
 
-            <!-- CONTROLES: SELECT CLÁSSICO DE INDICADOR + DATA + TURNO + BUSCA + ATUALIZAR -->
             <div class="mapa-filtros-controls">
                 <select id="mapa-filtro-indicador" class="mapa-premium-select" onchange="aoMudarSelectIndicadorMapa(this.value)" title="Modo de exibição dos indicadores nos cartões">
                     <option value="AMBOS" selected>Exibir: Ocupação + Criticidade</option>
@@ -88,27 +86,86 @@
     </div>
 </section>
 
-<!-- MODAL DETALHE EXECUTIVO DA UNIDADE -->
+<!-- MODAL DETALHE EXECUTIVO DA UNIDADE + BOTÃO REGISTRO DE OCORRÊNCIA -->
 <div id="modal-detalhe-unidade-mapa" class="modal-backdrop">
-    <div class="modal-card" style="max-width: 600px;" onclick="event.stopPropagation()">
+    <div class="modal-card" style="max-width: 630px;" onclick="event.stopPropagation()">
         <div class="modal-header">
             <div>
                 <h3 id="mu-titulo">--</h3>
                 <div class="modal-info" id="mu-subtitulo">--</div>
             </div>
-            <button type="button" class="btn btn-secondary btn-sm" onclick="fecharModalUnidadeMapa()">Fechar</button>
+            <div style="display:flex; align-items:center; gap:8px;">
+                <button type="button" class="btn btn-primary btn-sm" onclick="abrirModalRegistroOcorrenciaMapa()">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path>
+                        <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path>
+                    </svg>
+                    <span>Registro de Ocorrência</span>
+                </button>
+                <button type="button" class="btn btn-secondary btn-sm" onclick="fecharModalUnidadeMapa()">Fechar</button>
+            </div>
         </div>
 
         <div class="modal-body-scroll" id="mu-conteudo"></div>
     </div>
 </div>
 
+<!-- MODAL REGISTRO DE OCORRÊNCIA & CONDUTA APLICADA (DINÂMICO DO BANCO) -->
+<div id="modal-registro-ocorrencia-mapa" class="modal-backdrop modal-top">
+    <div class="modal-card" style="max-width: 560px;" onclick="event.stopPropagation()">
+        <div class="modal-header">
+            <div>
+                <h3>Registro de Ocorrência</h3>
+                <div class="modal-info" id="ro-subtitulo">--</div>
+            </div>
+            <button type="button" class="btn btn-secondary btn-sm" onclick="fecharModalRegistroOcorrenciaMapa()">Fechar</button>
+        </div>
+
+        <form id="form-registro-ocorrencia-mapa" onsubmit="salvarRegistroOcorrenciaMapa(event)" class="modal-body-scroll" style="display:flex; flex-direction:column; gap:16px;">
+            <!-- BLOCO 1: OCORRÊNCIAS (CHECKBOXES - MÚLTIPLA ESCOLHA) -->
+            <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:14px; padding:14px 16px;">
+                <div style="font-size:0.84rem; font-weight:800; color:#0f172a; margin-bottom:4px;">
+                    Ocorrências *
+                </div>
+                <div style="font-size:0.74rem; color:#64748b; margin-bottom:10px;">
+                    Selecione uma ou ambas as opções caso a ocorrência se enquadre nos dois casos
+                </div>
+
+                <div style="display:grid; grid-template-columns: 1fr 1fr; gap:10px;">
+                    <label class="ro-check-card">
+                        <input type="checkbox" id="ro-chk-ausencia">
+                        <span>Ausência</span>
+                    </label>
+                    <label class="ro-check-card">
+                        <input type="checkbox" id="ro-chk-cancelamento">
+                        <span>Cancelamento de empréstimo</span>
+                    </label>
+                </div>
+            </div>
+
+            <!-- BLOCO 2: CONDUTAS DINÂMICAS DO BANCO (RADIO BUTTON) -->
+            <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:14px; padding:14px 16px;">
+                <div style="font-size:0.84rem; font-weight:800; color:#0f172a; margin-bottom:10px;">
+                    Condutas *
+                </div>
+                <div id="ro-lista-condutas-dinamica" style="display:flex; flex-direction:column; gap:8px;"></div>
+            </div>
+
+            <div class="modal-actions" style="margin-top:4px;">
+                <button type="button" class="btn btn-secondary" onclick="fecharModalRegistroOcorrenciaMapa()">Cancelar</button>
+                <button type="submit" id="btn-salvar-ro-mapa" class="btn btn-success">Salvar Conduta</button>
+            </div>
+        </form>
+    </div>
+</div>
+
 <script>
     let mapaAssistencialData = null;
     let complexoSelecionadoMapa = "HB";
-    let modoVisualizacaoMapa = "PREDIO";       // "PREDIO" | "MATRIZ"
-    let focoMetricaMapa = "AMBOS";             // "AMBOS" | "CRITICIDADE" | "OCUPACAO" | "CRITICIDADE_75"
+    let modoVisualizacaoMapa = "PREDIO";
+    let focoMetricaMapa = "AMBOS";
     let unidadesMapaIndex = new Map();
+    let unidadeModalAtual = null;
 
     const PESO_ALERTA = {
         ALTO: 1,
@@ -117,11 +174,6 @@
         PENDENTE: 4
     };
 
-    /**
-     * Classifica separadamente:
-     * 1) Score Pac/Colab: <=6 (BAIXO/Verde), >6 e <8 (MEDIO/Âmbar), >=8 (ALTO/Vermelho)
-     * 2) Ocupação: <=75% (BAIXO/Verde), >75% e <95% (MEDIO/Âmbar), >=95% (ALTO/Vermelho)
-     */
     function avaliarIndicadoresUnidade(u) {
         if (!u || !u.programado) {
             return {
@@ -132,7 +184,6 @@
             };
         }
 
-        // 1. Score Pac/Colab (Criticidade Assistencial)
         const score = Number(u.pacientes_por_colaborador || 0);
         const scoreFmt = score.toLocaleString("pt-BR", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
         const pctAlturaPac = Math.min(100, Math.max(14, Math.round((score / 10) * 100)));
@@ -146,7 +197,6 @@
             riscoPac = { codigo: "BAIXO", label: "Risco baixo", cor: "#10b981", badgeCls: "ok", scoreFmt, pctAltura: pctAlturaPac };
         }
 
-        // 2. Taxa de Ocupação
         const taxa = Number(u.taxa_ocupacao || 0);
         const pctFmt = `${Math.round(taxa)}%`;
         const pctAlturaOcup = Math.min(100, Math.max(14, Math.round(taxa)));
@@ -250,7 +300,7 @@
     }
 
     /* =========================================================================
-       MODO 2: MATRIZ DE CRITICIDADE (EXIBE TODOS OS CCs + NOME COMPLETO DO CC)
+       MODO 2: MATRIZ DE CRITICIDADE
        ========================================================================= */
     function renderizarMatrizCriticidade(complexosFiltrados) {
         const container = document.getElementById("mapa-predios-container");
@@ -285,7 +335,6 @@
             return;
         }
 
-        // Ordena conforme o filtro selecionado (mantendo todos os CCs na tela)
         todasUnidades.sort((a, b) => {
             if (focoMetricaMapa === "OCUPACAO") {
                 const pA = PESO_ALERTA[a.avaliacao.ocupacao.codigo] || 9;
@@ -312,8 +361,8 @@
             const rp = av.riscoPac;
             const oc = av.ocupacao;
             const nomeExibicao = _formatarNomeUnidadeMatriz(u.nome_unidade);
+            const ca = u.conduta_assistencial;
 
-            // Define o indicador do topo e a cor da borda em total coerência
             let indicadorTopo = rp;
             if (focoMetricaMapa === "OCUPACAO") {
                 indicadorTopo = oc;
@@ -326,9 +375,13 @@
             const bordaCardCls = `risco-borda-${indicadorTopo.codigo}`;
             const esmaecido75 = (focoMetricaMapa === "CRITICIDADE_75" && u.programado && !av.acima75Ocup) ? "is-below-75" : "";
 
+            const condutaBadgeMatriz = ca
+                ? `<span class="matriz-conduta-pill" title="Conduta Aplicada: ${ca.resumo_completo}">✓ Conduta Aplicada</span>`
+                : "";
+
             const tooltip = u.programado
-                ? `${u.nome_unidade} (${u.andar_label}) • Ocupação: ${u.taxa_ocupacao}% • Score Pac/Colab: ${u.pacientes_por_colaborador} (${rp.label}) • Equipe: ${u.qtd_efetivos}`
-                : `${u.nome_unidade} (${u.andar_label}) • Sem programação no turno (${u.internados_censo_atual} internados no Censo)`;
+                ? `${u.nome_unidade} (${u.andar_label}) • Ocupação: ${u.taxa_ocupacao}% • Score Pac/Colab: ${u.pacientes_por_colaborador} (${rp.label})` + (ca ? ` • Conduta: ${ca.resumo_completo}` : "")
+                : `${u.nome_unidade} (${u.andar_label}) • Sem programação no turno` + (ca ? ` • Conduta: ${ca.resumo_completo}` : "");
 
             const colOcupHtml = `
                 <div class="dot-col-box">
@@ -374,6 +427,7 @@
                     ${stageHtml}
 
                     <span class="dot-node-label">${nomeExibicao}</span>
+                    ${condutaBadgeMatriz}
                 </button>
             `;
         }).join("");
@@ -455,6 +509,10 @@
                         const leitosTxt = u.programado ? `${u.pacientes_internados}/${u.leitos_operacionais}` : `${u.pacientes_internados}/--`;
                         const colabTxt = u.programado ? `${u.qtd_efetivos}` : "--";
                         const ratioTxt = u.programado ? `${u.pacientes_por_colaborador}` : "--";
+                        const ca = u.conduta_assistencial;
+                        const condutaStrip = ca
+                            ? `<div class="room-conduta-badge" title="${ca.resumo_completo}">✓ Conduta Aplicada: <strong>${ca.conduta_label}</strong></div>`
+                            : "";
 
                         return `
                             <div class="unidade-room-card risco-${indicadorAtivo.codigo}" onclick="abrirDetalheUnidadeMapa('${u.nome_unidade.replace(/'/g, "\\'")}')">
@@ -462,6 +520,7 @@
                                     <div class="room-name">${u.nome_unidade}</div>
                                     <span class="room-badge ${indicadorAtivo.badgeCls}">${badgeTxt}</span>
                                 </div>
+                                ${condutaStrip}
                                 <div class="room-metrics-grid">
                                     <div class="room-metric-cell">
                                         <span>Intern/Leit</span>
@@ -534,11 +593,25 @@
         const u = unidadesMapaIndex.get(nomeUnidade);
         if (!u) return;
 
+        unidadeModalAtual = u;
         const av = u.avaliacao || avaliarIndicadoresUnidade(u);
         const rp = av.riscoPac;
+        const ca = u.conduta_assistencial;
+
         document.getElementById("mu-titulo").innerText = u.nome_unidade;
         document.getElementById("mu-subtitulo").innerText =
             `${u.bloco_label} • ${mapaAssistencialData.data_br} (${mapaAssistencialData.turno})`;
+
+        const condutaBoxHtml = ca
+            ? `<div style="margin-top:12px; background:#eff6ff; border:1.5px solid #93c5fd; border-radius:12px; padding:12px 14px; font-size:0.83rem; color:#1e3a8a; line-height:1.5;">
+                   <div style="font-size:0.72rem; font-weight:800; text-transform:uppercase; letter-spacing:0.04em; color:#1d4ed8; margin-bottom:4px;">
+                       ✓ Conduta Aplicada
+                   </div>
+                   <div><strong>Ocorrência:</strong> ${(ca.ocorrencias_lista || []).join(" + ")}</div>
+                   <div><strong>Conduta:</strong> ${ca.resumo_completo}</div>
+                   <div style="font-size:0.74rem; color:#475569; margin-top:4px;">Registrado por ${ca.registrado_por} em ${ca.atualizado_em}</div>
+               </div>`
+            : "";
 
         const body = document.getElementById("mu-conteudo");
         if (!u.programado) {
@@ -547,6 +620,7 @@
                     <strong>Programação Assistencial ainda não lançada para este turno.</strong><br>
                     Pacientes internados no Censo MV atual: <strong>${u.internados_censo_atual}</strong>.
                 </div>
+                ${condutaBoxHtml}
             `;
         } else {
             const remsHtml = (u.remanejamentos && u.remanejamentos.length)
@@ -579,6 +653,8 @@
                 </div>
 
                 ${u.observacao ? `<div style="background:#f8fafc; border:1px solid #cbd5e1; border-radius:10px; padding:10px 12px; font-size:0.82rem; color:#334155;"><strong>Observação do Gestor:</strong> ${u.observacao}</div>` : ""}
+
+                ${condutaBoxHtml}
             `;
         }
 
@@ -587,5 +663,207 @@
 
     function fecharModalUnidadeMapa() {
         document.getElementById("modal-detalhe-unidade-mapa").style.display = "none";
+    }
+
+    /* =========================================================================
+       MODAL REGISTRO DE OCORRÊNCIA & CONDUTA APLICADA (CATÁLOGO DO BANCO)
+       ========================================================================= */
+    async function abrirModalRegistroOcorrenciaMapa() {
+        if (!unidadeModalAtual || !mapaAssistencialData) return;
+
+        document.getElementById("form-registro-ocorrencia-mapa").reset();
+        document.getElementById("ro-subtitulo").innerText =
+            `${unidadeModalAtual.nome_unidade} • ${mapaAssistencialData.data_br} (${mapaAssistencialData.turno})`;
+
+        if (!mapaAssistencialData.condutas_catalogo || !mapaAssistencialData.condutas_catalogo.length) {
+            try {
+                const res = await fetch("/api/root/configuracao-global/condutas", { cache: "no-store" });
+                const d = await res.json();
+                if (d.sucesso && d.condutas) {
+                    mapaAssistencialData.condutas_catalogo = d.condutas;
+                }
+            } catch (_) {}
+        }
+
+        const ca = unidadeModalAtual.conduta_assistencial;
+        let setoresPreSelecionados = [];
+        let textoOutrosPrevio = "";
+
+        if (ca) {
+            document.getElementById("ro-chk-ausencia").checked = Boolean(ca.ocorrencia_ausencia);
+            document.getElementById("ro-chk-cancelamento").checked = Boolean(ca.ocorrencia_cancelamento_emprestimo);
+
+            if (ca.conduta_detalhe && ca.conduta_detalhe.startsWith("Origem:")) {
+                const limpo = ca.conduta_detalhe.replace(/^Origem:\s*/i, "");
+                setoresPreSelecionados = limpo.split(",").map(s => s.trim()).filter(Boolean);
+            } else if (ca.conduta_detalhe) {
+                textoOutrosPrevio = ca.conduta_detalhe;
+            }
+        }
+
+        renderizarOpcoesCondutasRO(ca?.conduta_tipo || "", setoresPreSelecionados, textoOutrosPrevio);
+        document.getElementById("modal-registro-ocorrencia-mapa").style.display = "flex";
+    }
+
+    function fecharModalRegistroOcorrenciaMapa() {
+        document.getElementById("modal-registro-ocorrencia-mapa").style.display = "none";
+    }
+
+    function renderizarOpcoesCondutasRO(condutaSelecionada = "", setoresPreSelecionados = [], textoOutrosPrevio = "") {
+        const container = document.getElementById("ro-lista-condutas-dinamica");
+        if (!container) return;
+
+        const catalogo = mapaAssistencialData?.condutas_catalogo || [];
+        if (!catalogo.length) {
+            container.innerHTML = '<div style="font-size:0.82rem; color:#64748b;">Nenhuma conduta cadastrada na Configuração Global.</div>';
+            return;
+        }
+
+        container.innerHTML = catalogo.map(item => {
+            const checked = condutaSelecionada === item.codigo ? "checked" : "";
+            let extraHtml = "";
+
+            if (item.tipo_complemento === "SETORES_ORIGEM") {
+                extraHtml = `
+                    <div id="ro-box-setores-origem" style="display:none; margin:4px 0 4px 22px; padding:12px; border-radius:11px; background:#eff6ff; border:1.5px solid #93c5fd;">
+                        <label style="display:block; font-size:0.78rem; font-weight:800; color:#1e3a8a; margin-bottom:6px;">
+                            Selecione o(s) setor(es) de origem *
+                        </label>
+                        <input
+                            type="text"
+                            id="ro-filtro-setor-origem"
+                            class="input-control"
+                            style="padding:6px 10px; font-size:0.79rem; margin-bottom:8px;"
+                            placeholder="Filtrar setor de origem..."
+                            oninput="filtrarListaSetoresOrigemRO()"
+                        >
+                        <div id="ro-lista-setores-origem" style="max-height:150px; overflow-y:auto; display:flex; flex-direction:column; gap:5px; background:#ffffff; border:1px solid #cbd5e1; border-radius:9px; padding:8px;"></div>
+                    </div>
+                `;
+            } else if (item.tipo_complemento === "TEXTO_LIVRE") {
+                extraHtml = `
+                    <div id="ro-box-outros" style="display:none; margin:4px 0 0 22px;">
+                        <textarea
+                            id="ro-txt-outros"
+                            class="textarea-control"
+                            style="min-height:74px;"
+                            placeholder="Descreva a conduta aplicada..."
+                        >${textoOutrosPrevio}</textarea>
+                    </div>
+                `;
+            }
+
+            return `
+                <label class="ro-radio-row">
+                    <input type="radio" name="ro_conduta" value="${item.codigo}" data-complemento="${item.tipo_complemento}" ${checked} onchange="aoMudarCondutaMapa()">
+                    <span>${item.nome}</span>
+                </label>
+                ${extraHtml}
+            `;
+        }).join("");
+
+        popularListaSetoresOrigemRO(setoresPreSelecionados);
+        aoMudarCondutaMapa();
+    }
+
+    function popularListaSetoresOrigemRO(selecionados = []) {
+        const container = document.getElementById("ro-lista-setores-origem");
+        if (!container) return;
+
+        const nomesTodos = (mapaAssistencialData?.todas_unidades_nomes || Array.from(unidadesMapaIndex.keys()))
+            .filter(nome => nome !== unidadeModalAtual?.nome_unidade)
+            .sort((a, b) => a.localeCompare(b));
+
+        const setSel = new Set(selecionados);
+        container.innerHTML = nomesTodos.map(nome => `
+            <label class="ro-setor-item" data-texto="${nome.toLowerCase()}" style="display:flex; align-items:center; gap:8px; padding:5px 7px; border-radius:7px; font-size:0.79rem; font-weight:600; color:#1e293b; cursor:pointer;">
+                <input type="checkbox" name="ro_setores_origem" value="${nome}" ${setSel.has(nome) ? "checked" : ""}>
+                <span>${nome}</span>
+            </label>
+        `).join("");
+    }
+
+    function filtrarListaSetoresOrigemRO() {
+        const termo = (document.getElementById("ro-filtro-setor-origem")?.value || "").toLowerCase().trim();
+        document.querySelectorAll("#ro-lista-setores-origem .ro-setor-item").forEach(el => {
+            el.style.display = el.dataset.texto.includes(termo) ? "flex" : "none";
+        });
+    }
+
+    function aoMudarCondutaMapa() {
+        const radioMarcado = document.querySelector('input[name="ro_conduta"]:checked');
+        const tipoComp = radioMarcado?.getAttribute("data-complemento") || "NENHUM";
+
+        const boxSetores = document.getElementById("ro-box-setores-origem");
+        const boxOutros = document.getElementById("ro-box-outros");
+        if (boxSetores) boxSetores.style.display = (tipoComp === "SETORES_ORIGEM") ? "block" : "none";
+        if (boxOutros) boxOutros.style.display = (tipoComp === "TEXTO_LIVRE") ? "block" : "none";
+    }
+
+    async function salvarRegistroOcorrenciaMapa(e) {
+        e.preventDefault();
+        if (!unidadeModalAtual || !mapaAssistencialData) return;
+
+        const ocorrAusencia = document.getElementById("ro-chk-ausencia").checked;
+        const ocorrCancelamento = document.getElementById("ro-chk-cancelamento").checked;
+        const radioMarcado = document.querySelector('input[name="ro_conduta"]:checked');
+        const condutaTipo = radioMarcado?.value || "";
+        const tipoComp = radioMarcado?.getAttribute("data-complemento") || "NENHUM";
+
+        if (!ocorrAusencia && !ocorrCancelamento) {
+            mostrarToast("Marque pelo menos uma ocorrência (Ausência ou Cancelamento de empréstimo).", true);
+            return;
+        }
+        if (!condutaTipo) {
+            mostrarToast("Selecione uma conduta antes de salvar.", true);
+            return;
+        }
+
+        const setoresOrigem = Array.from(document.querySelectorAll('input[name="ro_setores_origem"]:checked'))
+            .map(cb => cb.value);
+        const outrosTexto = (document.getElementById("ro-txt-outros")?.value || "").trim();
+
+        if (tipoComp === "SETORES_ORIGEM" && !setoresOrigem.length) {
+            mostrarToast("Selecione pelo menos um setor de origem.", true);
+            return;
+        }
+        if (tipoComp === "TEXTO_LIVRE" && outrosTexto.length < 3) {
+            mostrarToast("Descreva a conduta aplicada no campo aberto.", true);
+            return;
+        }
+
+        const btn = document.getElementById("btn-salvar-ro-mapa");
+        btn.disabled = true;
+        btn.innerText = "Salvando...";
+
+        try {
+            const res = await fetch("/api/root/mapa-assistencial/ocorrencia-conduta", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    nome_unidade: unidadeModalAtual.nome_unidade,
+                    data_programacao: mapaAssistencialData.data_iso,
+                    turno: mapaAssistencialData.turno,
+                    ocorrencia_ausencia: ocorrAusencia,
+                    ocorrencia_cancelamento_emprestimo: ocorrCancelamento,
+                    conduta_tipo: condutaTipo,
+                    setores_origem: setoresOrigem,
+                    outros_texto: outrosTexto,
+                }),
+            });
+            const d = await res.json();
+            mostrarToast(d.mensagem, !d.sucesso);
+            if (d.sucesso) {
+                const nomeUnidadeSalva = unidadeModalAtual.nome_unidade;
+                fecharModalRegistroOcorrenciaMapa();
+                await carregarMapaAssistencial();
+                abrirDetalheUnidadeMapa(nomeUnidadeSalva);
+            }
+        } catch (err) {
+            mostrarToast("Erro ao salvar registro de ocorrência.", true);
+        } finally {
+            btn.disabled = false;
+            btn.innerText = "Salvar Conduta";
+        }
     }
 </script>
