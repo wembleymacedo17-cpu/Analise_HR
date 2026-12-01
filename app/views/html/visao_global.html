@@ -373,7 +373,7 @@
 </div>
 
 <script>
-    const LISTA_PLANTAO_ADM = [
+    let LISTA_PLANTAO_ADM = [
         "Ana Paula Augusto Valverde",
         "Débora Augusto Valverde",
         "Janaina Souza de Lima",
@@ -383,7 +383,7 @@
         "Juliane Cristina Souza Ferraroni"
     ];
 
-    const LISTA_COORDENACAO = [
+    let LISTA_COORDENACAO = [
         "Rafaela Marqui",
         "Ana Paula Valverde",
         "Bruna Barozzi",
@@ -395,6 +395,24 @@
         "Samantha Melara",
         "Cleber Candido"
     ];
+
+    async function carregarListasAutorizacaoFaltas() {
+        try {
+            const res = await fetch("/api/listas-autorizacao", { cache: "no-store" });
+            if (!res.ok) return;
+            const d = await res.json();
+            if (d.sucesso) {
+                if (Array.isArray(d.PLANTAO_ADM) && d.PLANTAO_ADM.length) {
+                    LISTA_PLANTAO_ADM = d.PLANTAO_ADM;
+                }
+                if (Array.isArray(d.COORDENACAO) && d.COORDENACAO.length) {
+                    LISTA_COORDENACAO = d.COORDENACAO;
+                }
+            }
+        } catch (err) {
+            console.error("Erro ao carregar listas de autorização:", err);
+        }
+    }
 
     let listaFaltasCache = [];
     let listaGestoresGlobal = [], gestorSelecionadoGlobal = null;
@@ -528,6 +546,8 @@
         }
         _abortControllerFaltas = new AbortController();
         const signal = _abortControllerFaltas.signal;
+
+        carregarListasAutorizacaoFaltas();
 
         if (PERFIL_LOGADO === "ROOT") {
             const gridGestores = document.getElementById("grid-gestores-global");
@@ -955,7 +975,7 @@
     // =========================================================================
     // MODAL ANÁLISE OPERACIONAL
     // =========================================================================
-    function abrirModalAnalise(id) {
+    async function abrirModalAnalise(id) {
         const falta = listaFaltasCache.find(i => i.id === id);
         if (!falta) return;
 
@@ -988,6 +1008,8 @@
 
         const modalAnaliseEl = document.getElementById("modal-analise");
         modalAnaliseEl.style.display = "flex";
+
+        carregarListasAutorizacaoFaltas();
 
         if (listaCCsGlobal.length > 0) {
             renderizarSelectCCRemanejamento(listaCCsGlobal);
@@ -1164,7 +1186,7 @@
         }
     }
 
-    function aoMudarTipoAutorizador() {
+    async function aoMudarTipoAutorizador() {
         const tipoAut = document.querySelector('input[name="q_tipo_autorizador"]:checked')?.value || "";
         const boxSelect = document.getElementById("box-select-autorizador");
         const selectEl = document.getElementById("select-autorizador-he");
@@ -1177,6 +1199,10 @@
             document.getElementById("btn-step3-next").style.display = "inline-flex";
             document.getElementById("btn-step3-salvar").style.display = "none";
             return;
+        }
+
+        if (tipoAut === "COORDENACAO") {
+            await carregarListasAutorizacaoFaltas();
         }
 
         const candidato = (selectEl.value || hiddenEl.value || autorizadorHeSelecionadoAtual).trim();
@@ -1459,4 +1485,8 @@
             mostrarToast(d.mensagem || "Erro ao salvar.", true);
         }
     }
+
+    document.addEventListener("DOMContentLoaded", () => {
+        carregarListasAutorizacaoFaltas();
+    });
 </script>

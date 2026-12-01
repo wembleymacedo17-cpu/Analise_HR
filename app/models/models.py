@@ -1,7 +1,7 @@
 from datetime import datetime, timezone
 from sqlalchemy import (
     Column, Integer, String, Boolean, Date, DateTime, Text,
-    ForeignKey, CheckConstraint, UniqueConstraint, Index ,Numeric
+    ForeignKey, CheckConstraint, UniqueConstraint, Index, Numeric, func, text
 )
 from sqlalchemy.orm import declarative_base, relationship
 
@@ -45,6 +45,25 @@ class Colaborador(Base):
         Index("ix_colaboradores_cc_ativo", "centro_custo_id", "ativo"),
         Index("ix_colaboradores_cargo_id", "cargo_id"),
         Index("ix_colaboradores_nome", "nome"),
+        # Índice GIN trigram para acelerar ILIKE '%termo%' em nome e crachá
+        Index(
+            "ix_colaboradores_nome_trgm",
+            "nome",
+            postgresql_using="gin",
+            postgresql_ops={"nome": "gin_trgm_ops"},
+        ),
+        Index(
+            "ix_colaboradores_cracha_trgm",
+            "cracha",
+            postgresql_using="gin",
+            postgresql_ops={"cracha": "gin_trgm_ops"},
+        ),
+        # Índice parcial para consultas exclusivas de colaboradores ativos
+        Index(
+            "ix_colaboradores_cracha_ativo_partial",
+            "cracha",
+            postgresql_where=text("ativo IS TRUE"),
+        ),
     )
 
     id = Column(Integer, primary_key=True)
@@ -99,7 +118,14 @@ class ConviteAcesso(Base):
     __table_args__ = (
         CheckConstraint("status IN ('DISPONIVEL', 'UTILIZADO', 'EXPIRADO', 'CANCELADO')", name="ck_status_convite"),
         Index("ix_convites_status_criado", "status", "criado_em"),
-        Index("ix_convites_colaborador_id", "colaborador_id"),
+        Index("ix_convites_colaborador_status", "colaborador_id", "status"),
+        # Índice parcial para expiração rápida e checagem de convite DISPONIVEL
+        Index(
+            "ix_convites_disponivel_expira",
+            "colaborador_id",
+            "expira_em",
+            postgresql_where=text("status = 'DISPONIVEL'"),
+        ),
     )
 
     id = Column(Integer, primary_key=True)
@@ -136,6 +162,7 @@ class OcorrenciaFalta(Base):
         CheckConstraint("status IN ('PENDENTE', 'ANALISADA')", name="ck_status_ocorrencia"),
         Index("ix_ocorrencias_status_data", "status", "data_ocorrencia"),
         Index("ix_ocorrencias_cc_status_data", "centro_custo_id", "status", "data_ocorrencia"),
+        Index("ix_ocorrencias_cc_data", "centro_custo_id", "data_ocorrencia"),
     )
 
     id = Column(Integer, primary_key=True)
@@ -157,9 +184,14 @@ class AnaliseFalta(Base):
             "NOT (autorizado_hora_extra = FALSE AND conseguiu_he_cobertura = TRUE)",
             name="ck_consistencia_hora_extra_cobertura",
         ),
-        Index("ix_analises_avaliador_id", "avaliador_id"),
+        Index("ix_analises_avaliador_respondido", "avaliador_id", "respondido_em"),
         Index("ix_analises_respondido_em", "respondido_em"),
-        Index("ix_analises_cobridor_id", "cobridor_colaborador_id"),
+        Index(
+            "ix_analises_cobridor_ocorrencia",
+            "cobridor_colaborador_id",
+            "ocorrencia_id",
+            postgresql_where=text("cobridor_colaborador_id IS NOT NULL"),
+        ),
     )
 
     id = Column(Integer, primary_key=True)
@@ -204,7 +236,15 @@ class HistoricoAnaliseDesfeita(Base):
     __tablename__ = "historico_analises_desfeitas"
     __table_args__ = (
         Index("ix_hist_desfeitas_ocorrencia_id", "ocorrencia_id"),
-        Index("ix_hist_desfeitas_usuario_id", "desfeito_por_id"),
+        Index("ix_hist_desfeitas_usuario_desfeito", "desfeito_por_id", "desfeito_em"),
+        Index("ix_hist_desfeitas_cc_desfeito", "centro_custo_id", "desfeito_em"),
+        # Índice parcial + text_pattern_ops para prefixo 'Transferência de Centro de Custo%'
+        Index(
+            "ix_hist_desfeitas_transf_colab",
+            "colaborador_id",
+            "desfeito_em",
+            postgresql_where=text("motivo LIKE 'Transferência de Centro de Custo%'"),
+        ),
     )
 
     id = Column(Integer, primary_key=True)
@@ -215,13 +255,10 @@ class HistoricoAnaliseDesfeita(Base):
     desfeito_por_id = Column(Integer, ForeignKey("usuarios.id", ondelete="CASCADE"), nullable=False)
     motivo = Column(Text, nullable=False)
     dados_analise_anterior = Column(Text, nullable=True)
-    desfeito_em = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False)   
+    desfeito_em = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False)
+
 
 class CensoInternacaoUnidade(Base):
-    """
-    Snapshot direto da planilha CENSO_FUNFARME.XLSX (atualizado a cada 30 min).
-    Armazena exatamente o nome_unidade da planilha e a contagem exata de linhas (qtd_internacao).
-    """
     __tablename__ = "censo_internacao_unidades"
     __table_args__ = (
         Index("ix_censo_internacao_atualizado_em", "atualizado_em"),
@@ -238,9 +275,6 @@ class CensoInternacaoUnidade(Base):
 
 
 class ProgramacaoAssistencial(Base):
-    """
-    Registro diário de Programação Assistencial por Unidade (vinda da tabela censo_internacao_unidades) e Turno.
-    """
     __tablename__ = "programacoes_assistenciais"
     __table_args__ = (
         UniqueConstraint(
@@ -252,7 +286,8 @@ class ProgramacaoAssistencial(Base):
         CheckConstraint("leitos_fisicos >= 0", name="ck_prog_leitos_fisicos"),
         CheckConstraint("leitos_bloqueados >= 0", name="ck_prog_leitos_bloq"),
         Index("ix_prog_assistencial_data_turno", "data_programacao", "turno"),
-        Index("ix_prog_assistencial_gestor_id", "gestor_id"),
+        Index("ix_prog_assistencial_gestor_atualizado", "gestor_id", "atualizado_em"),
+        Index("ix_prog_assistencial_atualizado_em", "atualizado_em"),
     )
 
     id = Column(Integer, primary_key=True)
@@ -293,9 +328,6 @@ class ProgramacaoAssistencial(Base):
 
 
 class RemanejamentoAssistencial(Base):
-    """
-    Movimentações individuais (Empréstimo ou Recebimento) vinculadas a uma Programação Assistencial.
-    """
     __tablename__ = "remanejamentos_assistenciais"
     __table_args__ = (
         CheckConstraint("tipo IN ('EMPRESTIMO', 'RECEBIMENTO')", name="ck_remanejamento_tipo"),
@@ -313,16 +345,14 @@ class RemanejamentoAssistencial(Base):
     quantidade = Column(Integer, nullable=False)
     unidade_contraparte = Column(String(180), nullable=False)
 
-    programacao = relationship("ProgramacaoAssistencial", back_populates="remanejamentos") 
+    programacao = relationship("ProgramacaoAssistencial", back_populates="remanejamentos")
+
 
 class CoordenadorSupervisor(Base):
-    """
-    Cadastro gerenciável pelo ROOT de coordenadores / supervisores / gerentes
-    utilizados nas seleções de autorização de hora extra e programação assistencial.
-    """
     __tablename__ = "coordenadores_supervisores"
     __table_args__ = (
         Index("ix_coord_sup_ativo_nome", "ativo", "nome"),
+        Index("ix_coord_sup_nome_lower", func.lower("nome")),
     )
 
     id = Column(Integer, primary_key=True)
@@ -334,14 +364,11 @@ class CoordenadorSupervisor(Base):
 
 
 class LeitoFisicoUnidade(Base):
-    """
-    Quantidade de leitos físicos por unidade/setor importada via planilha (ex.: Leitos HB.xlsx).
-    Ao reenviar a planilha, atualiza os valores no banco para preenchimento automático na Programação Assistencial.
-    """
     __tablename__ = "leitos_fisicos_unidades"
     __table_args__ = (
         Index("ix_leitos_fisicos_codigo_cc", "codigo_cc"),
         Index("ix_leitos_fisicos_setor_norm", "setor_normalizado"),
+        Index("ix_leitos_fisicos_nome_lower", func.lower("nome_setor")),
     )
 
     id = Column(Integer, primary_key=True)
@@ -351,14 +378,10 @@ class LeitoFisicoUnidade(Base):
     qtd_leitos = Column(Integer, default=0, nullable=False)
     qtd_leitos_pcp = Column(Integer, default=0, nullable=False)
     total_leitos = Column(Integer, default=0, nullable=False)
-    atualizado_em = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False)    
+    atualizado_em = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False)
 
 
 class MapaAssistencialUnidadeConfig(Base):
-    """
-    Controla quais unidades/centros de custo do Censo aparecem no Mapa Assistencial.
-    Permite ao ROOT ligar/desligar setores sazonais ou desativados.
-    """
     __tablename__ = "mapa_assistencial_unidades_config"
     __table_args__ = (
         Index("ix_mapa_un_cfg_ativo", "ativo_mapa"),
@@ -373,11 +396,8 @@ class MapaAssistencialUnidadeConfig(Base):
         nullable=False,
     )
 
+
 class OcorrenciaCondutaAssistencial(Base):
-    """
-    Registro executivo (ROOT) de Ocorrências (Ausência / Cancelamento de Empréstimo)
-    e Conduta Aplicada por Unidade, Data e Turno no Mapa Assistencial.
-    """
     __tablename__ = "ocorrencias_condutas_assistenciais"
     __table_args__ = (
         UniqueConstraint(
@@ -393,11 +413,9 @@ class OcorrenciaCondutaAssistencial(Base):
     data_programacao = Column(Date, nullable=False, index=True)
     turno = Column(String(15), nullable=False)
 
-    # Checkboxes (podem ambos serem True simultaneamente)
     ocorrencia_ausencia = Column(Boolean, default=False, nullable=False)
     ocorrencia_cancelamento_emprestimo = Column(Boolean, default=False, nullable=False)
 
-    # Radio button único
     conduta_tipo = Column(String(50), nullable=False)
     conduta_label = Column(String(120), nullable=False)
     conduta_detalhe = Column(Text, nullable=True)
@@ -406,15 +424,10 @@ class OcorrenciaCondutaAssistencial(Base):
     criado_em = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False)
     atualizado_em = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False)
 
-    registrado_por = relationship("Usuario")    
-
+    registrado_por = relationship("Usuario")
 
 
 class CondutaAssistencialCatalogo(Base):
-    """
-    Catálogo dinâmico de Condutas gerenciável pelo ROOT na Configuração Global,
-    alimentando os radio buttons do Registro de Ocorrência no Mapa Assistencial.
-    """
     __tablename__ = "condutas_assistenciais_catalogo"
     __table_args__ = (
         CheckConstraint(
@@ -422,6 +435,7 @@ class CondutaAssistencialCatalogo(Base):
             name="ck_conduta_cat_complemento",
         ),
         Index("ix_conduta_cat_ativo_ordem", "ativo", "ordem"),
+        Index("ix_conduta_cat_nome_lower", func.lower("nome")),
     )
 
     id = Column(Integer, primary_key=True)

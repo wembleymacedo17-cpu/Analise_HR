@@ -25,7 +25,7 @@ from app.services.etl_faltas import ETLFaltasDiario
 from app.services.notificador_email import NotificadorEmail
 from app.services.cookie_service import CookieService
 import re
-from sqlalchemy import func, or_, text
+from sqlalchemy import func, or_, text, select
 from app.services.etl_censo_local import persistir_censo_no_banco
 # ---------------------------------------------------------------------------------------------------------------------
 from app.services.scheduler_service import (
@@ -370,22 +370,30 @@ def alterar_propria_senha_api():
 # ==============================================================================
 # BUSCA DE COLABORADOR PARA COBERTURA & TRANSFERÊNCIA DE CENTRO DE CUSTO
 # ==============================================================================
+def _filtro_busca_colaborador(termo: str):
+    """Crachá numérico -> prefixo; texto -> nome/crachá contendo o termo.
+    Escapa % e _ para que não virem curingas (o que anularia o índice trigram)."""
+    t = termo.replace('\\', '\\\\').replace('%', '\\%').replace('_', '\\_')
+    if termo.isdigit():
+        return Colaborador.cracha.like(f'{t}%', escape='\\')
+    return or_(
+        Colaborador.nome.ilike(f'%{t}%', escape='\\'),
+        Colaborador.cracha.ilike(f'%{t}%', escape='\\'),
+    )
+
+
 @api_bp.route('/colaboradores/buscar', methods=['GET'])
 def buscar_colaboradores_cobertura():
     if not session.get('usuario_id'):
         return jsonify({'sucesso': False, 'mensagem': 'Não autenticado.'}), 401
 
-    termo = str(request.args.get('q', '')).strip()
+    termo = str(request.args.get('q', '')).strip()[:50]
     data_str = str(request.args.get('data', '')).strip()
     if len(termo) < 2:
         return jsonify({'sucesso': True, 'colaboradores': []}), 200
 
     db = get_db()
-    filtro = (
-        Colaborador.cracha.ilike(f'{termo}%')
-        if termo.isdigit()
-        else or_(Colaborador.nome.ilike(f'%{termo}%'), Colaborador.cracha.ilike(f'%{termo}%'))
-    )
+    filtro = _filtro_busca_colaborador(termo)
 
     rows = (
         db.query(
@@ -493,72 +501,76 @@ def buscar_ocorrencia_externa():
     if not id_user:
         return jsonify({'sucesso': False, 'mensagem': 'Não autenticado.'}), 401
 
-    termo = str(request.args.get('q', '')).strip()
+    termo = str(request.args.get('q', '')).strip()[:50]
     if len(termo) < 2:
         return jsonify({'sucesso': True, 'ocorrencias': [], 'faltas': []}), 200
 
     db = get_db()
-    filtro = (
-        Colaborador.cracha.ilike(f'{termo}%')
-        if termo.isdigit()
-        else or_(Colaborador.nome.ilike(f'%{termo}%'), Colaborador.cracha.ilike(f'%{termo}%'))
-    )
+    por_colab = OcorrenciaFalta.colaborador_id
 
+    # Contagens e "falta mais recente" calculadas no banco (window functions):
+    # uma única consulta, no máximo 15 linhas trafegadas, sem agrupar em Python.
     query = (
         db.query(
-            OcorrenciaFalta.id,
-            OcorrenciaFalta.status,
-            OcorrenciaFalta.data_ocorrencia,
-            OcorrenciaFalta.centro_custo_id,
+            OcorrenciaFalta.id.label('id'),
+            OcorrenciaFalta.data_ocorrencia.label('data_ocorrencia'),
+            OcorrenciaFalta.centro_custo_id.label('centro_custo_id'),
             Colaborador.id.label('colaborador_id'),
-            Colaborador.cracha,
+            Colaborador.cracha.label('cracha'),
             Colaborador.nome.label('colaborador_nome'),
-            Colaborador.sexo,
+            Colaborador.sexo.label('sexo'),
             Cargo.titulo.label('cargo_titulo'),
-            CentroCusto.codigo_cc,
-            CentroCusto.nome.label('centro_custo_nome')
+            CentroCusto.codigo_cc.label('codigo_cc'),
+            CentroCusto.nome.label('centro_custo_nome'),
+            func.count(OcorrenciaFalta.id).over(partition_by=por_colab).label('qtd_faltas'),
+            func.count(OcorrenciaFalta.id)
+                .filter(OcorrenciaFalta.status == 'ANALISADA')
+                .over(partition_by=por_colab).label('qtd_analisadas'),
+            func.row_number().over(
+                partition_by=por_colab,
+                order_by=(OcorrenciaFalta.data_ocorrencia.desc(), OcorrenciaFalta.id.desc()),
+            ).label('rn'),
         )
         .join(Colaborador, OcorrenciaFalta.colaborador_id == Colaborador.id)
         .join(CentroCusto, OcorrenciaFalta.centro_custo_id == CentroCusto.id)
         .outerjoin(Cargo, Colaborador.cargo_id == Cargo.id)
-        .filter(filtro)
+        .filter(_filtro_busca_colaborador(termo))
     )
 
     if perfil != 'ROOT':
-        meus_ccs = _obter_ccs_usuario(db, id_user)
-        if meus_ccs:
-            query = query.filter(OcorrenciaFalta.centro_custo_id.notin_(meus_ccs))
+        # subconsulta no próprio SQL (sem ida extra ao banco para buscar os CCs do usuário)
+        meus_ccs = select(UsuarioCentroCusto.centro_custo_id).where(
+            UsuarioCentroCusto.usuario_id == id_user
+        )
+        query = query.filter(OcorrenciaFalta.centro_custo_id.notin_(meus_ccs))
 
-    rows = query.order_by(OcorrenciaFalta.data_ocorrencia.desc()).limit(300).all()
+    sub = query.subquery()
+    rows = (
+        db.query(sub)
+        .filter(sub.c.rn == 1)
+        .order_by(sub.c.data_ocorrencia.desc(), sub.c.colaborador_id.asc())
+        .limit(15)
+        .all()
+    )
 
-    agrupado = {}
-    for r in rows:
-        item = agrupado.get(r.colaborador_id)
-        if not item:
-            if len(agrupado) >= 15:
-                continue
-            item = agrupado[r.colaborador_id] = {
-                'id': r.id,
-                'colaborador_id': r.colaborador_id,
-                'cracha': r.cracha,
-                'colaborador_nome': r.colaborador_nome,
-                'sexo': r.sexo,
-                'cargo': r.cargo_titulo or '---',
-                'data_ocorrencia': r.data_ocorrencia.strftime('%d/%m/%Y'),
-                'centro_custo_id': r.centro_custo_id,
-                'codigo_cc': r.codigo_cc,
-                'centro_custo': r.centro_custo_nome,
-                'qtd_faltas': 0,
-                'qtd_pendentes': 0,
-                'qtd_analisadas': 0,
-            }
-        item['qtd_faltas'] += 1
-        if r.status == 'ANALISADA':
-            item['qtd_analisadas'] += 1
-        else:
-            item['qtd_pendentes'] += 1
-
-    itens = list(agrupado.values())
+    itens = [
+        {
+            'id': r.id,
+            'colaborador_id': r.colaborador_id,
+            'cracha': r.cracha,
+            'colaborador_nome': r.colaborador_nome,
+            'sexo': r.sexo,
+            'cargo': r.cargo_titulo or '---',
+            'data_ocorrencia': r.data_ocorrencia.strftime('%d/%m/%Y'),
+            'centro_custo_id': r.centro_custo_id,
+            'codigo_cc': r.codigo_cc,
+            'centro_custo': r.centro_custo_nome,
+            'qtd_faltas': r.qtd_faltas,
+            'qtd_pendentes': r.qtd_faltas - r.qtd_analisadas,
+            'qtd_analisadas': r.qtd_analisadas,
+        }
+        for r in rows
+    ]
 
     return jsonify({
         'sucesso': True,
@@ -982,6 +994,20 @@ def _normalizar_nome_lista(texto: str) -> str:
     return unicodedata.normalize('NFC', str(texto or '')).strip()
 
 
+@api_bp.route('/listas-autorizacao', methods=['GET'])
+def obter_listas_autorizacao():
+    """Retorna as listas atualizadas (Plantão Adm e GER/COORD/SUP do banco) para Análise de Faltas."""
+    if not session.get('usuario_id'):
+        return jsonify({'sucesso': False, 'mensagem': 'Não autenticado.'}), 401
+
+    db = get_db()
+    return jsonify({
+        'sucesso': True,
+        'PLANTAO_ADM': sorted(list(LISTA_PLANTAO_ADM)),
+        'COORDENACAO': _obter_lista_coordenacao_ativa(db),
+    }), 200
+
+
 @api_bp.route('/analisar-falta', methods=['POST'])
 def analisar_falta():
     id_user = session.get('usuario_id')
@@ -1055,9 +1081,10 @@ def analisar_falta():
 
     if autorizado_he:
         autorizador_he_norm = _normalizar_nome_lista(autorizador_he_nome)
+        lista_coordenacao_dinamica = _obter_lista_coordenacao_ativa(db)
         permitidos_norm = {
             _normalizar_nome_lista(nome).upper(): nome
-            for nome in (set(LISTA_PLANTAO_ADM) | set(LISTA_COORDENACAO))
+            for nome in (set(LISTA_PLANTAO_ADM) | set(lista_coordenacao_dinamica))
         }
         chave_busca = autorizador_he_norm.upper()
         if not chave_busca or chave_busca not in permitidos_norm:
@@ -2528,11 +2555,13 @@ def salvar_programacao_assistencial():
             )
         )
 
+    db = get_db()
+
     hora_extra_info = data.get('hora_extra') or {}
     if hora_extra_info.get('ativo'):
         aut_he = str(hora_extra_info.get('autorizador') or '').strip()
         just_he = str(hora_extra_info.get('justificativa') or '').strip()
-        permitidos = set(LISTA_PLANTAO_ADM) | set(LISTA_COORDENACAO)
+        permitidos = set(LISTA_PLANTAO_ADM) | set(_obter_lista_coordenacao_ativa(db))
         if not aut_he or aut_he not in permitidos:
             return jsonify({'sucesso': False, 'mensagem': 'Selecione o responsável que autorizou a Hora Extra.'}), 400
         if not just_he:
@@ -2542,7 +2571,6 @@ def salvar_programacao_assistencial():
     if qtd_efetivos < 1:
         return jsonify({'sucesso': False, 'mensagem': 'O total de colaboradores efetivos no turno não pode ser menor que 1.'}), 400
 
-    db = get_db()
     censo = db.query(CensoInternacaoUnidade).filter(CensoInternacaoUnidade.nome_unidade == nome_unidade).first()
     pacientes_internados = censo.qtd_internacao if censo else 0
 
@@ -2837,8 +2865,15 @@ def _classificar_unidade_predio(nome_unidade: str) -> dict:
     }
 
 
+_TABELA_CONDUTA_GARANTIDA = False
+
+
 def _garantir_tabela_ocorrencia_conduta(db):
-    """Garante que a tabela exista no PostgreSQL com as colunas exatas."""
+    """Garante a tabela no PostgreSQL uma única vez por processo
+    (antes rodava CREATE TABLE + COMMIT a cada carregamento do mapa)."""
+    global _TABELA_CONDUTA_GARANTIDA
+    if _TABELA_CONDUTA_GARANTIDA:
+        return
     db.execute(text("""
         CREATE TABLE IF NOT EXISTS ocorrencias_condutas_assistenciais (
             id SERIAL PRIMARY KEY,
@@ -2857,6 +2892,7 @@ def _garantir_tabela_ocorrencia_conduta(db):
         );
     """))
     db.commit()
+    _TABELA_CONDUTA_GARANTIDA = True
 
 
 @api_bp.route('/root/mapa-assistencial', methods=['GET'])
@@ -2905,7 +2941,7 @@ def root_mapa_assistencial():
         db.query(ProgramacaoAssistencial)
         .options(
             joinedload(ProgramacaoAssistencial.gestor).joinedload(Usuario.colaborador),
-            selectinload(ProgramacaoAssistencial.remanejamentos),
+            joinedload(ProgramacaoAssistencial.remanejamentos),
         )
         .filter(
             ProgramacaoAssistencial.data_programacao == data_ref,
@@ -3566,6 +3602,19 @@ def _gerar_codigo_conduta(nome: str) -> str:
 
 def _garantir_e_listar_condutas_ativas(db) -> list[CondutaAssistencialCatalogo]:
     """Garante o seed inicial caso a tabela esteja vazia e retorna as condutas ativas ordenadas."""
+    def _ativas():
+        return (
+            db.query(CondutaAssistencialCatalogo)
+            .filter(CondutaAssistencialCatalogo.ativo.is_(True))
+            .order_by(CondutaAssistencialCatalogo.ordem.asc(), CondutaAssistencialCatalogo.nome.asc())
+            .all()
+        )
+
+    ativas = _ativas()
+    if ativas:
+        return ativas
+
+    # Só confere o seed quando não há nenhuma ativa (caminho raro)
     total = db.query(func.count(CondutaAssistencialCatalogo.id)).scalar() or 0
     if total == 0:
         agora = datetime.now(timezone.utc)
@@ -3580,13 +3629,8 @@ def _garantir_e_listar_condutas_ativas(db) -> list[CondutaAssistencialCatalogo]:
                 atualizado_em=agora,
             ))
         db.commit()
-
-    return (
-        db.query(CondutaAssistencialCatalogo)
-        .filter(CondutaAssistencialCatalogo.ativo.is_(True))
-        .order_by(CondutaAssistencialCatalogo.ordem.asc(), CondutaAssistencialCatalogo.nome.asc())
-        .all()
-    )
+        return _ativas()
+    return ativas
 
 
 def _serializar_conduta_assistencial(reg) -> dict | None:
