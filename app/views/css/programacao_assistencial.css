@@ -818,3 +818,162 @@
     padding-top: 4px;
     border-top: 1px solid #f1f5f9;
 }
+
+/* ==========================================================================
+   EFEITO PASTINHA DE ARQUIVO POR DATA — CONSULTAR RELATÓRIOS
+   ========================================================================== */
+
+.pastas-datas-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+    margin-top: 14px;
+}
+
+.pasta-data-wrapper {
+    position: relative;
+    padding-top: 14px; /* Espaço para a aba/orelha da pasta */
+}
+
+/* Aba / Orelha superior esquerda da pastinha */
+.pasta-data-tab {
+    position: absolute;
+    top: 0;
+    left: 14px;
+    height: 26px;
+    padding: 0 16px 0 12px;
+    background: linear-gradient(180deg, #dbeafe 0%, #bfdbfe 100%);
+    border: 1.5px solid #93c5fd;
+    border-bottom: none;
+    border-radius: 10px 14px 0 0;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 0.72rem;
+    font-weight: 800;
+    color: #1e3a8a;
+    letter-spacing: 0.03em;
+    z-index: 2;
+    box-shadow: 0 -2px 6px rgba(30, 58, 138, 0.06);
+}
+
+.pasta-data-wrapper.is-open .pasta-data-tab {
+    background: linear-gradient(180deg, #2563eb 0%, #1d4ed8 100%);
+    border-color: #1d4ed8;
+    color: #ffffff;
+}
+
+/* Corpo principal da pastinha */
+.pasta-data-body {
+    background: linear-gradient(180deg, #f8fafc 0%, #ffffff 100%);
+    border: 1.5px solid #cbd5e1;
+    border-radius: 16px;
+    box-shadow: 0 8px 20px -10px rgba(15, 23, 42, 0.12), inset 0 1px 0 #ffffff;
+    overflow: hidden;
+    transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.pasta-data-wrapper.is-open .pasta-data-body {
+    border-color: #93c5fd;
+    box-shadow: 0 12px 26px -10px rgba(37, 99, 235, 0.16);
+}
+
+/* Cabeçalho clicável da pasta */
+.pasta-data-header {
+    width: 100%;
+    border: none;
+    background: transparent;
+    padding: 16px 18px 14px 18px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    cursor: pointer;
+    text-align: left;
+    transition: background 0.16s ease;
+}
+
+.pasta-data-header:hover {
+    background: rgba(239, 246, 255, 0.75);
+}
+
+.pasta-header-left {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+
+.pasta-folder-icon {
+    width: 40px;
+    height: 40px;
+    border-radius: 11px;
+    background: #eff6ff;
+    border: 1px solid #bfdbfe;
+    color: #1d4ed8;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    transition: all 0.2s ease;
+}
+
+.pasta-data-wrapper.is-open .pasta-folder-icon {
+    background: #1d4ed8;
+    border-color: #1d4ed8;
+    color: #ffffff;
+}
+
+.pasta-data-titulo {
+    font-size: 1rem;
+    font-weight: 900;
+    color: #0f172a;
+    line-height: 1.2;
+}
+
+.pasta-data-sub {
+    font-size: 0.76rem;
+    font-weight: 600;
+    color: #64748b;
+    margin-top: 2px;
+}
+
+.pasta-header-right {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.pasta-qtd-pill {
+    padding: 4px 11px;
+    border-radius: 999px;
+    background: #eff6ff;
+    border: 1px solid #bfdbfe;
+    color: #1e40af;
+    font-size: 0.75rem;
+    font-weight: 800;
+}
+
+.pasta-chevron {
+    color: #475569;
+    transition: transform 0.22s ease;
+}
+
+.pasta-data-wrapper.is-open .pasta-chevron {
+    transform: rotate(180deg);
+    color: #1d4ed8;
+}
+
+/* Conteúdo interno da pasta (grid com os cards daquela data) */
+.pasta-data-content {
+    padding: 4px 18px 18px 18px;
+    border-top: 1px dashed #cbd5e1;
+    background: #f8fafc;
+}
+
+.pasta-cards-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(270px, 1fr));
+    gap: 14px;
+    margin-top: 14px;
+}

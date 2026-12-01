@@ -1,4 +1,161 @@
 <section id="aba-programacao" class="tab-content">
+    <style>
+        /* ==================================================================
+           EFEITO PASTINHA DE ARQUIVO POR DATA — CONSULTAR RELATÓRIOS
+           ================================================================== */
+        .pastas-datas-stack {
+            display: flex;
+            flex-direction: column;
+            gap: 18px;
+            margin-top: 14px;
+        }
+
+        .pasta-data-wrapper {
+            position: relative;
+            padding-top: 14px;
+        }
+
+        .pasta-data-tab {
+            position: absolute;
+            top: 0;
+            left: 14px;
+            height: 26px;
+            padding: 0 16px 0 12px;
+            background: linear-gradient(180deg, #dbeafe 0%, #bfdbfe 100%);
+            border: 1.5px solid #93c5fd;
+            border-bottom: none;
+            border-radius: 10px 14px 0 0;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            font-size: 0.72rem;
+            font-weight: 800;
+            color: #1e3a8a;
+            letter-spacing: 0.03em;
+            z-index: 2;
+            box-shadow: 0 -2px 6px rgba(30, 58, 138, 0.06);
+            transition: all 0.2s ease;
+        }
+
+        .pasta-data-wrapper.is-open .pasta-data-tab {
+            background: linear-gradient(180deg, #2563eb 0%, #1d4ed8 100%);
+            border-color: #1d4ed8;
+            color: #ffffff;
+        }
+
+        .pasta-data-body {
+            background: linear-gradient(180deg, #f8fafc 0%, #ffffff 100%);
+            border: 1.5px solid #cbd5e1;
+            border-radius: 16px;
+            box-shadow: 0 8px 20px -10px rgba(15, 23, 42, 0.12), inset 0 1px 0 #ffffff;
+            overflow: hidden;
+            transition: border-color 0.2s ease, box-shadow 0.2s ease;
+        }
+
+        .pasta-data-wrapper.is-open .pasta-data-body {
+            border-color: #93c5fd;
+            box-shadow: 0 12px 26px -10px rgba(37, 99, 235, 0.16);
+        }
+
+        .pasta-data-header {
+            width: 100%;
+            border: none;
+            background: transparent;
+            padding: 16px 18px 14px 18px;
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            cursor: pointer;
+            text-align: left;
+            transition: background 0.16s ease;
+        }
+
+        .pasta-data-header:hover {
+            background: rgba(239, 246, 255, 0.75);
+        }
+
+        .pasta-header-left {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .pasta-folder-icon {
+            width: 40px;
+            height: 40px;
+            border-radius: 11px;
+            background: #eff6ff;
+            border: 1px solid #bfdbfe;
+            color: #1d4ed8;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+            transition: all 0.2s ease;
+        }
+
+        .pasta-data-wrapper.is-open .pasta-folder-icon {
+            background: #1d4ed8;
+            border-color: #1d4ed8;
+            color: #ffffff;
+        }
+
+        .pasta-data-titulo {
+            font-size: 1rem;
+            font-weight: 900;
+            color: #0f172a;
+            line-height: 1.2;
+        }
+
+        .pasta-data-sub {
+            font-size: 0.76rem;
+            font-weight: 600;
+            color: #64748b;
+            margin-top: 2px;
+        }
+
+        .pasta-header-right {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .pasta-qtd-pill {
+            padding: 4px 11px;
+            border-radius: 999px;
+            background: #eff6ff;
+            border: 1px solid #bfdbfe;
+            color: #1e40af;
+            font-size: 0.75rem;
+            font-weight: 800;
+        }
+
+        .pasta-chevron {
+            color: #475569;
+            transition: transform 0.22s ease;
+        }
+
+        .pasta-data-wrapper.is-open .pasta-chevron {
+            transform: rotate(180deg);
+            color: #1d4ed8;
+        }
+
+        .pasta-data-content {
+            padding: 4px 18px 18px 18px;
+            border-top: 1px dashed #cbd5e1;
+            background: #f8fafc;
+        }
+
+        .pasta-cards-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(270px, 1fr));
+            gap: 14px;
+            margin-top: 14px;
+        }
+    </style>
+
     <div class="prog-wrapper">
 
         <!-- ================================================================== -->
@@ -311,7 +468,6 @@
 
                     <!-- SUB-ETAPA 3.1: READEQUAÇÃO / REMANEJAMENTO -->
                     <div id="prog-substep-3-1">
-                        <!-- PERGUNTA INICIAL (OCULTADA AUTOMATICAMENTE AO ESCOLHER EMPRESTAR OU RECEBER) -->
                         <div id="prog-substep-3-1-pergunta">
                             <div class="prog-grid-2-step2" style="margin-bottom: 14px;">
                                 <label class="prog-rem-choice-card choice-neutral">
@@ -350,7 +506,6 @@
                         </div>
 
                         <div id="box-config-remanejamento" style="display:none; background:#f8fafc; border:1px solid #cbd5e1; border-radius:16px; padding:16px 18px;">
-                            <!-- SELEÇÃO DO TIPO (OCULTADA APÓS SELECIONAR EMPRESTAR/RECEBER) -->
                             <div id="box-selecao-tipo-mov">
                                 <div style="font-size:0.84rem; font-weight:800; color:#0f172a; margin-bottom:10px;">
                                     Qual foi o tipo de readequação? *
@@ -391,7 +546,6 @@
                                 </div>
                             </div>
 
-                            <!-- FORMULÁRIO LIMPO APÓS ESCOLHER EMPRESTAR OU RECEBER -->
                             <div id="box-qtd-cards-remanejamento" style="display:none;">
                                 <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px; padding-bottom:12px; margin-bottom:12px; border-bottom:1px dashed #cbd5e1;">
                                     <span id="badge-tipo-rem-ativo" class="status-pill pill-pendente" style="font-size:0.76rem;">
@@ -578,7 +732,6 @@
                             2. Dimensionamento da Equipe
                         </div>
 
-                        <!-- DESTAQUE AUTOEXPLICATIVO DOS PROGRAMADOS -->
                         <div style="background:#ffffff; border:1.5px solid #cbd5e1; border-radius:14px; padding:14px 16px; margin-bottom:12px; display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:12px;">
                             <div>
                                 <span style="display:block; font-size:0.76rem; font-weight:700; color:#64748b;">Total de Aux/Téc. Programados na Escala</span>
@@ -604,7 +757,6 @@
                             </div>
                         </div>
 
-                        <!-- CARDS NA ORDEM SOLICITADA: EMPRÉSTIMO -> RECEBIDOS -> QUADRO COLABORADORES -> HORA EXTRA -->
                         <div class="prog-equipe-cards" style="margin-top:0;">
                             <div class="prog-mini-stat" style="background:#ffffff;">
                                 <span class="prog-mini-lbl">Empréstimo</span>
@@ -624,7 +776,6 @@
                             </div>
                         </div>
 
-                        <!-- SUB-QUADRO DE COLABORADORES NOVOS -->
                         <div id="resumo-box-novos" style="display:none; margin-top: 12px; padding: 12px 14px; border-radius: 12px; background: #ffffff; border: 1px solid #a7f3d0;">
                             <div style="font-size:0.74rem; font-weight:800; text-transform:uppercase; color:#047857; margin-bottom:8px;" id="resumo-novos-titulo">
                                 Colaboradores Novos
@@ -716,7 +867,7 @@
         </div>
 
         <!-- ================================================================== -->
-        <!-- VISÃO 2: CONSULTAR RELATÓRIOS (BENTO GRID POR DATA E TURNO)        -->
+        <!-- VISÃO 2: CONSULTAR RELATÓRIOS (PASTAS AGRUPADAS POR DATA)          -->
         <!-- ================================================================== -->
         <div id="view-prog-consultar" class="prog-card-main" style="display:none;">
             <div class="prog-header">
@@ -731,7 +882,7 @@
                     </div>
                     <div>
                         <h2 class="prog-title">Consultar Relatórios</h2>
-                        <p class="prog-subtitle">Selecione um cartão pela data e turno para visualizar o relatório completo</p>
+                        <p class="prog-subtitle">Selecione uma pasta pela data e clique no cartão do setor para visualizar o relatório completo</p>
                     </div>
                 </div>
 
@@ -755,8 +906,8 @@
                 </div>
             </div>
 
-            <div id="grid-bento-relatorios-prog" class="prog-bento-grid">
-                <div style="grid-column: 1 / -1; text-align:center; color:#64748b; padding:28px;">
+            <div id="grid-bento-relatorios-prog">
+                <div style="text-align:center; color:#64748b; padding:28px;">
                     Carregando relatórios...
                 </div>
             </div>
@@ -836,6 +987,8 @@
     let progRemanejamentosLista = [];
     let progEnfermeirosSelecionados = [];
     let progRelatoriosAnterioresCache = [];
+    let pastasAbertasProg = new Set();
+    let primeiraCargaPastasProg = true;
     let timerBuscaEnfermeiroProg = null;
     let _abortControllerProgCtx = null;
 
@@ -2148,23 +2301,32 @@
     }
 
     // =========================================================================
-    // CONSULTAR RELATÓRIOS — BENTO GRID + MODAL EM BLOCOS LÓGICOS
+    // CONSULTAR RELATÓRIOS — PASTAS POR DATA + MODAL EM BLOCOS LÓGICOS
     // =========================================================================
+    function togglePastaDataProg(dataChave) {
+        if (pastasAbertasProg.has(dataChave)) {
+            pastasAbertasProg.delete(dataChave);
+        } else {
+            pastasAbertasProg.add(dataChave);
+        }
+        filtrarBentoRelatoriosProg();
+    }
+
     async function carregarBentoRelatoriosProg() {
         const grid = document.getElementById("grid-bento-relatorios-prog");
-        grid.innerHTML = '<div style="grid-column: 1 / -1; text-align:center; color:#64748b; padding:28px;">Carregando relatórios...</div>';
+        grid.innerHTML = '<div style="text-align:center; color:#64748b; padding:28px;">Carregando relatórios...</div>';
 
         try {
             const res = await fetch("/api/programacao-assistencial/historico", { cache: "no-store" });
             const d = await res.json();
             if (!d.sucesso) {
-                grid.innerHTML = `<div style="grid-column: 1 / -1; text-align:center; color:#dc2626; padding:24px;">${d.mensagem}</div>`;
+                grid.innerHTML = `<div style="text-align:center; color:#dc2626; padding:24px;">${d.mensagem}</div>`;
                 return;
             }
             progRelatoriosAnterioresCache = d.relatorios || [];
             filtrarBentoRelatoriosProg();
         } catch (err) {
-            grid.innerHTML = '<div style="grid-column: 1 / -1; text-align:center; color:#dc2626; padding:24px;">Erro ao carregar relatórios.</div>';
+            grid.innerHTML = '<div style="text-align:center; color:#dc2626; padding:24px;">Erro ao carregar relatórios.</div>';
         }
     }
 
@@ -2183,47 +2345,131 @@
             );
         });
 
-        renderizarBentoRelatoriosProg(lista);
+        renderizarBentoRelatoriosProg(lista, Boolean(termo || turnoFiltro !== "TODOS"));
     }
 
-    function renderizarBentoRelatoriosProg(lista) {
+    function renderizarBentoRelatoriosProg(lista, temFiltroAtivo = false) {
         const grid = document.getElementById("grid-bento-relatorios-prog");
         if (!lista.length) {
-            grid.innerHTML = '<div style="grid-column: 1 / -1; text-align:center; color:#64748b; padding:28px;">Nenhum relatório registrado até o momento.</div>';
+            grid.innerHTML = '<div style="text-align:center; color:#64748b; padding:28px;">Nenhum relatório registrado até o momento.</div>';
             return;
         }
 
-        grid.innerHTML = lista.map((r) => {
-            const idxReal = progRelatoriosAnterioresCache.indexOf(r);
-            const turnoNorm = (r.turno || "DIURNO").trim().toUpperCase();
-            const isNoturno = turnoNorm === "NOTURNO";
-            return `
-                <div class="prog-bento-card" onclick="abrirModalDetalheRelatorioProg(${idxReal})">
-                    <div class="prog-bento-top">
-                        <span class="prog-bento-date">${r.data_br}</span>
-                        <span class="prog-bento-turno ${isNoturno ? "turno-noturno" : "turno-diurno"}">${turnoNorm}</span>
-                    </div>
+        // Agrupa os relatórios filtrados por data (mantendo a ordem do mais recente ao mais antigo)
+        const gruposPorData = new Map();
+        lista.forEach((r) => {
+            const chave = r.data_iso || r.data_br;
+            if (!gruposPorData.has(chave)) {
+                gruposPorData.set(chave, {
+                    data_chave: chave,
+                    data_br: r.data_br,
+                    itens: []
+                });
+            }
+            gruposPorData.get(chave).itens.push(r);
+        });
 
-                    <div class="prog-bento-unidade">${r.nome_unidade}</div>
+        const listaPastas = Array.from(gruposPorData.values());
 
-                    <div class="prog-bento-metrics">
-                        <div>
-                            <small>Quadro Colaboradores</small>
-                            <strong>${r.qtd_efetivos} colab.</strong>
+        // Abre automaticamente a pasta da data mais recente no primeiro carregamento
+        if (primeiraCargaPastasProg && listaPastas.length > 0) {
+            pastasAbertasProg.add(listaPastas[0].data_chave);
+            primeiraCargaPastasProg = false;
+        }
+
+        grid.innerHTML = `
+            <div class="pastas-datas-stack">
+                ${listaPastas.map((pasta) => {
+                    const aberta = temFiltroAtivo || pastasAbertasProg.has(pasta.data_chave);
+                    const qtd = pasta.itens.length;
+                    const qtdDiurno = pasta.itens.filter(i => (i.turno || "").trim().toUpperCase() === "DIURNO").length;
+                    const qtdNoturno = pasta.itens.filter(i => (i.turno || "").trim().toUpperCase() === "NOTURNO").length;
+
+                    const resumoTurnos = [
+                        qtdDiurno ? `${qtdDiurno} Diurno` : "",
+                        qtdNoturno ? `${qtdNoturno} Noturno` : ""
+                    ].filter(Boolean).join(" • ");
+
+                    const cardsHtml = pasta.itens.map((r) => {
+                        const idxReal = progRelatoriosAnterioresCache.indexOf(r);
+                        const turnoNorm = (r.turno || "DIURNO").trim().toUpperCase();
+                        const isNoturno = turnoNorm === "NOTURNO";
+
+                        return `
+                            <div class="prog-bento-card" onclick="abrirModalDetalheRelatorioProg(${idxReal})">
+                                <div class="prog-bento-top">
+                                    <span class="prog-bento-date">${r.data_br}</span>
+                                    <span class="prog-bento-turno ${isNoturno ? "turno-noturno" : "turno-diurno"}">${turnoNorm}</span>
+                                </div>
+
+                                <div class="prog-bento-unidade">${r.nome_unidade}</div>
+
+                                <div class="prog-bento-metrics">
+                                    <div>
+                                        <small>Quadro Colaboradores</small>
+                                        <strong>${r.qtd_efetivos} colab.</strong>
+                                    </div>
+                                    <div>
+                                        <small>Ocupação</small>
+                                        <strong>${formatarDecimalBR(r.taxa_ocupacao)}%</strong>
+                                    </div>
+                                </div>
+
+                                <div class="prog-bento-footer">
+                                    <span>Clique para abrir o relatório</span>
+                                    <span>→</span>
+                                </div>
+                            </div>
+                        `;
+                    }).join("");
+
+                    return `
+                        <div class="pasta-data-wrapper ${aberta ? "is-open" : ""}">
+                            <div class="pasta-data-tab">
+                                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+                                    <rect x="3" y="4" width="18" height="18" rx="2"></rect>
+                                    <line x1="16" y1="2" x2="16" y2="6"></line>
+                                    <line x1="8" y1="2" x2="8" y2="6"></line>
+                                    <line x1="3" y1="10" x2="21" y2="10"></line>
+                                </svg>
+                                <span>${pasta.data_br}</span>
+                            </div>
+
+                            <div class="pasta-data-body">
+                                <button type="button" class="pasta-data-header" onclick="togglePastaDataProg('${pasta.data_chave}')">
+                                    <div class="pasta-header-left">
+                                        <div class="pasta-folder-icon">
+                                            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+                                                <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path>
+                                            </svg>
+                                        </div>
+                                        <div>
+                                            <div class="pasta-data-titulo">Relatórios de ${pasta.data_br}</div>
+                                            <div class="pasta-data-sub">${resumoTurnos || "Programação Assistencial"}</div>
+                                        </div>
+                                    </div>
+
+                                    <div class="pasta-header-right">
+                                        <span class="pasta-qtd-pill">${qtd} ${qtd === 1 ? "relatório" : "relatórios"}</span>
+                                        <svg class="pasta-chevron" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4">
+                                            <polyline points="6 9 12 15 18 9"></polyline>
+                                        </svg>
+                                    </div>
+                                </button>
+
+                                ${aberta ? `
+                                    <div class="pasta-data-content">
+                                        <div class="pasta-cards-grid">
+                                            ${cardsHtml}
+                                        </div>
+                                    </div>
+                                ` : ""}
+                            </div>
                         </div>
-                        <div>
-                            <small>Ocupação</small>
-                            <strong>${formatarDecimalBR(r.taxa_ocupacao)}%</strong>
-                        </div>
-                    </div>
-
-                    <div class="prog-bento-footer">
-                        <span>Clique para abrir o relatório</span>
-                        <span>→</span>
-                    </div>
-                </div>
-            `;
-        }).join("");
+                    `;
+                }).join("")}
+            </div>
+        `;
     }
 
     function abrirModalDetalheRelatorioProg(idx) {

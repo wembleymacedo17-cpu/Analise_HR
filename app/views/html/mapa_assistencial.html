@@ -1,6 +1,6 @@
 <section id="aba-mapa-assistencial" class="tab-content">
     <div class="mapa-toolbar-premium">
-        <!-- LINHA SUPERIOR: TÍTULO + ALTERNADOR DE VISÃO -->
+        <!-- LINHA SUPERIOR: TÍTULO + ALTERNADOR DE VISÃO (EXCLUSIVO ROOT) -->
         <div class="mapa-header-row">
             <div>
                 <h2 class="panel-title" style="margin-bottom: 3px;">
@@ -11,6 +11,7 @@
                 </div>
             </div>
 
+            {% if perfil == 'ROOT' %}
             <div class="mapa-view-switcher" role="group" aria-label="Modo de visualização">
                 <button type="button" class="mapa-view-btn active" data-view="PREDIO" onclick="alternarModoVisualizacaoMapa('PREDIO', this)">
                     <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
@@ -31,33 +32,45 @@
                         <rect x="14" y="14" width="7" height="7" rx="1.5"></rect>
                         <rect x="3" y="14" width="7" height="7" rx="1.5"></rect>
                     </svg>
-                    <span>Matriz de Criticidade</span>
+                    <span>Matriz de Dimensionamento</span>
                 </button>
             </div>
+            {% endif %}
         </div>
 
-        {% if perfil == 'GESTOR' %}
-        <!-- LEGENDA DAS REGRAS DE DIMENSIONAMENTO DO PERFIL GESTOR (INTEGRADO) -->
-        <div style="display:flex; flex-wrap:wrap; align-items:center; gap:8px; padding:8px 12px; border-radius:12px; background:#f1f5f9; border:1px solid #dbe4f0; font-size:0.74rem; font-weight:700;">
-            <span style="color:#475569; text-transform:uppercase; letter-spacing:0.04em; margin-right:4px;">Régua de Dimensionamento (Pac/Colab):</span>
-            <span style="display:inline-flex; align-items:center; gap:6px; padding:3px 10px; border-radius:999px; background:#dcfce7; color:#15803d; border:1px solid #86efac;">
+        <!-- PÍLULAS INTERATIVAS DE FILTRO POR ÍNDICE LEITOS / COLABORADOR (GESTOR E ROOT) -->
+        <div id="mapa-indice-pills-bar" style="display:flex; flex-wrap:wrap; align-items:center; gap:8px; padding:8px 12px; border-radius:12px; background:#f1f5f9; border:1px solid #dbe4f0; font-size:0.74rem; font-weight:700;">
+            <span style="color:#475569; text-transform:uppercase; letter-spacing:0.04em; margin-right:4px;">Índice Leitos / Colaborador:</span>
+
+            <button type="button" class="mapa-indice-pill" data-faixa="BAIXO" onclick="toggleFiltroIndiceLeitos('BAIXO', this)"
+                style="display:inline-flex; align-items:center; gap:6px; padding:4px 11px; border-radius:999px; background:#dcfce7; color:#15803d; border:1.5px solid #86efac; cursor:pointer; font-weight:700; font-size:0.74rem; transition:all 0.15s ease;">
                 <span style="width:8px; height:8px; border-radius:50%; background:#16a34a;"></span>
-                Sobra (&lt; 5,5)
-            </span>
-            <span style="display:inline-flex; align-items:center; gap:6px; padding:3px 10px; border-radius:999px; background:#dbeafe; color:#1d4ed8; border:1px solid #93c5fd;">
+                <span>Sobra (&lt; 5,5)</span>
+            </button>
+
+            <button type="button" class="mapa-indice-pill" data-faixa="ADEQUADO" onclick="toggleFiltroIndiceLeitos('ADEQUADO', this)"
+                style="display:inline-flex; align-items:center; gap:6px; padding:4px 11px; border-radius:999px; background:#dbeafe; color:#1d4ed8; border:1.5px solid #93c5fd; cursor:pointer; font-weight:700; font-size:0.74rem; transition:all 0.15s ease;">
                 <span style="width:8px; height:8px; border-radius:50%; background:#2563eb;"></span>
-                Adequado (5,5 até 6,5)
-            </span>
-            <span style="display:inline-flex; align-items:center; gap:6px; padding:3px 10px; border-radius:999px; background:#fef3c7; color:#c2410c; border:1px solid #fcd34d;">
+                <span>Adequado (5,5 até 6,5)</span>
+            </button>
+
+            <button type="button" class="mapa-indice-pill" data-faixa="MEDIO" onclick="toggleFiltroIndiceLeitos('MEDIO', this)"
+                style="display:inline-flex; align-items:center; gap:6px; padding:4px 11px; border-radius:999px; background:#fef3c7; color:#c2410c; border:1.5px solid #fcd34d; cursor:pointer; font-weight:700; font-size:0.74rem; transition:all 0.15s ease;">
                 <span style="width:8px; height:8px; border-radius:50%; background:#ea580c;"></span>
-                Sem sobra (&gt; 6,5 até 7)
-            </span>
-            <span style="display:inline-flex; align-items:center; gap:6px; padding:3px 10px; border-radius:999px; background:#fee2e2; color:#b91c1c; border:1px solid #fca5a5;">
+                <span>Sem sobra (&gt; 6,5 até 7)</span>
+            </button>
+
+            <button type="button" class="mapa-indice-pill" data-faixa="ALTO" onclick="toggleFiltroIndiceLeitos('ALTO', this)"
+                style="display:inline-flex; align-items:center; gap:6px; padding:4px 11px; border-radius:999px; background:#fee2e2; color:#b91c1c; border:1.5px solid #fca5a5; cursor:pointer; font-weight:700; font-size:0.74rem; transition:all 0.15s ease;">
                 <span style="width:8px; height:8px; border-radius:50%; background:#dc2626;"></span>
-                Déficit (&gt; 7)
-            </span>
+                <span>Déficit (&gt; 7)</span>
+            </button>
+
+            <button type="button" id="btn-limpar-filtro-indice" onclick="limparFiltroIndiceLeitos()"
+                style="display:none; align-items:center; gap:4px; padding:4px 10px; border-radius:999px; background:#334155; color:#ffffff; border:none; cursor:pointer; font-weight:700; font-size:0.72rem; margin-left:auto;">
+                <span>× Limpar filtro</span>
+            </button>
         </div>
-        {% endif %}
 
         <!-- LINHA INFERIOR: BARRA DE FILTROS -->
         <div class="mapa-filtros-premium-bar">
@@ -68,12 +81,14 @@
             </div>
 
             <div class="mapa-filtros-controls">
+                {% if perfil == 'ROOT' %}
                 <select id="mapa-filtro-indicador" class="mapa-premium-select" onchange="aoMudarSelectIndicadorMapa(this.value)" title="Modo de exibição dos indicadores nos cartões">
                     <option value="AMBOS" selected>Exibir: Ocupação + Criticidade</option>
                     <option value="CRITICIDADE">Exibir: Apenas Criticidade (Pac/Colab)</option>
                     <option value="OCUPACAO">Exibir: Apenas Ocupação (%)</option>
                     <option value="CRITICIDADE_75">Exibir: Criticidade &gt; 75% Ocupação</option>
                 </select>
+                {% endif %}
 
                 <div class="mapa-input-icon-wrap">
                     <input type="date" id="mapa-filtro-data" class="mapa-premium-input" onchange="carregarMapaAssistencial()" title="Data de referência">
@@ -105,7 +120,7 @@
         </div>
     </div>
 
-    <!-- CONTAINER DINÂMICO (PRÉDIO OU MATRIZ DE CRITICIDADE) -->
+    <!-- CONTAINER DINÂMICO (PRÉDIO OU MATRIZ DE DIMENSIONAMENTO) -->
     <div id="mapa-predios-container">
         <div style="text-align:center; padding: 40px; color:#64748b;">Carregando estrutura hospitalar...</div>
     </div>
@@ -191,6 +206,7 @@
     let complexoSelecionadoMapa = "HB";
     let modoVisualizacaoMapa = "PREDIO";
     let focoMetricaMapa = "AMBOS";
+    let filtroIndiceLeitosAtivo = "TODOS";
     let unidadesMapaIndex = new Map();
     let unidadeModalAtual = null;
 
@@ -202,41 +218,55 @@
         PENDENTE: 5
     };
 
+    const ESTILO_PILL_INDICE = {
+        BAIXO:    { bg: "#dcfce7", bgAtivo: "#16a34a", color: "#15803d", border: "#86efac" },
+        ADEQUADO: { bg: "#dbeafe", bgAtivo: "#2563eb", color: "#1d4ed8", border: "#93c5fd" },
+        MEDIO:    { bg: "#fef3c7", bgAtivo: "#ea580c", color: "#c2410c", border: "#fcd34d" },
+        ALTO:     { bg: "#fee2e2", bgAtivo: "#dc2626", color: "#b91c1c", border: "#fca5a5" }
+    };
+
     function avaliarIndicadoresUnidade(u) {
         if (!u || !u.programado) {
             return {
                 programado: false,
                 acima75Ocup: false,
+                indiceLeitos: { codigo: "PENDENTE", label: "Pendente", cor: "#64748b", badgeCls: "pend", valorFmt: "--", pctAltura: 0 },
                 riscoPac: { codigo: "PENDENTE", label: "Pendente", cor: "#64748b", badgeCls: "pend", scoreFmt: "--", pctAltura: 0 },
                 ocupacao: { codigo: "PENDENTE", label: "Pendente", cor: "#64748b", badgeCls: "pend", pctFmt: "--", pctAltura: 0 }
             };
         }
 
+        // Índice Leitos / Colaborador (usado no filtro clicável de ambos os perfis e nos cartões do GESTOR)
+        const leitosCol = Number(u.leitos_por_colaborador || 0);
+        const leitosColFmt = leitosCol.toLocaleString("pt-BR", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+        const pctAlturaLeitos = Math.min(100, Math.max(14, Math.round((leitosCol / 10) * 100)));
+
+        let indiceLeitos;
+        if (leitosCol > 7.0) {
+            indiceLeitos = { codigo: "ALTO", label: "Déficit", cor: "#ef4444", badgeCls: "crit", valorFmt: leitosColFmt, pctAltura: pctAlturaLeitos };
+        } else if (leitosCol > 6.5) {
+            indiceLeitos = { codigo: "MEDIO", label: "Sem sobra", cor: "#ea580c", badgeCls: "warn", valorFmt: leitosColFmt, pctAltura: pctAlturaLeitos };
+        } else if (leitosCol >= 5.5) {
+            indiceLeitos = { codigo: "ADEQUADO", label: "Adequado", cor: "#2563eb", badgeCls: "info", valorFmt: leitosColFmt, pctAltura: pctAlturaLeitos };
+        } else {
+            indiceLeitos = { codigo: "BAIXO", label: "Sobra", cor: "#10b981", badgeCls: "ok", valorFmt: leitosColFmt, pctAltura: pctAlturaLeitos };
+        }
+
+        // Score Pac/Colab (ROOT)
         const score = Number(u.pacientes_por_colaborador || 0);
         const scoreFmt = score.toLocaleString("pt-BR", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
         const pctAlturaPac = Math.min(100, Math.max(14, Math.round((score / 10) * 100)));
 
         let riscoPac;
-        if (PERFIL_LOGADO === "GESTOR") {
-            if (score > 7.0) {
-                riscoPac = { codigo: "ALTO", label: "Déficit", cor: "#ef4444", badgeCls: "crit", scoreFmt, pctAltura: pctAlturaPac };
-            } else if (score > 6.5) {
-                riscoPac = { codigo: "MEDIO", label: "Sem sobra", cor: "#ea580c", badgeCls: "warn", scoreFmt, pctAltura: pctAlturaPac };
-            } else if (score >= 5.5) {
-                riscoPac = { codigo: "ADEQUADO", label: "Adequado", cor: "#2563eb", badgeCls: "info", scoreFmt, pctAltura: pctAlturaPac };
-            } else {
-                riscoPac = { codigo: "BAIXO", label: "Sobra", cor: "#10b981", badgeCls: "ok", scoreFmt, pctAltura: pctAlturaPac };
-            }
+        if (score >= 8) {
+            riscoPac = { codigo: "ALTO", label: "Risco alto", cor: "#ef4444", badgeCls: "crit", scoreFmt, pctAltura: pctAlturaPac };
+        } else if (score > 6) {
+            riscoPac = { codigo: "MEDIO", label: "Risco médio", cor: "#f59e0b", badgeCls: "warn", scoreFmt, pctAltura: pctAlturaPac };
         } else {
-            if (score >= 8) {
-                riscoPac = { codigo: "ALTO", label: "Risco alto", cor: "#ef4444", badgeCls: "crit", scoreFmt, pctAltura: pctAlturaPac };
-            } else if (score > 6) {
-                riscoPac = { codigo: "MEDIO", label: "Risco médio", cor: "#f59e0b", badgeCls: "warn", scoreFmt, pctAltura: pctAlturaPac };
-            } else {
-                riscoPac = { codigo: "BAIXO", label: "Risco baixo", cor: "#10b981", badgeCls: "ok", scoreFmt, pctAltura: pctAlturaPac };
-            }
+            riscoPac = { codigo: "BAIXO", label: "Risco baixo", cor: "#10b981", badgeCls: "ok", scoreFmt, pctAltura: pctAlturaPac };
         }
 
+        // Taxa de Ocupação (ROOT)
         const taxa = Number(u.taxa_ocupacao || 0);
         const pctFmt = `${Math.round(taxa)}%`;
         const pctAlturaOcup = Math.min(100, Math.max(14, Math.round(taxa)));
@@ -254,12 +284,50 @@
         return {
             programado: true,
             acima75Ocup,
+            indiceLeitos,
             riscoPac,
             ocupacao
         };
     }
 
+    function atualizarVisualPillsIndice() {
+        document.querySelectorAll(".mapa-indice-pill").forEach(btn => {
+            const faixa = btn.getAttribute("data-faixa");
+            const est = ESTILO_PILL_INDICE[faixa];
+            if (!est) return;
+            const ativo = (filtroIndiceLeitosAtivo === faixa);
+            const esmaecido = (filtroIndiceLeitosAtivo !== "TODOS" && !ativo);
+
+            btn.style.background = ativo ? est.bgAtivo : est.bg;
+            btn.style.color = ativo ? "#ffffff" : est.color;
+            btn.style.borderColor = ativo ? est.bgAtivo : est.border;
+            btn.style.boxShadow = ativo ? "0 2px 8px rgba(15, 23, 42, 0.18)" : "none";
+            btn.style.opacity = esmaecido ? "0.55" : "1";
+        });
+
+        const btnLimpar = document.getElementById("btn-limpar-filtro-indice");
+        if (btnLimpar) {
+            btnLimpar.style.display = (filtroIndiceLeitosAtivo !== "TODOS") ? "inline-flex" : "none";
+        }
+    }
+
+    function toggleFiltroIndiceLeitos(faixa) {
+        filtroIndiceLeitosAtivo = (filtroIndiceLeitosAtivo === faixa) ? "TODOS" : faixa;
+        atualizarVisualPillsIndice();
+        renderizarVisualizacaoMapa();
+    }
+
+    function limparFiltroIndiceLeitos() {
+        filtroIndiceLeitosAtivo = "TODOS";
+        atualizarVisualPillsIndice();
+        renderizarVisualizacaoMapa();
+    }
+
     function alternarModoVisualizacaoMapa(modo, btn) {
+        if (PERFIL_LOGADO !== "ROOT") {
+            modoVisualizacaoMapa = "PREDIO";
+            return;
+        }
         modoVisualizacaoMapa = modo;
         document.querySelectorAll(".mapa-view-btn").forEach(b => b.classList.remove("active"));
         if (btn) btn.classList.add("active");
@@ -329,7 +397,7 @@
             complexoSelecionadoMapa === "TODOS" || c.complexo === complexoSelecionadoMapa
         );
 
-        if (modoVisualizacaoMapa === "MATRIZ") {
+        if (PERFIL_LOGADO === "ROOT" && modoVisualizacaoMapa === "MATRIZ") {
             renderizarMatrizCriticidade(complexosDoEscopo);
         } else {
             renderizarPredioMapa(complexosDoEscopo);
@@ -343,6 +411,20 @@
             .trim();
     }
 
+    function _unidadePassaFiltros(u, avaliacao, termo) {
+        if (termo && !u.nome_unidade.toLowerCase().includes(termo)) {
+            return false;
+        }
+        if (filtroIndiceLeitosAtivo !== "TODOS") {
+            if (!u.programado) return false;
+            return avaliacao.indiceLeitos.codigo === filtroIndiceLeitosAtivo;
+        }
+        return true;
+    }
+
+    /* =========================================================================
+       MODO 2: MATRIZ DE DIMENSIONAMENTO (EXCLUSIVO ROOT)
+       ========================================================================= */
     function renderizarMatrizCriticidade(complexosFiltrados) {
         const container = document.getElementById("mapa-predios-container");
         const termo = (document.getElementById("mapa-filtro-busca")?.value || "").toLowerCase().trim();
@@ -363,7 +445,7 @@
                         };
                         unidadesMapaIndex.set(u.nome_unidade, enriquecida);
 
-                        if (!termo || u.nome_unidade.toLowerCase().includes(termo)) {
+                        if (_unidadePassaFiltros(u, avaliacao, termo)) {
                             todasUnidades.push(enriquecida);
                         }
                     });
@@ -401,8 +483,13 @@
             const av = u.avaliacao;
             const rp = av.riscoPac;
             const oc = av.ocupacao;
+            const il = av.indiceLeitos;
             const nomeExibicao = _formatarNomeUnidadeMatriz(u.nome_unidade);
             const ca = u.conduta_assistencial;
+
+            const condutaBadgeMatriz = ca
+                ? `<span class="matriz-conduta-pill" title="Conduta Aplicada: ${ca.resumo_completo}">✓ Conduta Aplicada</span>`
+                : "";
 
             let indicadorTopo = rp;
             if (focoMetricaMapa === "OCUPACAO") {
@@ -416,12 +503,8 @@
             const bordaCardCls = `risco-borda-${indicadorTopo.codigo}`;
             const esmaecido75 = (focoMetricaMapa === "CRITICIDADE_75" && u.programado && !av.acima75Ocup) ? "is-below-75" : "";
 
-            const condutaBadgeMatriz = ca
-                ? `<span class="matriz-conduta-pill" title="Conduta Aplicada: ${ca.resumo_completo}">✓ Conduta Aplicada</span>`
-                : "";
-
             const tooltip = u.programado
-                ? `${u.nome_unidade} (${u.andar_label}) • Ocupação: ${u.taxa_ocupacao}% • Índice Pac/Colab: ${u.pacientes_por_colaborador} (${rp.label})` + (ca ? ` • Conduta: ${ca.resumo_completo}` : "")
+                ? `${u.nome_unidade} (${u.andar_label}) • Ocupação: ${u.taxa_ocupacao}% • Pac/Colab: ${u.pacientes_por_colaborador} (${rp.label}) • Leitos/Colab: ${il.valorFmt} (${il.label})` + (ca ? ` • Conduta: ${ca.resumo_completo}` : "")
                 : `${u.nome_unidade} (${u.andar_label}) • Sem programação no turno` + (ca ? ` • Conduta: ${ca.resumo_completo}` : "");
 
             const colOcupHtml = `
@@ -478,8 +561,8 @@
             : complexoSelecionadoMapa;
 
         const mapSubModos = {
-            AMBOS: "RADAR DUPLO: OCUPAÇÃO × DIMENSIONAMENTO (PAC/COLAB)",
-            CRITICIDADE: "FOCO: DIMENSIONAMENTO ASSISTENCIAL (PAC/COLAB)",
+            AMBOS: "RADAR DUPLO: OCUPAÇÃO × CRITICIDADE (PAC/COLAB)",
+            CRITICIDADE: "FOCO: CRITICIDADE ASSISTENCIAL (PAC/COLAB)",
             OCUPACAO: "FOCO: OCUPAÇÃO DE LEITOS (%)",
             CRITICIDADE_75: "DESTAQUE: UNIDADES COM OCUPAÇÃO ACIMA DE 75%"
         };
@@ -500,11 +583,15 @@
         `;
     }
 
+    /* =========================================================================
+       MODO 1: ESTRUTURA POR ANDAR E BLOCO
+       ========================================================================= */
     function renderizarPredioMapa(complexosFiltrados) {
         const container = document.getElementById("mapa-predios-container");
         if (!container || !mapaAssistencialData) return;
 
         const termo = (document.getElementById("mapa-filtro-busca")?.value || "").toLowerCase().trim();
+        const isGestor = (PERFIL_LOGADO === "GESTOR");
         unidadesMapaIndex.clear();
 
         if (!complexosFiltrados.length) {
@@ -515,17 +602,60 @@
         const htmlComplexos = complexosFiltrados.map(comp => {
             const andaresHtml = (comp.andares || []).map(andar => {
                 const blocosHtml = (andar.blocos || []).map(bloco => {
-                    const unidadesFiltradas = (bloco.unidades || []).filter(u =>
-                        !termo || u.nome_unidade.toLowerCase().includes(termo)
-                    );
+                    const unidadesFiltradas = (bloco.unidades || []).filter(u => {
+                        const avaliacao = avaliarIndicadoresUnidade(u);
+                        return _unidadePassaFiltros(u, avaliacao, termo);
+                    });
                     if (!unidadesFiltradas.length) return "";
 
                     const cardsHtml = unidadesFiltradas.map(u => {
                         const avaliacao = avaliarIndicadoresUnidade(u);
+                        const il = avaliacao.indiceLeitos;
                         const rp = avaliacao.riscoPac;
                         const oc = avaliacao.ocupacao;
                         unidadesMapaIndex.set(u.nome_unidade, { ...u, avaliacao });
 
+                        const ca = u.conduta_assistencial;
+                        const condutaStrip = ca
+                            ? `<div class="room-conduta-badge" title="${ca.resumo_completo}">✓ Conduta Aplicada: <strong>${ca.conduta_label}</strong></div>`
+                            : "";
+
+                        // MODO EXCLUSIVO GESTOR: SOMENTE LEITOS/COLAB (SEM OCUPAÇÃO E SEM PAC/COLAB)
+                        if (isGestor) {
+                            const badgeGestor = u.programado
+                                ? `${il.valorFmt} leitos/col • ${il.label}`
+                                : "Pendente";
+                            const leitosOpTxt = u.programado ? `${u.leitos_operacionais}` : "--";
+                            const colabTxt = u.programado ? `${u.qtd_efetivos}` : "--";
+                            const leitosColTxt = u.programado ? `${il.valorFmt}` : "--";
+
+                            return `
+                                <div class="unidade-room-card risco-${il.codigo}" onclick="abrirDetalheUnidadeMapa('${u.nome_unidade.replace(/'/g, "\\'")}')">
+                                    <div class="room-top-line">
+                                        <div class="room-name">${u.nome_unidade}</div>
+                                        <span class="room-badge ${il.badgeCls}">${badgeGestor}</span>
+                                    </div>
+                                    ${condutaStrip}
+                                    <div class="room-metrics-grid">
+                                        <div class="room-metric-cell">
+                                            <span>Leitos Op.</span>
+                                            <strong>${leitosOpTxt}</strong>
+                                        </div>
+                                        <div class="room-metric-cell">
+                                            <span>Equipe Efet.</span>
+                                            <strong>${colabTxt}</strong>
+                                        </div>
+                                        <div class="room-metric-cell">
+                                            <span>Leitos/Colab</span>
+                                            <strong>${leitosColTxt}</strong>
+                                        </div>
+                                    </div>
+                                    ${u.programado ? `<div class="room-progress-bar"><div class="room-progress-fill" style="width:${il.pctAltura}%; background:${il.cor};"></div></div>` : ""}
+                                </div>
+                            `;
+                        }
+
+                        // MODO ROOT (INALTERADO)
                         const isModoOcup = (focoMetricaMapa === "OCUPACAO" || focoMetricaMapa === "CRITICIDADE_75");
                         const indicadorAtivo = isModoOcup ? oc : rp;
                         const barPct = u.programado
@@ -547,10 +677,6 @@
                         const leitosTxt = u.programado ? `${u.pacientes_internados}/${u.leitos_operacionais}` : `${u.pacientes_internados}/--`;
                         const colabTxt = u.programado ? `${u.qtd_efetivos}` : "--";
                         const ratioTxt = u.programado ? `${u.pacientes_por_colaborador}` : "--";
-                        const ca = u.conduta_assistencial;
-                        const condutaStrip = ca
-                            ? `<div class="room-conduta-badge" title="${ca.resumo_completo}">✓ Conduta Aplicada: <strong>${ca.conduta_label}</strong></div>`
-                            : "";
 
                         return `
                             <div class="unidade-room-card risco-${indicadorAtivo.codigo}" onclick="abrirDetalheUnidadeMapa('${u.nome_unidade.replace(/'/g, "\\'")}')">
@@ -592,16 +718,15 @@
                     ? "is-terreo"
                     : (andar.andar_cod === "SUBSOLO" ? "is-subsolo" : "");
 
-                const totalPacAndar = (andar.blocos || []).reduce(
-                    (acc, b) => acc + (b.unidades || []).reduce((s, u) => s + (u.pacientes_internados || 0), 0),
-                    0
-                );
+                const totalSubAndar = isGestor
+                    ? `${(andar.blocos || []).reduce((acc, b) => acc + (b.unidades || []).filter(u => _unidadePassaFiltros(u, avaliarIndicadoresUnidade(u), termo)).length, 0)} unid.`
+                    : `${(andar.blocos || []).reduce((acc, b) => acc + (b.unidades || []).filter(u => _unidadePassaFiltros(u, avaliarIndicadoresUnidade(u), termo)).reduce((s, u) => s + (u.pacientes_internados || 0), 0), 0)} pac.`;
 
                 return `
                     <div class="predio-andar-row">
                         <div class="andar-badge-col ${andarExtraCls}">
                             <div class="andar-badge-num">${andar.andar_label}</div>
-                            <div class="andar-badge-sub">${totalPacAndar} pac.</div>
+                            <div class="andar-badge-sub">${totalSubAndar}</div>
                         </div>
                         <div class="andar-blocos-grid">${blocosHtml}</div>
                     </div>
@@ -632,7 +757,9 @@
         if (!u) return;
 
         unidadeModalAtual = u;
+        const isGestor = (PERFIL_LOGADO === "GESTOR");
         const av = u.avaliacao || avaliarIndicadoresUnidade(u);
+        const il = av.indiceLeitos;
         const rp = av.riscoPac;
         const ca = u.conduta_assistencial;
 
@@ -655,8 +782,8 @@
         if (!u.programado) {
             body.innerHTML = `
                 <div style="background:#fffbeb; border:1px solid #fde68a; border-radius:12px; padding:16px; color:#92400e; font-size:0.86rem; line-height:1.5;">
-                    <strong>Programação Assistencial ainda não lançada para este turno.</strong><br>
-                    Pacientes internados no Censo MV atual: <strong>${u.internados_censo_atual}</strong>.
+                    <strong>Programação Assistencial ainda não lançada para este turno.</strong>
+                    ${isGestor ? "" : `<br>Pacientes internados no Censo MV atual: <strong>${u.internados_censo_atual}</strong>.`}
                 </div>
                 ${condutaBoxHtml}
             `;
@@ -670,20 +797,37 @@
                 `).join("")
                 : '<div style="font-size:0.8rem; color:#64748b;">Sem remanejamentos registrados neste turno.</div>';
 
+            const badgeTopoModal = isGestor
+                ? `<span class="room-badge ${il.badgeCls}" style="font-size:0.74rem; padding:4px 10px;">${il.label.toUpperCase()} (${il.valorFmt} leitos/colab)</span>`
+                : `<span class="room-badge ${rp.badgeCls}" style="font-size:0.74rem; padding:4px 10px;">${rp.label.toUpperCase()} (${u.pacientes_por_colaborador} pac/colab)</span>`;
+
+            const gridMetricasModal = isGestor
+                ? `
+                    <div class="detalhe-grid" style="margin-bottom:14px;">
+                        <div class="detalhe-item"><div class="detalhe-item-label">Leitos Físicos / Bloq.</div><div class="detalhe-item-val">${u.leitos_fisicos} / ${u.leitos_bloqueados}</div></div>
+                        <div class="detalhe-item"><div class="detalhe-item-label">Leitos Operac. / Vagos</div><div class="detalhe-item-val">${u.leitos_operacionais} / ${u.leitos_vagos}</div></div>
+                        <div class="detalhe-item"><div class="detalhe-item-label">Equipe Prog. → Efetiva</div><div class="detalhe-item-val">${u.qtd_programados} → ${u.qtd_efetivos}</div></div>
+                        <div class="detalhe-item"><div class="detalhe-item-label">Índice Leitos / Colab</div><div class="detalhe-item-val">${il.valorFmt} (${il.label})</div></div>
+                    </div>
+                `
+                : `
+                    <div class="detalhe-grid" style="margin-bottom:14px;">
+                        <div class="detalhe-item"><div class="detalhe-item-label">Pacientes Internados</div><div class="detalhe-item-val">${u.pacientes_internados}</div></div>
+                        <div class="detalhe-item"><div class="detalhe-item-label">Taxa de Ocupação</div><div class="detalhe-item-val">${u.taxa_ocupacao}%</div></div>
+                        <div class="detalhe-item"><div class="detalhe-item-label">Leitos Físicos / Bloq.</div><div class="detalhe-item-val">${u.leitos_fisicos} / ${u.leitos_bloqueados}</div></div>
+                        <div class="detalhe-item"><div class="detalhe-item-label">Leitos Operac. / Vagos</div><div class="detalhe-item-val">${u.leitos_operacionais} / ${u.leitos_vagos}</div></div>
+                        <div class="detalhe-item"><div class="detalhe-item-label">Equipe Prog. → Efetiva</div><div class="detalhe-item-val">${u.qtd_programados} → ${u.qtd_efetivos}</div></div>
+                        <div class="detalhe-item"><div class="detalhe-item-label">Pac/Colab • Leitos/Colab</div><div class="detalhe-item-val">${u.pacientes_por_colaborador} • ${il.valorFmt} (${il.label})</div></div>
+                    </div>
+                `;
+
             body.innerHTML = `
                 <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px; margin-bottom:12px;">
                     <span style="font-size:0.8rem; color:#475569;">Lançado por <strong>${u.gestor_nome}</strong> em ${u.atualizado_em}</span>
-                    <span class="room-badge ${rp.badgeCls}" style="font-size:0.74rem; padding:4px 10px;">${rp.label.toUpperCase()} (${u.pacientes_por_colaborador} pac/colab)</span>
+                    ${badgeTopoModal}
                 </div>
 
-                <div class="detalhe-grid" style="margin-bottom:14px;">
-                    <div class="detalhe-item"><div class="detalhe-item-label">Pacientes Internados</div><div class="detalhe-item-val">${u.pacientes_internados}</div></div>
-                    <div class="detalhe-item"><div class="detalhe-item-label">Taxa de Ocupação</div><div class="detalhe-item-val">${u.taxa_ocupacao}%</div></div>
-                    <div class="detalhe-item"><div class="detalhe-item-label">Leitos Físicos / Bloq.</div><div class="detalhe-item-val">${u.leitos_fisicos} / ${u.leitos_bloqueados}</div></div>
-                    <div class="detalhe-item"><div class="detalhe-item-label">Leitos Operac. / Vagos</div><div class="detalhe-item-val">${u.leitos_operacionais} / ${u.leitos_vagos}</div></div>
-                    <div class="detalhe-item"><div class="detalhe-item-label">Equipe Prog. → Efetiva</div><div class="detalhe-item-val">${u.qtd_programados} → ${u.qtd_efetivos}</div></div>
-                    <div class="detalhe-item"><div class="detalhe-item-label">Pac/Colab • Leitos/Colab</div><div class="detalhe-item-val">${u.pacientes_por_colaborador} • ${u.leitos_por_colaborador}</div></div>
-                </div>
+                ${gridMetricasModal}
 
                 <div style="margin-bottom:12px;">
                     <div style="font-size:0.78rem; font-weight:800; color:#334155; margin-bottom:6px; text-transform:uppercase;">Remanejamentos no Turno</div>
@@ -703,6 +847,9 @@
         document.getElementById("modal-detalhe-unidade-mapa").style.display = "none";
     }
 
+    /* =========================================================================
+       MODAL REGISTRO DE OCORRÊNCIA & CONDUTA APLICADA (CATÁLOGO DO BANCO - ROOT)
+       ========================================================================= */
     async function abrirModalRegistroOcorrenciaMapa() {
         if (PERFIL_LOGADO !== "ROOT" || !unidadeModalAtual || !mapaAssistencialData) return;
 
