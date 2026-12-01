@@ -3,7 +3,9 @@
         <!-- LINHA SUPERIOR: TÍTULO + ALTERNADOR DE VISÃO -->
         <div class="mapa-header-row">
             <div>
-                <h2 class="panel-title" style="margin-bottom: 3px;">Mapa Assistencial • Monitoramento Executivo</h2>
+                <h2 class="panel-title" style="margin-bottom: 3px;">
+                    {{ 'Integrado • Mapa Assistencial' if perfil == 'GESTOR' else 'Mapa Assistencial • Monitoramento Executivo' }}
+                </h2>
                 <div style="font-size: 0.78rem; color: #64748b;" id="mapa-subtitulo-sync">
                     Cruzamento em tempo real: Censo Hospitalar × Programação Assistencial
                 </div>
@@ -33,6 +35,29 @@
                 </button>
             </div>
         </div>
+
+        {% if perfil == 'GESTOR' %}
+        <!-- LEGENDA DAS REGRAS DE DIMENSIONAMENTO DO PERFIL GESTOR (INTEGRADO) -->
+        <div style="display:flex; flex-wrap:wrap; align-items:center; gap:8px; padding:8px 12px; border-radius:12px; background:#f1f5f9; border:1px solid #dbe4f0; font-size:0.74rem; font-weight:700;">
+            <span style="color:#475569; text-transform:uppercase; letter-spacing:0.04em; margin-right:4px;">Régua de Dimensionamento (Pac/Colab):</span>
+            <span style="display:inline-flex; align-items:center; gap:6px; padding:3px 10px; border-radius:999px; background:#dcfce7; color:#15803d; border:1px solid #86efac;">
+                <span style="width:8px; height:8px; border-radius:50%; background:#16a34a;"></span>
+                Sobra (&lt; 5,5)
+            </span>
+            <span style="display:inline-flex; align-items:center; gap:6px; padding:3px 10px; border-radius:999px; background:#dbeafe; color:#1d4ed8; border:1px solid #93c5fd;">
+                <span style="width:8px; height:8px; border-radius:50%; background:#2563eb;"></span>
+                Adequado (5,5 até 6,5)
+            </span>
+            <span style="display:inline-flex; align-items:center; gap:6px; padding:3px 10px; border-radius:999px; background:#fef3c7; color:#c2410c; border:1px solid #fcd34d;">
+                <span style="width:8px; height:8px; border-radius:50%; background:#ea580c;"></span>
+                Sem sobra (&gt; 6,5 até 7)
+            </span>
+            <span style="display:inline-flex; align-items:center; gap:6px; padding:3px 10px; border-radius:999px; background:#fee2e2; color:#b91c1c; border:1px solid #fca5a5;">
+                <span style="width:8px; height:8px; border-radius:50%; background:#dc2626;"></span>
+                Déficit (&gt; 7)
+            </span>
+        </div>
+        {% endif %}
 
         <!-- LINHA INFERIOR: BARRA DE FILTROS -->
         <div class="mapa-filtros-premium-bar">
@@ -86,7 +111,7 @@
     </div>
 </section>
 
-<!-- MODAL DETALHE EXECUTIVO DA UNIDADE + BOTÃO REGISTRO DE OCORRÊNCIA -->
+<!-- MODAL DETALHE EXECUTIVO DA UNIDADE -->
 <div id="modal-detalhe-unidade-mapa" class="modal-backdrop">
     <div class="modal-card" style="max-width: 630px;" onclick="event.stopPropagation()">
         <div class="modal-header">
@@ -95,6 +120,7 @@
                 <div class="modal-info" id="mu-subtitulo">--</div>
             </div>
             <div style="display:flex; align-items:center; gap:8px;">
+                {% if perfil == 'ROOT' %}
                 <button type="button" class="btn btn-primary btn-sm" onclick="abrirModalRegistroOcorrenciaMapa()">
                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
                         <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path>
@@ -102,6 +128,7 @@
                     </svg>
                     <span>Registro de Ocorrência</span>
                 </button>
+                {% endif %}
                 <button type="button" class="btn btn-secondary btn-sm" onclick="fecharModalUnidadeMapa()">Fechar</button>
             </div>
         </div>
@@ -110,7 +137,8 @@
     </div>
 </div>
 
-<!-- MODAL REGISTRO DE OCORRÊNCIA & CONDUTA APLICADA (DINÂMICO DO BANCO) -->
+{% if perfil == 'ROOT' %}
+<!-- MODAL REGISTRO DE OCORRÊNCIA & CONDUTA APLICADA (EXCLUSIVO ROOT) -->
 <div id="modal-registro-ocorrencia-mapa" class="modal-backdrop modal-top">
     <div class="modal-card" style="max-width: 560px;" onclick="event.stopPropagation()">
         <div class="modal-header">
@@ -122,7 +150,6 @@
         </div>
 
         <form id="form-registro-ocorrencia-mapa" onsubmit="salvarRegistroOcorrenciaMapa(event)" class="modal-body-scroll" style="display:flex; flex-direction:column; gap:16px;">
-            <!-- BLOCO 1: OCORRÊNCIAS (CHECKBOXES - MÚLTIPLA ESCOLHA) -->
             <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:14px; padding:14px 16px;">
                 <div style="font-size:0.84rem; font-weight:800; color:#0f172a; margin-bottom:4px;">
                     Ocorrências *
@@ -143,7 +170,6 @@
                 </div>
             </div>
 
-            <!-- BLOCO 2: CONDUTAS DINÂMICAS DO BANCO (RADIO BUTTON) -->
             <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:14px; padding:14px 16px;">
                 <div style="font-size:0.84rem; font-weight:800; color:#0f172a; margin-bottom:10px;">
                     Condutas *
@@ -158,6 +184,7 @@
         </form>
     </div>
 </div>
+{% endif %}
 
 <script>
     let mapaAssistencialData = null;
@@ -170,8 +197,9 @@
     const PESO_ALERTA = {
         ALTO: 1,
         MEDIO: 2,
-        BAIXO: 3,
-        PENDENTE: 4
+        ADEQUADO: 3,
+        BAIXO: 4,
+        PENDENTE: 5
     };
 
     function avaliarIndicadoresUnidade(u) {
@@ -189,12 +217,24 @@
         const pctAlturaPac = Math.min(100, Math.max(14, Math.round((score / 10) * 100)));
 
         let riscoPac;
-        if (score >= 8) {
-            riscoPac = { codigo: "ALTO", label: "Risco alto", cor: "#ef4444", badgeCls: "crit", scoreFmt, pctAltura: pctAlturaPac };
-        } else if (score > 6) {
-            riscoPac = { codigo: "MEDIO", label: "Risco médio", cor: "#f59e0b", badgeCls: "warn", scoreFmt, pctAltura: pctAlturaPac };
+        if (PERFIL_LOGADO === "GESTOR") {
+            if (score > 7.0) {
+                riscoPac = { codigo: "ALTO", label: "Déficit", cor: "#ef4444", badgeCls: "crit", scoreFmt, pctAltura: pctAlturaPac };
+            } else if (score > 6.5) {
+                riscoPac = { codigo: "MEDIO", label: "Sem sobra", cor: "#ea580c", badgeCls: "warn", scoreFmt, pctAltura: pctAlturaPac };
+            } else if (score >= 5.5) {
+                riscoPac = { codigo: "ADEQUADO", label: "Adequado", cor: "#2563eb", badgeCls: "info", scoreFmt, pctAltura: pctAlturaPac };
+            } else {
+                riscoPac = { codigo: "BAIXO", label: "Sobra", cor: "#10b981", badgeCls: "ok", scoreFmt, pctAltura: pctAlturaPac };
+            }
         } else {
-            riscoPac = { codigo: "BAIXO", label: "Risco baixo", cor: "#10b981", badgeCls: "ok", scoreFmt, pctAltura: pctAlturaPac };
+            if (score >= 8) {
+                riscoPac = { codigo: "ALTO", label: "Risco alto", cor: "#ef4444", badgeCls: "crit", scoreFmt, pctAltura: pctAlturaPac };
+            } else if (score > 6) {
+                riscoPac = { codigo: "MEDIO", label: "Risco médio", cor: "#f59e0b", badgeCls: "warn", scoreFmt, pctAltura: pctAlturaPac };
+            } else {
+                riscoPac = { codigo: "BAIXO", label: "Risco baixo", cor: "#10b981", badgeCls: "ok", scoreFmt, pctAltura: pctAlturaPac };
+            }
         }
 
         const taxa = Number(u.taxa_ocupacao || 0);
@@ -250,8 +290,12 @@
 
         container.innerHTML = '<div style="text-align:center; padding: 40px; color:#64748b;">Carregando dados assistenciais...</div>';
 
+        const endpointMapa = (PERFIL_LOGADO === "GESTOR")
+            ? "/api/gestor/mapa-integrado"
+            : "/api/root/mapa-assistencial";
+
         try {
-            const res = await fetch(`/api/root/mapa-assistencial?${params.toString()}`, { cache: "no-store" });
+            const res = await fetch(`${endpointMapa}?${params.toString()}`, { cache: "no-store" });
             const d = await res.json();
             if (!d.sucesso) {
                 container.innerHTML = `<div style="text-align:center; padding: 32px; color:#dc2626;">${d.mensagem}</div>`;
@@ -299,9 +343,6 @@
             .trim();
     }
 
-    /* =========================================================================
-       MODO 2: MATRIZ DE CRITICIDADE
-       ========================================================================= */
     function renderizarMatrizCriticidade(complexosFiltrados) {
         const container = document.getElementById("mapa-predios-container");
         const termo = (document.getElementById("mapa-filtro-busca")?.value || "").toLowerCase().trim();
@@ -380,7 +421,7 @@
                 : "";
 
             const tooltip = u.programado
-                ? `${u.nome_unidade} (${u.andar_label}) • Ocupação: ${u.taxa_ocupacao}% • Score Pac/Colab: ${u.pacientes_por_colaborador} (${rp.label})` + (ca ? ` • Conduta: ${ca.resumo_completo}` : "")
+                ? `${u.nome_unidade} (${u.andar_label}) • Ocupação: ${u.taxa_ocupacao}% • Índice Pac/Colab: ${u.pacientes_por_colaborador} (${rp.label})` + (ca ? ` • Conduta: ${ca.resumo_completo}` : "")
                 : `${u.nome_unidade} (${u.andar_label}) • Sem programação no turno` + (ca ? ` • Conduta: ${ca.resumo_completo}` : "");
 
             const colOcupHtml = `
@@ -437,8 +478,8 @@
             : complexoSelecionadoMapa;
 
         const mapSubModos = {
-            AMBOS: "RADAR DUPLO: OCUPAÇÃO × CRITICIDADE (PAC/COLAB)",
-            CRITICIDADE: "FOCO: CRITICIDADE ASSISTENCIAL (PAC/COLAB)",
+            AMBOS: "RADAR DUPLO: OCUPAÇÃO × DIMENSIONAMENTO (PAC/COLAB)",
+            CRITICIDADE: "FOCO: DIMENSIONAMENTO ASSISTENCIAL (PAC/COLAB)",
             OCUPACAO: "FOCO: OCUPAÇÃO DE LEITOS (%)",
             CRITICIDADE_75: "DESTAQUE: UNIDADES COM OCUPAÇÃO ACIMA DE 75%"
         };
@@ -448,7 +489,7 @@
                 <div class="matriz-board-header">
                     <div>
                         <span class="matriz-board-kicker">${escopoLbl} • ${mapSubModos[focoMetricaMapa] || mapSubModos.AMBOS}</span>
-                        <h3 class="matriz-board-title">Matriz de Criticidade Assistencial (${todasUnidades.length} centros de custo)</h3>
+                        <h3 class="matriz-board-title">Matriz de Dimensionamento Assistencial (${todasUnidades.length} centros de custo)</h3>
                     </div>
                 </div>
 
@@ -459,9 +500,6 @@
         `;
     }
 
-    /* =========================================================================
-       MODO 1: ESTRUTURA POR ANDAR E BLOCO
-       ========================================================================= */
     function renderizarPredioMapa(complexosFiltrados) {
         const container = document.getElementById("mapa-predios-container");
         if (!container || !mapaAssistencialData) return;
@@ -665,11 +703,8 @@
         document.getElementById("modal-detalhe-unidade-mapa").style.display = "none";
     }
 
-    /* =========================================================================
-       MODAL REGISTRO DE OCORRÊNCIA & CONDUTA APLICADA (CATÁLOGO DO BANCO)
-       ========================================================================= */
     async function abrirModalRegistroOcorrenciaMapa() {
-        if (!unidadeModalAtual || !mapaAssistencialData) return;
+        if (PERFIL_LOGADO !== "ROOT" || !unidadeModalAtual || !mapaAssistencialData) return;
 
         document.getElementById("form-registro-ocorrencia-mapa").reset();
         document.getElementById("ro-subtitulo").innerText =
@@ -706,7 +741,8 @@
     }
 
     function fecharModalRegistroOcorrenciaMapa() {
-        document.getElementById("modal-registro-ocorrencia-mapa").style.display = "none";
+        const modal = document.getElementById("modal-registro-ocorrencia-mapa");
+        if (modal) modal.style.display = "none";
     }
 
     function renderizarOpcoesCondutasRO(condutaSelecionada = "", setoresPreSelecionados = [], textoOutrosPrevio = "") {
@@ -802,7 +838,7 @@
 
     async function salvarRegistroOcorrenciaMapa(e) {
         e.preventDefault();
-        if (!unidadeModalAtual || !mapaAssistencialData) return;
+        if (PERFIL_LOGADO !== "ROOT" || !unidadeModalAtual || !mapaAssistencialData) return;
 
         const ocorrAusencia = document.getElementById("ro-chk-ausencia").checked;
         const ocorrCancelamento = document.getElementById("ro-chk-cancelamento").checked;

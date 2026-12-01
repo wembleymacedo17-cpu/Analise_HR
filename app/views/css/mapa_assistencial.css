@@ -685,3 +685,21 @@
     cursor: pointer;
     flex-shrink: 0;
 }
+
+/* ==========================================================================
+   ESTADO ADEQUADO (5,5 ATÉ 6,5) — EXCLUSIVO DA VISÃO INTEGRADO (GESTOR)
+   ========================================================================== */
+.unidade-room-card.risco-ADEQUADO {
+    border-left-color: #2563eb;
+    background: #eff6ff;
+}
+
+.room-badge.info {
+    background: #dbeafe;
+    color: #1e40af;
+}
+
+.matriz-dot-node.risco-borda-ADEQUADO {
+    border-color: rgba(37, 99, 235, 0.8);
+    box-shadow: inset 0 0 0 1px rgba(37, 99, 235, 0.22);
+}

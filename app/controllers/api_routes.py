@@ -2895,28 +2895,17 @@ def _garantir_tabela_ocorrencia_conduta(db):
     _TABELA_CONDUTA_GARANTIDA = True
 
 
-@api_bp.route('/root/mapa-assistencial', methods=['GET'])
-def root_mapa_assistencial():
+def _montar_payload_mapa_assistencial(db, data_str: str, turno_raw: str) -> dict:
     """
     Consolida o Censo em tempo real (CENSO_FUNFARME.XLSX) com os resumos enviados
-    na Programação Assistencial por Data e Turno para a visão arquitetônica do ROOT,
-    respeitando as unidades habilitadas na Configuração Global e exibindo condutas aplicadas.
+    na Programação Assistencial por Data e Turno.
     """
-    if session.get('usuario_perfil') != 'ROOT':
-        return jsonify({'sucesso': False, 'mensagem': 'Acesso negado.'}), 403
-
-    data_str = str(request.args.get('data') or '').strip()
-    turno = str(request.args.get('turno') or 'DIURNO').strip().upper()
-    if turno not in ('DIURNO', 'NOTURNO'):
-        turno = 'DIURNO'
-
+    turno = turno_raw if turno_raw in ('DIURNO', 'NOTURNO') else 'DIURNO'
     hoje_br = (datetime.now(timezone.utc) - timedelta(hours=3)).date()
     try:
         data_ref = datetime.strptime(data_str, '%Y-%m-%d').date() if data_str else hoje_br
     except ValueError:
         data_ref = hoje_br
-
-    db = get_db()
 
     try:
         configs_mapa = {
@@ -3175,7 +3164,7 @@ def root_mapa_assistencial():
         db.rollback()
         condutas_catalogo = []
 
-    return jsonify({
+    return {
         'sucesso': True,
         'data_iso': data_ref.isoformat(),
         'data_br': data_ref.strftime('%d/%m/%Y'),
@@ -3184,7 +3173,33 @@ def root_mapa_assistencial():
         'complexos': complexos_ordenados,
         'todas_unidades_nomes': [u.nome_unidade for u in unidades_censo_todas],
         'condutas_catalogo': condutas_catalogo,
-    }), 200
+    }
+
+
+@api_bp.route('/root/mapa-assistencial', methods=['GET'])
+def root_mapa_assistencial():
+    if session.get('usuario_perfil') != 'ROOT':
+        return jsonify({'sucesso': False, 'mensagem': 'Acesso negado.'}), 403
+
+    data_str = str(request.args.get('data') or '').strip()
+    turno_raw = str(request.args.get('turno') or 'DIURNO').strip().upper()
+    db = get_db()
+    return jsonify(_montar_payload_mapa_assistencial(db, data_str, turno_raw)), 200
+
+
+@api_bp.route('/gestor/mapa-integrado', methods=['GET'])
+def gestor_mapa_integrado():
+    """Rota exclusiva do módulo INTEGRADO para o perfil GESTOR visualizar o Mapa Assistencial."""
+    if not session.get('usuario_id'):
+        return jsonify({'sucesso': False, 'mensagem': 'Não autenticado.'}), 401
+
+    if session.get('usuario_perfil') not in ('GESTOR', 'ROOT'):
+        return jsonify({'sucesso': False, 'mensagem': 'Acesso negado.'}), 403
+
+    data_str = str(request.args.get('data') or '').strip()
+    turno_raw = str(request.args.get('turno') or 'DIURNO').strip().upper()
+    db = get_db()
+    return jsonify(_montar_payload_mapa_assistencial(db, data_str, turno_raw)), 200
 
 
 def _normalizar_texto_setor(texto: str) -> str:
