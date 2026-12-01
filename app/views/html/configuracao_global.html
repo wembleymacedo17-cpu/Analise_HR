@@ -6,10 +6,108 @@
         justify-content: space-between;
         gap: 14px;
         padding-bottom: 16px;
-        margin-bottom: 20px;
+        margin-bottom: 22px;
         border-bottom: 1px solid #e2e8f0;
     }
 
+    /* ==========================================================================
+       HUB DE CARDS GRANDES — CONFIGURAÇÃO GLOBAL
+       ========================================================================== */
+    .cg-hub-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+        gap: 18px;
+    }
+
+    .cg-hub-card {
+        background: linear-gradient(180deg, #ffffff 0%, #f8fafc 100%);
+        border: 1.5px solid #e2e8f0;
+        border-radius: 18px;
+        padding: 22px 20px;
+        text-align: left;
+        cursor: pointer;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        gap: 16px;
+        transition: all 0.2s ease;
+        box-shadow: 0 6px 18px -8px rgba(15, 23, 42, 0.08);
+    }
+
+    .cg-hub-card:hover {
+        transform: translateY(-3px);
+        border-color: #93c5fd;
+        box-shadow: 0 14px 28px -10px rgba(30, 58, 138, 0.18);
+        background: #ffffff;
+    }
+
+    .cg-hub-card-top {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 12px;
+    }
+
+    .cg-hub-icon-box {
+        width: 56px;
+        height: 56px;
+        border-radius: 16px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+        transition: transform 0.2s ease;
+    }
+
+    .cg-hub-card:hover .cg-hub-icon-box {
+        transform: scale(1.06);
+    }
+
+    .cg-hub-icon-blue   { background: #eff6ff; color: #1d4ed8; border: 1.5px solid #bfdbfe; }
+    .cg-hub-icon-green  { background: #ecfdf5; color: #047857; border: 1.5px solid #a7f3d0; }
+    .cg-hub-icon-indigo { background: #eef2ff; color: #4338ca; border: 1.5px solid #c7d2fe; }
+    .cg-hub-icon-amber  { background: #fffbeb; color: #b45309; border: 1.5px solid #fde68a; }
+    .cg-hub-icon-purple { background: #faf5ff; color: #7e22ce; border: 1.5px solid #e9d5ff; }
+
+    .cg-hub-badge {
+        font-size: 0.68rem;
+        font-weight: 800;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+        padding: 4px 10px;
+        border-radius: 999px;
+        background: #f1f5f9;
+        color: #475569;
+        border: 1px solid #cbd5e1;
+    }
+
+    .cg-hub-card-title {
+        font-size: 1.08rem;
+        font-weight: 800;
+        color: #0f172a;
+        margin-bottom: 6px;
+    }
+
+    .cg-hub-card-desc {
+        font-size: 0.82rem;
+        color: #64748b;
+        line-height: 1.48;
+    }
+
+    .cg-hub-card-footer {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding-top: 12px;
+        border-top: 1px dashed #e2e8f0;
+        font-size: 0.78rem;
+        font-weight: 800;
+        color: #1e40af;
+    }
+
+    /* ==========================================================================
+       SUB-SEÇÕES INTERNAS
+       ========================================================================== */
     .cg-section-box {
         background: #f8fafc;
         border: 1px solid #e2e8f0;
@@ -28,7 +126,7 @@
         gap: 8px;
     }
 
-    /* MAPEAMENTO DE CC - CARDS POR ANDAR E CHAVINHAS */
+    /* MAPEAMENTO DE CC */
     .map-cfg-summary-bar {
         display: flex;
         flex-wrap: wrap;
@@ -42,13 +140,7 @@
         margin-bottom: 18px;
     }
 
-    .map-cfg-counters {
-        display: flex;
-        flex-wrap: wrap;
-        align-items: center;
-        gap: 8px;
-    }
-
+    .map-cfg-counters,
     .map-cfg-filters {
         display: flex;
         flex-wrap: wrap;
@@ -148,7 +240,7 @@
         margin-top: 3px;
     }
 
-    /* TOGGLE SWITCH (CHAVINHA LIGA/DESLIGA) */
+    /* TOGGLE SWITCH */
     .cg-switch {
         position: relative;
         display: inline-block;
@@ -192,21 +284,277 @@
     .cg-switch input:checked + .cg-switch-slider::before {
         transform: translateX(20px);
     }
+
+    /* ==========================================================================
+       KANBAN DRAG & DROP — AGRUPAMENTO DE CENTROS DE CUSTO
+       ========================================================================== */
+    .kanban-toolbar-top {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        background: #f8fafc;
+        border: 1px solid #e2e8f0;
+        border-radius: 14px;
+        padding: 14px 16px;
+        margin-bottom: 16px;
+    }
+
+    .kanban-board-scroll {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(255px, 1fr));
+        gap: 14px;
+        align-items: start;
+    }
+
+    .kanban-col {
+        background: #f1f5f9;
+        border: 1.5px solid #cbd5e1;
+        border-radius: 16px;
+        display: flex;
+        flex-direction: column;
+        max-height: 620px;
+        transition: border-color 0.15s ease, background 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    .kanban-col.is-drag-over {
+        border-color: #2563eb;
+        background: #eff6ff;
+        box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.16);
+    }
+
+    .kanban-col-header {
+        padding: 12px 14px;
+        border-bottom: 1px solid #cbd5e1;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        background: #ffffff;
+        border-radius: 14px 14px 0 0;
+    }
+
+    .kanban-col-title {
+        font-size: 0.88rem;
+        font-weight: 800;
+        color: #0f172a;
+    }
+
+    .kanban-col-count {
+        font-size: 0.72rem;
+        font-weight: 800;
+        padding: 2px 9px;
+        border-radius: 999px;
+        background: #e2e8f0;
+        color: #334155;
+    }
+
+    .kanban-col-list {
+        padding: 10px;
+        display: flex;
+        flex-direction: column;
+        gap: 7px;
+        overflow-y: auto;
+        min-height: 240px;
+    }
+
+    .kanban-card-item {
+        background: #ffffff;
+        border: 1px solid #cbd5e1;
+        border-left: 4px solid #7e22ce;
+        border-radius: 10px;
+        padding: 9px 11px;
+        font-size: 0.78rem;
+        font-weight: 700;
+        color: #1e293b;
+        cursor: grab;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        box-shadow: 0 2px 5px rgba(15, 23, 42, 0.05);
+        user-select: none;
+        transition: transform 0.12s ease, box-shadow 0.12s ease, opacity 0.12s ease;
+    }
+
+    .kanban-card-item:hover {
+        border-color: #c084fc;
+        box-shadow: 0 4px 10px rgba(126, 34, 206, 0.12);
+    }
+
+    .kanban-card-item.is-dragging {
+        opacity: 0.45;
+        cursor: grabbing;
+    }
+
+    .kanban-col.col-sem-grupo .kanban-card-item {
+        border-left-color: #94a3b8;
+    }
 </style>
 
 <section id="aba-configuracao-global" class="tab-content">
     <div class="panel">
+        <!-- CABEÇALHO DINÂMICO COM BOTÃO DE RETORNO AO HUB -->
         <div class="cg-header-bar">
             <div>
-                <h2 class="panel-title" id="cg-titulo-dinamico" style="margin-bottom: 4px;">Configuração Global • Definir Papéis</h2>
-                <p class="modal-info" id="cg-subtitulo-dinamico">Gerencie coordenadores, supervisores e gerentes autorizadores do sistema</p>
+                <h2 class="panel-title" id="cg-titulo-dinamico" style="margin-bottom: 4px;">Configuração Global</h2>
+                <p class="modal-info" id="cg-subtitulo-dinamico">Selecione um módulo de parametrização do sistema</p>
             </div>
+
+            <button type="button" id="btn-cg-voltar-hub" class="btn btn-outline" style="display:none;" onclick="voltarParaHubConfigGlobal()">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+                    <line x1="19" y1="12" x2="5" y2="12"></line>
+                    <polyline points="12 19 5 12 12 5"></polyline>
+                </svg>
+                <span>Voltar aos Serviços</span>
+            </button>
         </div>
 
         <!-- ================================================================== -->
-        <!-- SUB-ABA 1: DEFINIR PAPÉIS (COORDENADORES / SUPERVISORES)           -->
+        <!-- VISÃO INICIAL: HUB COM CARDS GRANDES E ÍCONES SVG ASSOCIATIVOS     -->
         <!-- ================================================================== -->
-        <div id="cg-painel-coordenadores">
+        <div id="cg-painel-hub" class="cg-hub-grid">
+            <!-- CARD 1: DEFINIR PAPÉIS -->
+            <button type="button" class="cg-hub-card" onclick="alternarSubabaConfigGlobal('COORDENADORES')">
+                <div>
+                    <div class="cg-hub-card-top">
+                        <div class="cg-hub-icon-box cg-hub-icon-blue">
+                            <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                <path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
+                                <circle cx="8.5" cy="7" r="4"></circle>
+                                <polyline points="17 11 19 13 23 9"></polyline>
+                            </svg>
+                        </div>
+                        <span class="cg-hub-badge">Autorizadores</span>
+                    </div>
+                    <div style="margin-top:16px;">
+                        <div class="cg-hub-card-title">Definir Papéis</div>
+                        <div class="cg-hub-card-desc">
+                            Cadastre, edite ou remova coordenadores, supervisores e gerentes habilitados a autorizar horas extras.
+                        </div>
+                    </div>
+                </div>
+                <div class="cg-hub-card-footer">
+                    <span>Gerenciar lista de papéis</span>
+                    <span>→</span>
+                </div>
+            </button>
+
+            <!-- CARD 2: CALIBRAGEM DE LEITOS -->
+            <button type="button" class="cg-hub-card" onclick="alternarSubabaConfigGlobal('LEITOS')">
+                <div>
+                    <div class="cg-hub-card-top">
+                        <div class="cg-hub-icon-box cg-hub-icon-green">
+                            <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                <path d="M2 4v16"></path>
+                                <path d="M2 8h18a2 2 0 0 1 2 2v10"></path>
+                                <path d="M2 17h20"></path>
+                                <path d="M6 8v9"></path>
+                            </svg>
+                        </div>
+                        <span class="cg-hub-badge">Capacidade</span>
+                    </div>
+                    <div style="margin-top:16px;">
+                        <div class="cg-hub-card-title">Calibragem de Leitos</div>
+                        <div class="cg-hub-card-desc">
+                            Importe a planilha oficial de leitos físicos e leitos PCP por centro de custo para cálculo de ocupação.
+                        </div>
+                    </div>
+                </div>
+                <div class="cg-hub-card-footer">
+                    <span>Importar planilha de leitos</span>
+                    <span>→</span>
+                </div>
+            </button>
+
+            <!-- CARD 3: MAPEAMENTO CENTRO DE CUSTO -->
+            <button type="button" class="cg-hub-card" onclick="alternarSubabaConfigGlobal('MAPEAMENTO')">
+                <div>
+                    <div class="cg-hub-card-top">
+                        <div class="cg-hub-icon-box cg-hub-icon-indigo">
+                            <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                <rect x="4" y="2" width="16" height="20" rx="2"></rect>
+                                <path d="M9 22v-4h6v4"></path>
+                                <path d="M8 6h.01"></path>
+                                <path d="M16 6h.01"></path>
+                                <path d="M12 6h.01"></path>
+                                <path d="M12 10h.01"></path>
+                                <path d="M16 10h.01"></path>
+                                <path d="M8 10h.01"></path>
+                            </svg>
+                        </div>
+                        <span class="cg-hub-badge">Visibilidade</span>
+                    </div>
+                    <div style="margin-top:16px;">
+                        <div class="cg-hub-card-title">Mapeamento Centro Custo</div>
+                        <div class="cg-hub-card-desc">
+                            Ative ou oculte unidades por andar utilizando interruptores para controlar o que aparece no Mapa Assistencial.
+                        </div>
+                    </div>
+                </div>
+                <div class="cg-hub-card-footer">
+                    <span>Configurar unidades ativas</span>
+                    <span>→</span>
+                </div>
+            </button>
+
+            <!-- CARD 4: CONDUTAS ASSISTENCIAIS -->
+            <button type="button" class="cg-hub-card" onclick="alternarSubabaConfigGlobal('CONDUTAS')">
+                <div>
+                    <div class="cg-hub-card-top">
+                        <div class="cg-hub-icon-box cg-hub-icon-amber">
+                            <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                <path d="M9 11l3 3L22 4"></path>
+                                <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"></path>
+                            </svg>
+                        </div>
+                        <span class="cg-hub-badge">Ocorrências</span>
+                    </div>
+                    <div style="margin-top:16px;">
+                        <div class="cg-hub-card-title">Condutas Assistenciais</div>
+                        <div class="cg-hub-card-desc">
+                            Crie e personalize as opções de conduta aplicadas nos registros de ocorrência do Mapa Assistencial.
+                        </div>
+                    </div>
+                </div>
+                <div class="cg-hub-card-footer">
+                    <span>Gerenciar catálogo de condutas</span>
+                    <span>→</span>
+                </div>
+            </button>
+
+            <!-- CARD 5: AGRUPAMENTO KANBAN (DRAG & DROP) -->
+            <button type="button" class="cg-hub-card" onclick="alternarSubabaConfigGlobal('KANBAN')">
+                <div>
+                    <div class="cg-hub-card-top">
+                        <div class="cg-hub-icon-box cg-hub-icon-purple">
+                            <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                <rect x="3" y="3" width="5" height="18" rx="1.5"></rect>
+                                <rect x="10" y="3" width="5" height="12" rx="1.5"></rect>
+                                <rect x="17" y="3" width="5" height="15" rx="1.5"></rect>
+                            </svg>
+                        </div>
+                        <span class="cg-hub-badge">Drag &amp; Drop</span>
+                    </div>
+                    <div style="margin-top:16px;">
+                        <div class="cg-hub-card-title">Agrupamento Kanban</div>
+                        <div class="cg-hub-card-desc">
+                            Arraste e solte centros de custo entre colunas (UTI, Enfermaria SUS, COV ou novos grupos) para filtrar o mapa.
+                        </div>
+                    </div>
+                </div>
+                <div class="cg-hub-card-footer">
+                    <span>Abrir quadro Kanban</span>
+                    <span>→</span>
+                </div>
+            </button>
+        </div>
+
+        <!-- ================================================================== -->
+        <!-- FERRAMENTA 1: DEFINIR PAPÉIS (COORDENADORES / SUPERVISORES)        -->
+        <!-- ================================================================== -->
+        <div id="cg-painel-coordenadores" style="display:none;">
             <div class="cg-section-box">
                 <div class="cg-section-box-title">
                     Cadastrar ou Editar Autorizador (GER / COORD / SUP)
@@ -248,7 +596,7 @@
         </div>
 
         <!-- ================================================================== -->
-        <!-- SUB-ABA 2: CALIBRAGEM DE LEITOS (PLANILHA DE LEITOS FÍSICOS)        -->
+        <!-- FERRAMENTA 2: CALIBRAGEM DE LEITOS (PLANILHA DE LEITOS FÍSICOS)    -->
         <!-- ================================================================== -->
         <div id="cg-painel-leitos" style="display:none;">
             <div class="cg-section-box">
@@ -291,7 +639,7 @@
         </div>
 
         <!-- ================================================================== -->
-        <!-- SUB-ABA 3: MAPEAMENTO CENTRO CUSTO (VISIBILIDADE NO MAPA)          -->
+        <!-- FERRAMENTA 3: MAPEAMENTO CENTRO DE CUSTO                           -->
         <!-- ================================================================== -->
         <div id="cg-painel-mapeamento" style="display:none;">
             <div class="map-cfg-summary-bar">
@@ -329,7 +677,7 @@
         </div>
 
         <!-- ================================================================== -->
-        <!-- SUB-ABA 4: CONDUTAS ASSISTENCIAIS (CRUD PARA O MAPA ASSISTENCIAL)  -->
+        <!-- FERRAMENTA 4: CONDUTAS ASSISTENCIAIS                               -->
         <!-- ================================================================== -->
         <div id="cg-painel-condutas" style="display:none;">
             <div class="cg-section-box">
@@ -375,6 +723,49 @@
                 </table>
             </div>
         </div>
+
+        <!-- ================================================================== -->
+        <!-- FERRAMENTA 5: AGRUPAMENTO KANBAN (DRAG & DROP)                     -->
+        <!-- ================================================================== -->
+        <div id="cg-painel-kanban" style="display:none;">
+            <div class="kanban-toolbar-top">
+                <div style="display:flex; flex-wrap:wrap; align-items:center; gap:8px;">
+                    <input
+                        type="text"
+                        id="kanban-busca-unidade"
+                        class="input-control"
+                        style="width: 240px; padding: 8px 12px; font-size: 0.82rem;"
+                        placeholder="Filtrar centro de custo..."
+                        oninput="renderizarKanbanAgrupamentos()"
+                    >
+                    <input
+                        type="text"
+                        id="kanban-novo-grupo-nome"
+                        class="input-control"
+                        style="width: 215px; padding: 8px 12px; font-size: 0.82rem;"
+                        placeholder="Novo grupo (ex: Pediatria)..."
+                    >
+                    <button type="button" class="btn btn-outline btn-sm" onclick="adicionarColunaKanban()">
+                        + Criar Grupo
+                    </button>
+                </div>
+
+                <div style="display:flex; align-items:center; gap:10px;">
+                    <span style="font-size:0.75rem; color:#64748b; font-weight:600;">
+                        Arraste os cartões entre as colunas
+                    </span>
+                    <button type="button" id="btn-salvar-kanban-cg" class="btn btn-success" onclick="salvarKanbanAgrupamentos()">
+                        Salvar Agrupamento
+                    </button>
+                </div>
+            </div>
+
+            <div id="kanban-board-container" class="kanban-board-scroll">
+                <div style="grid-column:1/-1; text-align:center; padding:32px; color:#64748b;">
+                    Carregando quadro Kanban...
+                </div>
+            </div>
+        </div>
     </div>
 </section>
 
@@ -382,6 +773,9 @@
     let cgCoordenadoresCache = [];
     let cgMapeamentoGruposCache = [];
     let cgCondutasCache = [];
+    let kanbanGruposState = [];
+    let kanbanSemGrupoState = [];
+    let kanbanDragPayload = null;
 
     const LABELS_COMPLEMENTO_CONDUTA = {
         NENHUM: "Seleção simples",
@@ -389,45 +783,67 @@
         TEXTO_LIVRE: "Campo de texto livre",
     };
 
+    function voltarParaHubConfigGlobal() {
+        document.getElementById("cg-painel-hub").style.display = "grid";
+        document.getElementById("cg-painel-coordenadores").style.display = "none";
+        document.getElementById("cg-painel-leitos").style.display = "none";
+        document.getElementById("cg-painel-mapeamento").style.display = "none";
+        document.getElementById("cg-painel-condutas").style.display = "none";
+        document.getElementById("cg-painel-kanban").style.display = "none";
+
+        document.getElementById("btn-cg-voltar-hub").style.display = "none";
+        document.getElementById("cg-titulo-dinamico").innerText = "Configuração Global";
+        document.getElementById("cg-subtitulo-dinamico").innerText = "Selecione um módulo de parametrização do sistema";
+    }
+
+    function inicializarConfiguracaoGlobal() {
+        voltarParaHubConfigGlobal();
+    }
+
     function alternarSubabaConfigGlobal(aba) {
         const isCoord = aba === "COORDENADORES";
         const isLeitos = aba === "LEITOS";
         const isMap = aba === "MAPEAMENTO";
         const isCond = aba === "CONDUTAS";
+        const isKanban = aba === "KANBAN";
 
+        document.getElementById("cg-painel-hub").style.display = "none";
         document.getElementById("cg-painel-coordenadores").style.display = isCoord ? "block" : "none";
         document.getElementById("cg-painel-leitos").style.display = isLeitos ? "block" : "none";
         document.getElementById("cg-painel-mapeamento").style.display = isMap ? "block" : "none";
         document.getElementById("cg-painel-condutas").style.display = isCond ? "block" : "none";
+        document.getElementById("cg-painel-kanban").style.display = isKanban ? "block" : "none";
+
+        document.getElementById("btn-cg-voltar-hub").style.display = "inline-flex";
 
         const tituloEl = document.getElementById("cg-titulo-dinamico");
         const subEl = document.getElementById("cg-subtitulo-dinamico");
 
         if (isCoord) {
-            if (tituloEl) tituloEl.innerText = "Configuração Global • Definir Papéis";
-            if (subEl) subEl.innerText = "Gerencie coordenadores, supervisores e gerentes autorizadores do sistema";
+            tituloEl.innerText = "Configuração Global • Definir Papéis";
+            subEl.innerText = "Gerencie coordenadores, supervisores e gerentes autorizadores do sistema";
             carregarCoordenadoresGlobal();
         } else if (isLeitos) {
-            if (tituloEl) tituloEl.innerText = "Configuração Global • Calibragem de Leitos";
-            if (subEl) subEl.innerText = "Importe e atualize a capacidade instalada de leitos físicos por setor";
+            tituloEl.innerText = "Configuração Global • Calibragem de Leitos";
+            subEl.innerText = "Importe e atualize a capacidade instalada de leitos físicos por setor";
             carregarLeitosGlobal();
         } else if (isMap) {
-            if (tituloEl) tituloEl.innerText = "Configuração Global • Mapeamento Centro Custo";
-            if (subEl) subEl.innerText = "Ative ou oculte centros de custo por andar no Mapa Assistencial";
+            tituloEl.innerText = "Configuração Global • Mapeamento Centro Custo";
+            subEl.innerText = "Ative ou oculte centros de custo por andar no Mapa Assistencial";
             carregarMapeamentoCC();
         } else if (isCond) {
-            if (tituloEl) tituloEl.innerText = "Configuração Global • Condutas Assistenciais";
-            if (subEl) subEl.innerText = "Crie, edite ou exclua as opções de conduta exibidas no Mapa Assistencial";
+            tituloEl.innerText = "Configuração Global • Condutas Assistenciais";
+            subEl.innerText = "Crie, edite ou exclua as opções de conduta exibidas no Mapa Assistencial";
             carregarCondutasGlobal();
+        } else if (isKanban) {
+            tituloEl.innerText = "Configuração Global • Agrupamento Kanban";
+            subEl.innerText = "Arraste e solte os centros de custo para montar os filtros do Mapa Assistencial";
+            carregarKanbanAgrupamentos();
         }
     }
 
-    async function inicializarConfiguracaoGlobal() {
-        alternarSubabaConfigGlobal("COORDENADORES");
-    }
-
     /* =========================================================================
-       SUB-ABA 1: DEFINIR PAPÉIS
+       FERRAMENTA 1: DEFINIR PAPÉIS (COORDENADORES / SUPERVISORES)
        ========================================================================= */
     async function carregarCoordenadoresGlobal() {
         const tbody = document.getElementById("tbody-cg-coordenadores");
@@ -537,7 +953,7 @@
     }
 
     /* =========================================================================
-       SUB-ABA 2: CALIBRAGEM DE LEITOS
+       FERRAMENTA 2: CALIBRAGEM DE LEITOS (PLANILHA DE LEITOS FÍSICOS)
        ========================================================================= */
     async function carregarLeitosGlobal() {
         const tbody = document.getElementById("tbody-cg-leitos");
@@ -603,7 +1019,7 @@
     }
 
     /* =========================================================================
-       SUB-ABA 3: MAPEAMENTO CENTRO CUSTO
+       FERRAMENTA 3: MAPEAMENTO CENTRO DE CUSTO (CHAVINHA LIGA/DESLIGA)
        ========================================================================= */
     function _atualizarContadoresMapeamento() {
         let ativas = 0, inativas = 0;
@@ -771,7 +1187,7 @@
     }
 
     /* =========================================================================
-       SUB-ABA 4: CONDUTAS ASSISTENCIAIS
+       FERRAMENTA 4: CONDUTAS ASSISTENCIAIS
        ========================================================================= */
     async function carregarCondutasGlobal() {
         const tbody = document.getElementById("tbody-cg-condutas");
@@ -879,5 +1295,203 @@
                 }
             }
         });
+    }
+
+    /* =========================================================================
+       FERRAMENTA 5: AGRUPAMENTO KANBAN (DRAG & DROP DO MAPA ASSISTENCIAL)
+       ========================================================================= */
+    async function carregarKanbanAgrupamentos() {
+        const board = document.getElementById("kanban-board-container");
+        board.innerHTML = '<div style="grid-column:1/-1; text-align:center; padding:32px; color:#64748b;">Carregando quadro Kanban...</div>';
+
+        try {
+            const res = await fetch("/api/mapa-assistencial/agrupamentos", { cache: "no-store" });
+            const d = await res.json();
+            if (!d.sucesso) {
+                board.innerHTML = `<div style="grid-column:1/-1; text-align:center; padding:24px; color:#dc2626;">${d.mensagem}</div>`;
+                return;
+            }
+            kanbanGruposState = d.grupos || [];
+            kanbanSemGrupoState = d.nao_agrupadas || [];
+            renderizarKanbanAgrupamentos();
+        } catch (err) {
+            board.innerHTML = '<div style="grid-column:1/-1; text-align:center; padding:24px; color:#dc2626;">Erro ao carregar agrupamentos.</div>';
+        }
+    }
+
+    function adicionarColunaKanban() {
+        const inp = document.getElementById("kanban-novo-grupo-nome");
+        const label = (inp?.value || "").trim();
+        if (label.length < 2) {
+            mostrarToast("Informe um nome para o novo grupo.", true);
+            return;
+        }
+        const codigo = label
+            .normalize("NFD")
+            .replace(/[\u0300-\u036f]/g, "")
+            .toUpperCase()
+            .replace(/[^A-Z0-9]+/g, "_")
+            .replace(/^_|_$/g, "");
+
+        if (kanbanGruposState.some(g => g.codigo === codigo)) {
+            mostrarToast("Já existe uma coluna com esse nome.", true);
+            return;
+        }
+
+        kanbanGruposState.push({ codigo, label, unidades: [] });
+        inp.value = "";
+        renderizarKanbanAgrupamentos();
+    }
+
+    function removerColunaKanban(codigo) {
+        const idx = kanbanGruposState.findIndex(g => g.codigo === codigo);
+        if (idx === -1) return;
+        const removida = kanbanGruposState[idx];
+        kanbanSemGrupoState = [...kanbanSemGrupoState, ...(removida.unidades || [])].sort((a, b) => a.localeCompare(b));
+        kanbanGruposState.splice(idx, 1);
+        renderizarKanbanAgrupamentos();
+    }
+
+    function iniciarDragCardKanban(e, unidade, origemCodigo) {
+        kanbanDragPayload = { unidade, origemCodigo };
+        e.dataTransfer.effectAllowed = "move";
+        e.dataTransfer.setData("text/plain", unidade);
+        e.currentTarget.classList.add("is-dragging");
+    }
+
+    function finalizarDragCardKanban(e) {
+        e.currentTarget.classList.remove("is-dragging");
+        document.querySelectorAll(".kanban-col.is-drag-over").forEach(el => el.classList.remove("is-drag-over"));
+    }
+
+    function permitirDropColunaKanban(e) {
+        e.preventDefault();
+        e.dataTransfer.dropEffect = "move";
+        e.currentTarget.classList.add("is-drag-over");
+    }
+
+    function sairDropColunaKanban(e) {
+        e.currentTarget.classList.remove("is-drag-over");
+    }
+
+    function soltarCardNaColunaKanban(e, destinoCodigo) {
+        e.preventDefault();
+        e.currentTarget.classList.remove("is-drag-over");
+        if (!kanbanDragPayload) return;
+
+        const { unidade, origemCodigo } = kanbanDragPayload;
+        kanbanDragPayload = null;
+        if (origemCodigo === destinoCodigo) return;
+
+        if (origemCodigo === "__SEM_GRUPO__") {
+            kanbanSemGrupoState = kanbanSemGrupoState.filter(u => u !== unidade);
+        } else {
+            const grpOrigem = kanbanGruposState.find(g => g.codigo === origemCodigo);
+            if (grpOrigem) {
+                grpOrigem.unidades = grpOrigem.unidades.filter(u => u !== unidade);
+            }
+        }
+
+        if (destinoCodigo === "__SEM_GRUPO__") {
+            if (!kanbanSemGrupoState.includes(unidade)) {
+                kanbanSemGrupoState.push(unidade);
+                kanbanSemGrupoState.sort((a, b) => a.localeCompare(b));
+            }
+        } else {
+            const grpDestino = kanbanGruposState.find(g => g.codigo === destinoCodigo);
+            if (grpDestino && !grpDestino.unidades.includes(unidade)) {
+                grpDestino.unidades.push(unidade);
+            }
+        }
+
+        renderizarKanbanAgrupamentos();
+    }
+
+    function renderizarKanbanAgrupamentos() {
+        const board = document.getElementById("kanban-board-container");
+        if (!board) return;
+
+        const termo = (document.getElementById("kanban-busca-unidade")?.value || "").toLowerCase().trim();
+
+        const renderCards = (lista, origemCodigo) => {
+            const filtrados = termo ? lista.filter(u => u.toLowerCase().includes(termo)) : lista;
+            if (!filtrados.length) {
+                return '<div style="text-align:center; padding:24px 10px; font-size:0.75rem; color:#94a3b8; border:1px dashed #cbd5e1; border-radius:10px;">Solte unidades aqui</div>';
+            }
+            return filtrados.map(u => {
+                const uEsc = u.replace(/'/g, "\\'");
+                return `
+                    <div
+                        class="kanban-card-item"
+                        draggable="true"
+                        ondragstart="iniciarDragCardKanban(event, '${uEsc}', '${origemCodigo}')"
+                        ondragend="finalizarDragCardKanban(event)"
+                    >
+                        <span>${u}</span>
+                        <span style="color:#94a3b8; font-size:0.85rem;">⋮⋮</span>
+                    </div>
+                `;
+            }).join("");
+        };
+
+        const colSemGrupoHtml = `
+            <div
+                class="kanban-col col-sem-grupo"
+                ondragover="permitirDropColunaKanban(event)"
+                ondragleave="sairDropColunaKanban(event)"
+                ondrop="soltarCardNaColunaKanban(event, '__SEM_GRUPO__')"
+            >
+                <div class="kanban-col-header">
+                    <span class="kanban-col-title">Disponíveis (Sem Grupo)</span>
+                    <span class="kanban-col-count">${kanbanSemGrupoState.length}</span>
+                </div>
+                <div class="kanban-col-list">
+                    ${renderCards(kanbanSemGrupoState, "__SEM_GRUPO__")}
+                </div>
+            </div>
+        `;
+
+        const colsGruposHtml = kanbanGruposState.map(grp => `
+            <div
+                class="kanban-col"
+                ondragover="permitirDropColunaKanban(event)"
+                ondragleave="sairDropColunaKanban(event)"
+                ondrop="soltarCardNaColunaKanban(event, '${grp.codigo}')"
+            >
+                <div class="kanban-col-header">
+                    <span class="kanban-col-title">${grp.label}</span>
+                    <div style="display:flex; align-items:center; gap:6px;">
+                        <span class="kanban-col-count">${grp.unidades.length}</span>
+                        <button type="button" class="btn btn-danger btn-sm" style="padding:2px 7px; font-size:0.7rem;" onclick="removerColunaKanban('${grp.codigo}')" title="Remover grupo">×</button>
+                    </div>
+                </div>
+                <div class="kanban-col-list">
+                    ${renderCards(grp.unidades, grp.codigo)}
+                </div>
+            </div>
+        `).join("");
+
+        board.innerHTML = colSemGrupoHtml + colsGruposHtml;
+    }
+
+    async function salvarKanbanAgrupamentos() {
+        const btn = document.getElementById("btn-salvar-kanban-cg");
+        btn.disabled = true;
+        btn.innerText = "Salvando...";
+
+        try {
+            const res = await fetch("/api/root/configuracao-global/agrupamentos-kanban", {
+                method: "PUT",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ grupos: kanbanGruposState }),
+            });
+            const d = await res.json();
+            mostrarToast(d.mensagem, !d.sucesso);
+        } catch (err) {
+            mostrarToast("Erro ao salvar agrupamentos do Kanban.", true);
+        } finally {
+            btn.disabled = false;
+            btn.innerText = "Salvar Agrupamento";
+        }
     }
 </script>

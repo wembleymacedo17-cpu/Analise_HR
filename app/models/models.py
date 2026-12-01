@@ -446,3 +446,23 @@ class CondutaAssistencialCatalogo(Base):
     ativo = Column(Boolean, default=True, nullable=False)
     criado_em = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False)
     atualizado_em = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False)
+class AgrupamentoAssistencialUnidade(Base):
+    """
+    Vincula cada unidade/centro de custo a um grupo de filtro dinâmico
+    gerenciado via Kanban na Configuração Global (ex.: UTI, Enfermaria SUS, Enfermaria COV).
+    """
+    __tablename__ = "agrupamentos_assistenciais_unidades"
+    __table_args__ = (
+        Index("ix_agrup_assist_grupo", "grupo_codigo"),
+    )
+
+    id = Column(Integer, primary_key=True)
+    nome_unidade = Column(String(180), unique=True, nullable=False, index=True)
+    grupo_codigo = Column(String(50), nullable=False)   # Ex: UTI | ENFERMARIA_SUS | ENFERMARIA_COV
+    grupo_label = Column(String(80), nullable=False)    # Ex: UTI | Enfermaria SUS | Enfermaria COV
+    ordem = Column(Integer, default=10, nullable=False)
+    atualizado_em = Column(
+        DateTime(timezone=True),
+        default=lambda: datetime.now(timezone.utc),
+        nullable=False,
+    )    

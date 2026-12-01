@@ -17,7 +17,7 @@ from app.models.models import (
     LogEnvioEmail, HistoricoAnaliseDesfeita,
     CensoInternacaoUnidade, ProgramacaoAssistencial, RemanejamentoAssistencial, LeitoFisicoUnidade,
     CoordenadorSupervisor, MapaAssistencialUnidadeConfig, OcorrenciaCondutaAssistencial,
-    CondutaAssistencialCatalogo
+    CondutaAssistencialCatalogo,AgrupamentoAssistencialUnidade
 )
 # ---------------------------------------------------------------------------------------------------------------------
 from app.services.etl_estrutura import ETLEstruturaSenior
@@ -3930,3 +3930,155 @@ def salvar_ocorrencia_conduta_mapa():
     except Exception as e:
         db.rollback()
         return jsonify({'sucesso': False, 'mensagem': f'Erro ao salvar conduta: {str(e)}'}), 500
+
+
+AGRUPAMENTOS_SEED_INICIAL = [
+    # UTI
+    ('UTI', 'UTI', 'HB-7º UTI GERAL I', 1),
+    ('UTI', 'UTI', 'HB-7º UTI GERAL II', 2),
+    ('UTI', 'UTI', 'HB-7º UTI NEURO BL B', 3),
+    ('UTI', 'UTI', 'HB-7º UTI CONV BL C', 4),
+    ('UTI', 'UTI', 'HB-5º ANDAR BLA UTI GERAL IV', 5),
+    ('UTI', 'UTI', 'HB-4º UNIDADE INTENSIVA', 6),
+    ('UTI', 'UTI', 'HB-7º CARDIOINTENSIVISMO', 7),
+    ('UTI', 'UTI', 'HB-1º UTI CIRURGICA BLOCO D', 8),
+    # Enfermaria SUS
+    ('ENFERMARIA_SUS', 'Enfermaria SUS', 'HB-2º ENFERMARIA DIP SUS', 1),
+    ('ENFERMARIA_SUS', 'Enfermaria SUS', 'HB-3º BLOCO D - TRANSPLANTE', 2),
+    ('ENFERMARIA_SUS', 'Enfermaria SUS', 'HB-3º ENFERMARIA SUS BL A', 3),
+    ('ENFERMARIA_SUS', 'Enfermaria SUS', 'HB-3º ENF BL B TRAUMA', 4),
+    ('ENFERMARIA_SUS', 'Enfermaria SUS', 'HB-3º ENF BL B ORTOPEDIA', 5),
+    ('ENFERMARIA_SUS', 'Enfermaria SUS', 'HB-4º ENFERMARIA SUS', 6),
+    ('ENFERMARIA_SUS', 'Enfermaria SUS', 'HB-4º ENFERMARIA GERIATRIA SUS', 7),
+    ('ENFERMARIA_SUS', 'Enfermaria SUS', 'HB-4º ONCO/HEMATOLOGIA', 8),
+    ('ENFERMARIA_SUS', 'Enfermaria SUS', 'HB-5º AND BL A', 9),
+    ('ENFERMARIA_SUS', 'Enfermaria SUS', 'HB-6º ANDAR ENFERMARIA BL A', 10),
+    ('ENFERMARIA_SUS', 'Enfermaria SUS', 'HB AVC', 11),
+    ('ENFERMARIA_SUS', 'Enfermaria SUS', 'HB-6º TCTH INTERNADO', 12),
+    ('ENFERMARIA_SUS', 'Enfermaria SUS', 'HB-6º ENFERMARIA BL B', 13),
+    ('ENFERMARIA_SUS', 'Enfermaria SUS', 'HB-SS-EMERG. ENFERMARIA SUS', 14),
+    ('ENFERMARIA_SUS', 'Enfermaria SUS', 'HB-8º BLOCO A-ONCO CIRURGICA', 15),
+    ('ENFERMARIA_SUS', 'Enfermaria SUS', 'HB-8º BLOCO A - ONCO CLINICA', 16),
+    # Enfermaria COV
+    ('ENFERMARIA_COV', 'Enfermaria COV', 'HB-3º ENFERMARIA BL C', 1),
+    ('ENFERMARIA_COV', 'Enfermaria COV', 'HB-5º ENFERMARIA BL C', 2),
+    ('ENFERMARIA_COV', 'Enfermaria COV', 'HB-4º ENFERMARIA BL D', 3),
+    ('ENFERMARIA_COV', 'Enfermaria COV', 'HB-6º ENFERMARIA BL C', 4),
+    ('ENFERMARIA_COV', 'Enfermaria COV', 'HB-8º ENFERMARIA BL C', 5),
+    ('ENFERMARIA_COV', 'Enfermaria COV', 'HB-8º ENFERMARIA BL D', 6),
+]
+
+
+def _garantir_e_listar_agrupamentos_mapa(db) -> list[AgrupamentoAssistencialUnidade]:
+    rows = (
+        db.query(AgrupamentoAssistencialUnidade)
+        .order_by(AgrupamentoAssistencialUnidade.ordem.asc(), AgrupamentoAssistencialUnidade.nome_unidade.asc())
+        .all()
+    )
+    if rows:
+        return rows
+
+    agora = datetime.now(timezone.utc)
+    for g_cod, g_lbl, nome_un, ord_num in AGRUPAMENTOS_SEED_INICIAL:
+        db.add(AgrupamentoAssistencialUnidade(
+            nome_unidade=nome_un,
+            grupo_codigo=g_cod,
+            grupo_label=g_lbl,
+            ordem=ord_num,
+            atualizado_em=agora,
+        ))
+    db.commit()
+    return (
+        db.query(AgrupamentoAssistencialUnidade)
+        .order_by(AgrupamentoAssistencialUnidade.ordem.asc(), AgrupamentoAssistencialUnidade.nome_unidade.asc())
+        .all()
+    )
+
+
+@api_bp.route('/mapa-assistencial/agrupamentos', methods=['GET'])
+def listar_agrupamentos_mapa_assistencial():
+    """Retorna os grupos Kanban configurados e a lista completa de unidades (acessível por ROOT e GESTOR)."""
+    if not session.get('usuario_id'):
+        return jsonify({'sucesso': False, 'mensagem': 'Não autenticado.'}), 401
+
+    db = get_db()
+    try:
+        rows = _garantir_e_listar_agrupamentos_mapa(db)
+        nomes_censo = {r[0] for r in db.query(CensoInternacaoUnidade.nome_unidade).all() if r[0]}
+        nomes_prog = {r[0] for r in db.query(ProgramacaoAssistencial.nome_unidade).distinct().all() if r[0]}
+        todas_unidades = sorted(nomes_censo | nomes_prog | {r.nome_unidade for r in rows})
+
+        grupos_map = {
+            'UTI': {'codigo': 'UTI', 'label': 'UTI', 'unidades': []},
+            'ENFERMARIA_SUS': {'codigo': 'ENFERMARIA_SUS', 'label': 'Enfermaria SUS', 'unidades': []},
+            'ENFERMARIA_COV': {'codigo': 'ENFERMARIA_COV', 'label': 'Enfermaria COV', 'unidades': []},
+        }
+
+        alocadas = set()
+        for r in rows:
+            grp = grupos_map.setdefault(r.grupo_codigo, {
+                'codigo': r.grupo_codigo,
+                'label': r.grupo_label,
+                'unidades': [],
+            })
+            grp['unidades'].append(r.nome_unidade)
+            alocadas.add(r.nome_unidade)
+
+        nao_agrupadas = [u for u in todas_unidades if u not in alocadas]
+
+        return jsonify({
+            'sucesso': True,
+            'grupos': list(grupos_map.values()),
+            'nao_agrupadas': nao_agrupadas,
+            'todas_unidades': todas_unidades,
+        }), 200
+    except Exception as e:
+        db.rollback()
+        return jsonify({'sucesso': False, 'mensagem': f'Erro ao carregar agrupamentos: {str(e)}'}), 500
+
+
+@api_bp.route('/root/configuracao-global/agrupamentos-kanban', methods=['PUT'])
+def salvar_agrupamentos_kanban_root():
+    """Persiste o estado completo das colunas do Kanban (arrastar e soltar unidades entre grupos)."""
+    if session.get('usuario_perfil') != 'ROOT':
+        return jsonify({'sucesso': False, 'mensagem': 'Acesso negado.'}), 403
+
+    data = request.json or {}
+    grupos = data.get('grupos') or []
+    if not isinstance(grupos, list):
+        return jsonify({'sucesso': False, 'mensagem': 'Payload inválido.'}), 400
+
+    db = get_db()
+    agora = datetime.now(timezone.utc)
+    try:
+        db.query(AgrupamentoAssistencialUnidade).delete(synchronize_session=False)
+        vistos = set()
+
+        for grp in grupos:
+            g_cod = re.sub(r'[^A-Z0-9_]+', '_', _remover_acentos_upper(grp.get('codigo') or grp.get('label') or '')).strip('_')[:50]
+            g_lbl = str(grp.get('label') or '').strip()[:80]
+            unidades_grp = grp.get('unidades') or []
+            if not g_cod or not g_lbl:
+                continue
+
+            for idx, nome_un in enumerate(unidades_grp, start=1):
+                un_limpa = str(nome_un or '').strip()
+                if not un_limpa or un_limpa in vistos:
+                    continue
+                vistos.add(un_limpa)
+                db.add(AgrupamentoAssistencialUnidade(
+                    nome_unidade=un_limpa,
+                    grupo_codigo=g_cod,
+                    grupo_label=g_lbl,
+                    ordem=idx,
+                    atualizado_em=agora,
+                ))
+
+        db.commit()
+        return jsonify({
+            'sucesso': True,
+            'mensagem': 'Agrupamentos do Kanban salvos e sincronizados com o Mapa Assistencial!',
+        }), 200
+    except Exception as e:
+        db.rollback()
+        return jsonify({'sucesso': False, 'mensagem': f'Erro ao salvar Kanban: {str(e)}'}), 500    

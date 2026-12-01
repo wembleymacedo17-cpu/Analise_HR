@@ -169,67 +169,13 @@
                         <span>Dashboard</span>
                     </button>
 
-                    <!-- MENU EXPANSÍVEL: CONFIGURAÇÃO GLOBAL -->
-                    <div class="nav-group-cg">
-                        <button type="button" id="btn-menu-cg-pai" class="glass-nav-btn" onclick="toggleSubmenuConfigGlobal(this)">
-                            <span class="nav-icon-wrap">
-                                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06-.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
-                            </span>
-                            <span style="flex:1; text-align:left;">Configuração Global</span>
-                            <svg id="chevron-cg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" style="transition: transform 0.2s;">
-                                <polyline points="6 9 12 15 18 9"></polyline>
-                            </svg>
-                        </button>
-
-                        <div id="submenu-config-global" class="glass-submenu" style="display: none; padding-left: 16px; margin-top: 6px; flex-direction: column; gap: 5px;">
-                            <button type="button" id="btn-sub-cg-papeis" class="glass-nav-btn glass-sub-btn" onclick="abrirSecaoConfigGlobal('COORDENADORES', this)">
-                                <span class="nav-icon-wrap" style="width:24px; height:24px;">
-                                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                                        <path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
-                                        <circle cx="8.5" cy="7" r="4"></circle>
-                                        <polyline points="17 11 19 13 23 9"></polyline>
-                                    </svg>
-                                </span>
-                                <span>Definir Papéis</span>
-                            </button>
-
-                            <button type="button" id="btn-sub-cg-leitos" class="glass-nav-btn glass-sub-btn" onclick="abrirSecaoConfigGlobal('LEITOS', this)">
-                                <span class="nav-icon-wrap" style="width:24px; height:24px;">
-                                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                                        <path d="M2 4v16"></path>
-                                        <path d="M2 8h18a2 2 0 0 1 2 2v10"></path>
-                                        <path d="M2 17h20"></path>
-                                        <path d="M6 8v9"></path>
-                                    </svg>
-                                </span>
-                                <span>Calibragem de Leitos</span>
-                            </button>
-
-                            <button type="button" id="btn-sub-cg-mapeamento" class="glass-nav-btn glass-sub-btn" onclick="abrirSecaoConfigGlobal('MAPEAMENTO', this)">
-                                <span class="nav-icon-wrap" style="width:24px; height:24px;">
-                                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                                        <rect x="4" y="2" width="16" height="20" rx="2"></rect>
-                                        <path d="M9 22v-4h6v4"></path>
-                                        <path d="M8 6h.01"></path>
-                                        <path d="M16 6h.01"></path>
-                                        <path d="M12 6h.01"></path>
-                                        <path d="M12 10h.01"></path>
-                                    </svg>
-                                </span>
-                                <span>Mapeamento Centro Custo</span>
-                            </button>
-
-                            <button type="button" id="btn-sub-cg-condutas" class="glass-nav-btn glass-sub-btn" onclick="abrirSecaoConfigGlobal('CONDUTAS', this)">
-                                <span class="nav-icon-wrap" style="width:24px; height:24px;">
-                                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                                        <path d="M9 11l3 3L22 4"></path>
-                                        <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"></path>
-                                    </svg>
-                                </span>
-                                <span>Condutas Assistenciais</span>
-                            </button>
-                        </div>
-                    </div>
+                    <!-- BOTÃO ÚNICO LIMPO NA SIDEBAR (ABRE O PAINEL DE CARDS GRANDES) -->
+                    <button type="button" id="btn-menu-config-global" class="glass-nav-btn" onclick="abrirHubConfigGlobal(this)">
+                        <span class="nav-icon-wrap">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06-.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
+                        </span>
+                        <span>Configuração Global</span>
+                    </button>
                     {% endif %}
                 </nav>
             </div>
@@ -371,7 +317,7 @@
             <!-- TELA 5: DASHBOARD POWER BI -->
             {% include 'dashboard_powerbi.html' %}
 
-            <!-- TELA 6: CONFIGURAÇÃO GLOBAL -->
+            <!-- TELA 6: CONFIGURAÇÃO GLOBAL (HUB DE CARDS GRANDES + FERRAMENTAS) -->
             {% include 'configuracao_global.html' %}
             {% endif %}
         </main>
@@ -777,17 +723,9 @@
             if (chevron) chevron.style.transform = "rotate(0deg)";
         }
 
-        function fecharSubmenuConfigGlobal() {
-            const submenu = document.getElementById("submenu-config-global");
-            const chevron = document.getElementById("chevron-cg");
-            if (submenu) submenu.style.display = "none";
-            if (chevron) chevron.style.transform = "rotate(0deg)";
-        }
-
         function trocarAba(idAba, btn) {
             if (typeof fecharTodosMenusPerfil === "function") fecharTodosMenusPerfil();
             if (idAba !== "aba-programacao") fecharSubmenuProgramacao();
-            if (idAba !== "aba-configuracao-global") fecharSubmenuConfigGlobal();
 
             document.querySelectorAll(".tab-content").forEach(el => el.classList.remove("active"));
             document.querySelectorAll(".glass-nav-btn").forEach(el => el.classList.remove("active"));
@@ -811,6 +749,11 @@
             else if (idAba === "aba-gestores" && typeof carregarGestores === "function") carregarGestores();
             else if (idAba === "aba-etl" && typeof iniciarMonitoramentoETL === "function") iniciarMonitoramentoETL();
             else if (idAba === "aba-dashboard" && typeof inicializarAbaDashboard === "function") inicializarAbaDashboard();
+            else if (idAba === "aba-configuracao-global" && typeof inicializarConfiguracaoGlobal === "function") inicializarConfiguracaoGlobal();
+        }
+
+        function abrirHubConfigGlobal(btn) {
+            trocarAba("aba-configuracao-global", btn);
         }
 
         function toggleSubmenuProgramacao(btnPai) {
@@ -838,26 +781,6 @@
             if (btnPai) btnPai.classList.add("active");
             if (typeof alternarVisaoProgramacao === "function") {
                 alternarVisaoProgramacao("CONSULTAR");
-            }
-        }
-
-        /* EXPANSÃO DO MENU CONFIGURAÇÃO GLOBAL (APENAS ABRE/FECHA AS OPÇÕES) */
-        function toggleSubmenuConfigGlobal(btnPai) {
-            const submenu = document.getElementById("submenu-config-global");
-            const chevron = document.getElementById("chevron-cg");
-            if (!submenu) return;
-
-            const abrindo = submenu.style.display === "none" || submenu.style.display === "";
-            submenu.style.display = abrindo ? "flex" : "none";
-            if (chevron) chevron.style.transform = abrindo ? "rotate(180deg)" : "rotate(0deg)";
-        }
-
-        function abrirSecaoConfigGlobal(secao, btnSub) {
-            trocarAba("aba-configuracao-global", btnSub);
-            const btnPai = document.getElementById("btn-menu-cg-pai");
-            if (btnPai) btnPai.classList.add("active");
-            if (typeof alternarSubabaConfigGlobal === "function") {
-                alternarSubabaConfigGlobal(secao);
             }
         }
 

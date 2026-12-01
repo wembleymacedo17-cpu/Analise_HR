@@ -4,7 +4,7 @@
         <div class="mapa-header-row">
             <div>
                 <h2 class="panel-title" style="margin-bottom: 3px;">
-                    {{ 'Integrado • Mapa Assistencial' if perfil == 'GESTOR' else 'Mapa Assistencial • Monitoramento Executivo' }}
+                    {{ 'Integrada • Mapa Assistencial' if perfil == 'GESTOR' else 'Mapa Assistencial • Monitoramento Executivo' }}
                 </h2>
                 <div style="font-size: 0.78rem; color: #64748b;" id="mapa-subtitulo-sync">
                     Cruzamento em tempo real: Censo Hospitalar × Programação Assistencial
@@ -32,55 +32,91 @@
                         <rect x="14" y="14" width="7" height="7" rx="1.5"></rect>
                         <rect x="3" y="14" width="7" height="7" rx="1.5"></rect>
                     </svg>
-                    <span>Matriz de Dimensionamento</span>
+                    <span>Matriz de Criticidade</span>
                 </button>
             </div>
             {% endif %}
         </div>
 
-        <!-- PÍLULAS INTERATIVAS DE FILTRO POR ÍNDICE LEITOS / COLABORADOR (GESTOR E ROOT) -->
+        <!-- PÍLULAS INTERATIVAS DIFERENCIADAS POR PERFIL (ROOT = CRITICIDADE | GESTOR = LEITOS/COLAB) -->
+        {% if perfil == 'ROOT' %}
+        <div id="mapa-indice-pills-bar" style="display:flex; flex-wrap:wrap; align-items:center; gap:8px; padding:8px 12px; border-radius:12px; background:#f1f5f9; border:1px solid #dbe4f0; font-size:0.74rem; font-weight:700;">
+            <span style="color:#475569; text-transform:uppercase; letter-spacing:0.04em; margin-right:4px;">Criticidade (Pac / Colab):</span>
+
+            <button type="button" class="mapa-indice-pill" data-faixa="BAIXO" onclick="toggleFiltroPillMapa('BAIXO')"
+                style="display:inline-flex; align-items:center; gap:6px; padding:4px 11px; border-radius:999px; background:#dcfce7; color:#15803d; border:1.5px solid #86efac; cursor:pointer; font-weight:700; font-size:0.74rem; transition:all 0.15s ease;">
+                <span style="width:8px; height:8px; border-radius:50%; background:#16a34a;"></span>
+                <span>Risco Baixo (≤ 6)</span>
+            </button>
+
+            <button type="button" class="mapa-indice-pill" data-faixa="MEDIO" onclick="toggleFiltroPillMapa('MEDIO')"
+                style="display:inline-flex; align-items:center; gap:6px; padding:4px 11px; border-radius:999px; background:#fef3c7; color:#b45309; border:1.5px solid #fcd34d; cursor:pointer; font-weight:700; font-size:0.74rem; transition:all 0.15s ease;">
+                <span style="width:8px; height:8px; border-radius:50%; background:#f59e0b;"></span>
+                <span>Risco Médio (&gt; 6 e &lt; 8)</span>
+            </button>
+
+            <button type="button" class="mapa-indice-pill" data-faixa="ALTO" onclick="toggleFiltroPillMapa('ALTO')"
+                style="display:inline-flex; align-items:center; gap:6px; padding:4px 11px; border-radius:999px; background:#fee2e2; color:#b91c1c; border:1.5px solid #fca5a5; cursor:pointer; font-weight:700; font-size:0.74rem; transition:all 0.15s ease;">
+                <span style="width:8px; height:8px; border-radius:50%; background:#dc2626;"></span>
+                <span>Risco Alto (≥ 8)</span>
+            </button>
+
+            <button type="button" id="btn-limpar-filtro-indice" onclick="limparFiltroPillMapa()"
+                style="display:none; align-items:center; gap:4px; padding:4px 10px; border-radius:999px; background:#334155; color:#ffffff; border:none; cursor:pointer; font-weight:700; font-size:0.72rem; margin-left:auto;">
+                <span>× Limpar filtro</span>
+            </button>
+        </div>
+        {% else %}
         <div id="mapa-indice-pills-bar" style="display:flex; flex-wrap:wrap; align-items:center; gap:8px; padding:8px 12px; border-radius:12px; background:#f1f5f9; border:1px solid #dbe4f0; font-size:0.74rem; font-weight:700;">
             <span style="color:#475569; text-transform:uppercase; letter-spacing:0.04em; margin-right:4px;">Índice Leitos / Colaborador:</span>
 
-            <button type="button" class="mapa-indice-pill" data-faixa="BAIXO" onclick="toggleFiltroIndiceLeitos('BAIXO', this)"
+            <button type="button" class="mapa-indice-pill" data-faixa="BAIXO" onclick="toggleFiltroPillMapa('BAIXO')"
                 style="display:inline-flex; align-items:center; gap:6px; padding:4px 11px; border-radius:999px; background:#dcfce7; color:#15803d; border:1.5px solid #86efac; cursor:pointer; font-weight:700; font-size:0.74rem; transition:all 0.15s ease;">
                 <span style="width:8px; height:8px; border-radius:50%; background:#16a34a;"></span>
                 <span>Sobra (&lt; 5,5)</span>
             </button>
 
-            <button type="button" class="mapa-indice-pill" data-faixa="ADEQUADO" onclick="toggleFiltroIndiceLeitos('ADEQUADO', this)"
+            <button type="button" class="mapa-indice-pill" data-faixa="ADEQUADO" onclick="toggleFiltroPillMapa('ADEQUADO')"
                 style="display:inline-flex; align-items:center; gap:6px; padding:4px 11px; border-radius:999px; background:#dbeafe; color:#1d4ed8; border:1.5px solid #93c5fd; cursor:pointer; font-weight:700; font-size:0.74rem; transition:all 0.15s ease;">
                 <span style="width:8px; height:8px; border-radius:50%; background:#2563eb;"></span>
                 <span>Adequado (5,5 até 6,5)</span>
             </button>
 
-            <button type="button" class="mapa-indice-pill" data-faixa="MEDIO" onclick="toggleFiltroIndiceLeitos('MEDIO', this)"
+            <button type="button" class="mapa-indice-pill" data-faixa="MEDIO" onclick="toggleFiltroPillMapa('MEDIO')"
                 style="display:inline-flex; align-items:center; gap:6px; padding:4px 11px; border-radius:999px; background:#fef3c7; color:#c2410c; border:1.5px solid #fcd34d; cursor:pointer; font-weight:700; font-size:0.74rem; transition:all 0.15s ease;">
                 <span style="width:8px; height:8px; border-radius:50%; background:#ea580c;"></span>
                 <span>Sem sobra (&gt; 6,5 até 7)</span>
             </button>
 
-            <button type="button" class="mapa-indice-pill" data-faixa="ALTO" onclick="toggleFiltroIndiceLeitos('ALTO', this)"
+            <button type="button" class="mapa-indice-pill" data-faixa="ALTO" onclick="toggleFiltroPillMapa('ALTO')"
                 style="display:inline-flex; align-items:center; gap:6px; padding:4px 11px; border-radius:999px; background:#fee2e2; color:#b91c1c; border:1.5px solid #fca5a5; cursor:pointer; font-weight:700; font-size:0.74rem; transition:all 0.15s ease;">
                 <span style="width:8px; height:8px; border-radius:50%; background:#dc2626;"></span>
                 <span>Déficit (&gt; 7)</span>
             </button>
 
-            <button type="button" id="btn-limpar-filtro-indice" onclick="limparFiltroIndiceLeitos()"
+            <button type="button" id="btn-limpar-filtro-indice" onclick="limparFiltroPillMapa()"
                 style="display:none; align-items:center; gap:4px; padding:4px 10px; border-radius:999px; background:#334155; color:#ffffff; border:none; cursor:pointer; font-weight:700; font-size:0.72rem; margin-left:auto;">
                 <span>× Limpar filtro</span>
             </button>
         </div>
+        {% endif %}
 
-        <!-- LINHA INFERIOR: BARRA DE FILTROS -->
+        <!-- BARRA DE FILTROS ENXUTA E UNIFICADA -->
         <div class="mapa-filtros-premium-bar">
+            <!-- COMPLEXO HOSPITALAR -->
             <div class="mapa-filter-pill-group" role="group" aria-label="Complexo">
                 <button type="button" class="mapa-comp-btn active" data-comp="HB" onclick="selecionarComplexoMapa('HB', this)">Hospital de Base (HB)</button>
                 <button type="button" class="mapa-comp-btn" data-comp="HCM" onclick="selecionarComplexoMapa('HCM', this)">HCM</button>
                 <button type="button" class="mapa-comp-btn" data-comp="TODOS" onclick="selecionarComplexoMapa('TODOS', this)">Todos</button>
             </div>
 
+            <!-- CONTROLES LIMPOS E ALINHADOS -->
             <div class="mapa-filtros-controls">
+                <!-- SELECT ÚNICO PARA AGRUPAMENTOS DO KANBAN (UTI / ENFERMARIA SUS / ENFERMARIA COV / ETC.) -->
+                <select id="mapa-filtro-grupo-select" class="mapa-premium-select" onchange="aoMudarSelectGrupoKanban(this.value)" title="Filtrar por Agrupamento Assistencial (Kanban)">
+                    <option value="TODOS" selected>Setores: Todos</option>
+                </select>
+
                 {% if perfil == 'ROOT' %}
                 <select id="mapa-filtro-indicador" class="mapa-premium-select" onchange="aoMudarSelectIndicadorMapa(this.value)" title="Modo de exibição dos indicadores nos cartões">
                     <option value="AMBOS" selected>Exibir: Ocupação + Criticidade</option>
@@ -120,7 +156,7 @@
         </div>
     </div>
 
-    <!-- CONTAINER DINÂMICO (PRÉDIO OU MATRIZ DE DIMENSIONAMENTO) -->
+    <!-- CONTAINER DINÂMICO (PRÉDIO OU MATRIZ DE CRITICIDADE) -->
     <div id="mapa-predios-container">
         <div style="text-align:center; padding: 40px; color:#64748b;">Carregando estrutura hospitalar...</div>
     </div>
@@ -204,9 +240,11 @@
 <script>
     let mapaAssistencialData = null;
     let complexoSelecionadoMapa = "HB";
+    let grupoAssistencialAtivo = "TODOS";
+    let GRUPOS_CC_MAPA = {};
     let modoVisualizacaoMapa = "PREDIO";
     let focoMetricaMapa = "AMBOS";
-    let filtroIndiceLeitosAtivo = "TODOS";
+    let filtroPillAtivo = "TODOS";
     let unidadesMapaIndex = new Map();
     let unidadeModalAtual = null;
 
@@ -225,6 +263,71 @@
         ALTO:     { bg: "#fee2e2", bgAtivo: "#dc2626", color: "#b91c1c", border: "#fca5a5" }
     };
 
+    /**
+     * Normalização robusta para comparar nomes de setores entre Kanban e Censo MV:
+     * ignora diferença entre º (\u00ba) e ° (\u00b0), acentos, pontos, traços e espaços duplos.
+     */
+    function _normalizarChaveCC(nome) {
+        return String(nome || "")
+            .normalize("NFD")
+            .replace(/[\u0300-\u036f]/g, "")
+            .replace(/[º°]/g, "O")
+            .toUpperCase()
+            .replace(/[^A-Z0-9]+/g, " ")
+            .replace(/\s+/g, " ")
+            .trim();
+    }
+
+    async function carregarGruposKanbanMapa() {
+        const selGrupo = document.getElementById("mapa-filtro-grupo-select");
+        if (!selGrupo) return;
+
+        try {
+            const res = await fetch("/api/mapa-assistencial/agrupamentos", { cache: "no-store" });
+            const d = await res.json();
+            if (!d.sucesso || !Array.isArray(d.grupos)) return;
+
+            GRUPOS_CC_MAPA = {};
+            const opcoesHtml = ['<option value="TODOS">Setores: Todos</option>'];
+
+            d.grupos.forEach(g => {
+                const listaUnidades = g.unidades || [];
+                GRUPOS_CC_MAPA[g.codigo] = new Set(listaUnidades.map(_normalizarChaveCC));
+                opcoesHtml.push(`<option value="${g.codigo}">Grupo: ${g.label} (${listaUnidades.length})</option>`);
+            });
+
+            selGrupo.innerHTML = opcoesHtml.join("");
+
+            if (grupoAssistencialAtivo !== "TODOS" && GRUPOS_CC_MAPA[grupoAssistencialAtivo]) {
+                selGrupo.value = grupoAssistencialAtivo;
+            } else {
+                grupoAssistencialAtivo = "TODOS";
+                selGrupo.value = "TODOS";
+            }
+        } catch (_) {}
+    }
+
+    function aoMudarSelectGrupoKanban(valor) {
+        grupoAssistencialAtivo = valor || "TODOS";
+
+        if (grupoAssistencialAtivo !== "TODOS") {
+            const setGrupo = GRUPOS_CC_MAPA[grupoAssistencialAtivo];
+            if (setGrupo && complexoSelecionadoMapa !== "TODOS") {
+                const temNoComplexoAtual = Array.from(setGrupo).some(nome =>
+                    complexoSelecionadoMapa === "HB" ? nome.startsWith("HB ") : nome.startsWith("HCM ")
+                );
+                if (!temNoComplexoAtual) {
+                    complexoSelecionadoMapa = "TODOS";
+                    document.querySelectorAll(".mapa-comp-btn").forEach(b => {
+                        b.classList.toggle("active", b.getAttribute("data-comp") === "TODOS");
+                    });
+                }
+            }
+        }
+
+        renderizarVisualizacaoMapa();
+    }
+
     function avaliarIndicadoresUnidade(u) {
         if (!u || !u.programado) {
             return {
@@ -236,7 +339,7 @@
             };
         }
 
-        // Índice Leitos / Colaborador (usado no filtro clicável de ambos os perfis e nos cartões do GESTOR)
+        // Índice Leitos / Colaborador (usado no filtro clicável e nos cartões do GESTOR)
         const leitosCol = Number(u.leitos_por_colaborador || 0);
         const leitosColFmt = leitosCol.toLocaleString("pt-BR", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
         const pctAlturaLeitos = Math.min(100, Math.max(14, Math.round((leitosCol / 10) * 100)));
@@ -252,7 +355,7 @@
             indiceLeitos = { codigo: "BAIXO", label: "Sobra", cor: "#10b981", badgeCls: "ok", valorFmt: leitosColFmt, pctAltura: pctAlturaLeitos };
         }
 
-        // Score Pac/Colab (ROOT)
+        // Score Criticidade Pac/Colab (usado no filtro clicável e nos cartões do ROOT)
         const score = Number(u.pacientes_por_colaborador || 0);
         const scoreFmt = score.toLocaleString("pt-BR", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
         const pctAlturaPac = Math.min(100, Math.max(14, Math.round((score / 10) * 100)));
@@ -290,13 +393,13 @@
         };
     }
 
-    function atualizarVisualPillsIndice() {
+    function atualizarVisualPillsMapa() {
         document.querySelectorAll(".mapa-indice-pill").forEach(btn => {
             const faixa = btn.getAttribute("data-faixa");
             const est = ESTILO_PILL_INDICE[faixa];
             if (!est) return;
-            const ativo = (filtroIndiceLeitosAtivo === faixa);
-            const esmaecido = (filtroIndiceLeitosAtivo !== "TODOS" && !ativo);
+            const ativo = (filtroPillAtivo === faixa);
+            const esmaecido = (filtroPillAtivo !== "TODOS" && !ativo);
 
             btn.style.background = ativo ? est.bgAtivo : est.bg;
             btn.style.color = ativo ? "#ffffff" : est.color;
@@ -307,19 +410,19 @@
 
         const btnLimpar = document.getElementById("btn-limpar-filtro-indice");
         if (btnLimpar) {
-            btnLimpar.style.display = (filtroIndiceLeitosAtivo !== "TODOS") ? "inline-flex" : "none";
+            btnLimpar.style.display = (filtroPillAtivo !== "TODOS") ? "inline-flex" : "none";
         }
     }
 
-    function toggleFiltroIndiceLeitos(faixa) {
-        filtroIndiceLeitosAtivo = (filtroIndiceLeitosAtivo === faixa) ? "TODOS" : faixa;
-        atualizarVisualPillsIndice();
+    function toggleFiltroPillMapa(faixa) {
+        filtroPillAtivo = (filtroPillAtivo === faixa) ? "TODOS" : faixa;
+        atualizarVisualPillsMapa();
         renderizarVisualizacaoMapa();
     }
 
-    function limparFiltroIndiceLeitos() {
-        filtroIndiceLeitosAtivo = "TODOS";
-        atualizarVisualPillsIndice();
+    function limparFiltroPillMapa() {
+        filtroPillAtivo = "TODOS";
+        atualizarVisualPillsMapa();
         renderizarVisualizacaoMapa();
     }
 
@@ -363,7 +466,10 @@
             : "/api/root/mapa-assistencial";
 
         try {
-            const res = await fetch(`${endpointMapa}?${params.toString()}`, { cache: "no-store" });
+            const [res] = await Promise.all([
+                fetch(`${endpointMapa}?${params.toString()}`, { cache: "no-store" }),
+                carregarGruposKanbanMapa()
+            ]);
             const d = await res.json();
             if (!d.sucesso) {
                 container.innerHTML = `<div style="text-align:center; padding: 32px; color:#dc2626;">${d.mensagem}</div>`;
@@ -415,15 +521,42 @@
         if (termo && !u.nome_unidade.toLowerCase().includes(termo)) {
             return false;
         }
-        if (filtroIndiceLeitosAtivo !== "TODOS") {
-            if (!u.programado) return false;
-            return avaliacao.indiceLeitos.codigo === filtroIndiceLeitosAtivo;
+
+        if (grupoAssistencialAtivo !== "TODOS") {
+            const setGrupo = GRUPOS_CC_MAPA[grupoAssistencialAtivo];
+            const chaveNormalizada = _normalizarChaveCC(u.nome_unidade);
+            if (!setGrupo || !setGrupo.has(chaveNormalizada)) {
+                return false;
+            }
         }
+
+        if (filtroPillAtivo !== "TODOS") {
+            if (!u.programado) return false;
+            if (PERFIL_LOGADO === "ROOT") {
+                return avaliacao.riscoPac.codigo === filtroPillAtivo;
+            }
+            return avaliacao.indiceLeitos.codigo === filtroPillAtivo;
+        }
+
         return true;
     }
 
+    function _mensagemVazioFiltroMapa() {
+        if (grupoAssistencialAtivo !== "TODOS") {
+            const sel = document.getElementById("mapa-filtro-grupo-select");
+            const nomeGrp = sel?.options[sel.selectedIndex]?.text || grupoAssistencialAtivo;
+            return `
+                <div style="text-align:center; padding: 32px; color:#64748b; line-height:1.6;">
+                    <strong>Nenhuma unidade visível para "${nomeGrp}" com os filtros atuais.</strong><br>
+                    <span style="font-size:0.8rem;">Verifique se os setores deste grupo estão ativados em <em>Configuração Global → Mapeamento Centro Custo</em> ou organizados no <em>Agrupamento Kanban</em>.</span>
+                </div>
+            `;
+        }
+        return '<div style="text-align:center; padding: 32px; color:#64748b;">Nenhuma unidade encontrada com o filtro aplicado.</div>';
+    }
+
     /* =========================================================================
-       MODO 2: MATRIZ DE DIMENSIONAMENTO (EXCLUSIVO ROOT)
+       MODO 2: MATRIZ DE CRITICIDADE (EXCLUSIVO ROOT)
        ========================================================================= */
     function renderizarMatrizCriticidade(complexosFiltrados) {
         const container = document.getElementById("mapa-predios-container");
@@ -454,7 +587,7 @@
         });
 
         if (!todasUnidades.length) {
-            container.innerHTML = '<div style="text-align:center; padding: 32px; color:#64748b;">Nenhuma unidade encontrada com o filtro aplicado.</div>';
+            container.innerHTML = _mensagemVazioFiltroMapa();
             return;
         }
 
@@ -483,7 +616,6 @@
             const av = u.avaliacao;
             const rp = av.riscoPac;
             const oc = av.ocupacao;
-            const il = av.indiceLeitos;
             const nomeExibicao = _formatarNomeUnidadeMatriz(u.nome_unidade);
             const ca = u.conduta_assistencial;
 
@@ -504,7 +636,7 @@
             const esmaecido75 = (focoMetricaMapa === "CRITICIDADE_75" && u.programado && !av.acima75Ocup) ? "is-below-75" : "";
 
             const tooltip = u.programado
-                ? `${u.nome_unidade} (${u.andar_label}) • Ocupação: ${u.taxa_ocupacao}% • Pac/Colab: ${u.pacientes_por_colaborador} (${rp.label}) • Leitos/Colab: ${il.valorFmt} (${il.label})` + (ca ? ` • Conduta: ${ca.resumo_completo}` : "")
+                ? `${u.nome_unidade} (${u.andar_label}) • Ocupação: ${u.taxa_ocupacao}% • Pac/Colab: ${u.pacientes_por_colaborador} (${rp.label})` + (ca ? ` • Conduta: ${ca.resumo_completo}` : "")
                 : `${u.nome_unidade} (${u.andar_label}) • Sem programação no turno` + (ca ? ` • Conduta: ${ca.resumo_completo}` : "");
 
             const colOcupHtml = `
@@ -572,7 +704,7 @@
                 <div class="matriz-board-header">
                     <div>
                         <span class="matriz-board-kicker">${escopoLbl} • ${mapSubModos[focoMetricaMapa] || mapSubModos.AMBOS}</span>
-                        <h3 class="matriz-board-title">Matriz de Dimensionamento Assistencial (${todasUnidades.length} centros de custo)</h3>
+                        <h3 class="matriz-board-title">Matriz de Criticidade Assistencial (${todasUnidades.length} centros de custo)</h3>
                     </div>
                 </div>
 
@@ -595,7 +727,7 @@
         unidadesMapaIndex.clear();
 
         if (!complexosFiltrados.length) {
-            container.innerHTML = '<div style="text-align:center; padding: 32px; color:#64748b;">Nenhuma unidade encontrada para este complexo.</div>';
+            container.innerHTML = _mensagemVazioFiltroMapa();
             return;
         }
 
@@ -620,7 +752,6 @@
                             ? `<div class="room-conduta-badge" title="${ca.resumo_completo}">✓ Conduta Aplicada: <strong>${ca.conduta_label}</strong></div>`
                             : "";
 
-                        // MODO EXCLUSIVO GESTOR: SOMENTE LEITOS/COLAB (SEM OCUPAÇÃO E SEM PAC/COLAB)
                         if (isGestor) {
                             const badgeGestor = u.programado
                                 ? `${il.valorFmt} leitos/col • ${il.label}`
@@ -655,7 +786,6 @@
                             `;
                         }
 
-                        // MODO ROOT (INALTERADO)
                         const isModoOcup = (focoMetricaMapa === "OCUPACAO" || focoMetricaMapa === "CRITICIDADE_75");
                         const indicadorAtivo = isModoOcup ? oc : rp;
                         const barPct = u.programado
@@ -749,7 +879,7 @@
             `;
         }).filter(Boolean).join("");
 
-        container.innerHTML = htmlComplexos || '<div style="text-align:center; padding: 32px; color:#64748b;">Nenhuma unidade encontrada com o filtro aplicado.</div>';
+        container.innerHTML = htmlComplexos || _mensagemVazioFiltroMapa();
     }
 
     function abrirDetalheUnidadeMapa(nomeUnidade) {
