@@ -17,7 +17,7 @@ from app.models.models import (
     LogEnvioEmail, HistoricoAnaliseDesfeita,
     CensoInternacaoUnidade, ProgramacaoAssistencial, RemanejamentoAssistencial, LeitoFisicoUnidade,
     CoordenadorSupervisor, MapaAssistencialUnidadeConfig, OcorrenciaCondutaAssistencial,
-    CondutaAssistencialCatalogo,AgrupamentoAssistencialUnidade
+    CondutaAssistencialCatalogo, AgrupamentoAssistencialUnidade, SolicitacaoHoraExtra
 )
 # ---------------------------------------------------------------------------------------------------------------------
 from app.services.etl_estrutura import ETLEstruturaSenior
@@ -996,17 +996,17 @@ def _normalizar_nome_lista(texto: str) -> str:
 
 @api_bp.route('/listas-autorizacao', methods=['GET'])
 def obter_listas_autorizacao():
-    """Retorna as listas atualizadas (Plantão Adm e GER/COORD/SUP do banco) para Análise de Faltas."""
+    """Retorna as listas atualizadas (Plantão Adm e GER/COORD/SUP do banco) para Análise de Faltas e Programação."""
     if not session.get('usuario_id'):
         return jsonify({'sucesso': False, 'mensagem': 'Não autenticado.'}), 401
 
     db = get_db()
+    listas = _obter_listas_autorizacao_ativas(db)
     return jsonify({
         'sucesso': True,
-        'PLANTAO_ADM': sorted(list(LISTA_PLANTAO_ADM)),
-        'COORDENACAO': _obter_lista_coordenacao_ativa(db),
+        'PLANTAO_ADM': listas['PLANTAO_ADM'],
+        'COORDENACAO': listas['COORDENACAO'],
     }), 200
-
 
 @api_bp.route('/analisar-falta', methods=['POST'])
 def analisar_falta():
@@ -1081,10 +1081,10 @@ def analisar_falta():
 
     if autorizado_he:
         autorizador_he_norm = _normalizar_nome_lista(autorizador_he_nome)
-        lista_coordenacao_dinamica = _obter_lista_coordenacao_ativa(db)
+        listas_db = _obter_listas_autorizacao_ativas(db)
         permitidos_norm = {
             _normalizar_nome_lista(nome).upper(): nome
-            for nome in (set(LISTA_PLANTAO_ADM) | set(lista_coordenacao_dinamica))
+            for nome in (set(listas_db['PLANTAO_ADM']) | set(listas_db['COORDENACAO']))
         }
         chave_busca = autorizador_he_norm.upper()
         if not chave_busca or chave_busca not in permitidos_norm:
@@ -2329,6 +2329,18 @@ def dashboard_metricas():
         .filter(ConviteAcesso.status == 'DISPONIVEL')
         .scalar() or 0
     )
+    sol_he_pendentes = (
+        db.query(func.count(SolicitacaoHoraExtra.id))
+        .filter(SolicitacaoHoraExtra.status == 'PENDENTE')
+        .scalar() or 0
+    )
+
+    sol_he_pendentes = sum(
+        1
+        for s in db.query(SolicitacaoHoraExtra).filter(SolicitacaoHoraExtra.status == 'PENDENTE').all()
+        for it in _normalizar_itens_solicitacao_he(s)
+        if it['status'] == 'PENDENTE'
+    )
 
     return jsonify({
         'sucesso': True,
@@ -2336,7 +2348,8 @@ def dashboard_metricas():
             'pendentes': stats_map.get('PENDENTE', 0),
             'analisadas': stats_map.get('ANALISADA', 0),
             'gestores_ativos': total_gestores,
-            'convites_disponiveis': convites_ativos
+            'convites_disponiveis': convites_ativos,
+            'solicitacoes_he_pendentes': sol_he_pendentes,
         }
     }), 200
 
@@ -2353,7 +2366,7 @@ def obter_url_powerbi():
 
 
 # ==============================================================================
-# PROGRAMAÇÃO ASSISTENCIAL (GESTOR) & SINCRONIZAÇÃO CENSO
+# PROGRAMAÇÃO ASSISTENCIAL (GESTOR) & SOLICITAÇÕES DE HORA EXTRA
 # ==============================================================================
 @api_bp.route('/programacao-assistencial/contexto', methods=['GET'])
 def contexto_programacao_assistencial():
@@ -2431,8 +2444,38 @@ def contexto_programacao_assistencial():
                 except Exception:
                     detalhes_novos = []
 
+            sol_he_existente = (
+                db.query(SolicitacaoHoraExtra)
+                .filter(SolicitacaoHoraExtra.programacao_id == prog_existente.id)
+                .order_by(SolicitacaoHoraExtra.id.desc())
+                .first()
+            )
+            sol_he_payload = None
+            if sol_he_existente:
+                justs_he = []
+                if sol_he_existente.justificativas_json:
+                    try:
+                        justs_he = json.loads(sol_he_existente.justificativas_json)
+                    except Exception:
+                        justs_he = []
+                sol_he_payload = {
+                    'id': sol_he_existente.id,
+                    'grupo_aprovador': sol_he_existente.grupo_aprovador,
+                    'aprovador_nome': sol_he_existente.aprovador_nome,
+                    'qtd_horas_extras': sol_he_existente.qtd_horas_extras,
+                    'justificativas': justs_he,
+                    'status': sol_he_existente.status,
+                    'motivo_resposta': sol_he_existente.motivo_resposta or '',
+                }
+
+            eh_rascunho = (
+                prog_existente.qtd_colaboradores_programados == 0
+                and str(prog_existente.observacao or '').startswith('[Rascunho automático')
+            )
+
             prog_payload = {
                 'id': prog_existente.id,
+                'eh_rascunho': eh_rascunho,
                 'turno': prog_existente.turno,
                 'qtd_colaboradores_programados': prog_existente.qtd_colaboradores_programados,
                 'qtd_aux_12h': prog_existente.qtd_aux_12h or prog_existente.qtd_colaboradores_programados,
@@ -2442,9 +2485,9 @@ def contexto_programacao_assistencial():
                 'qtd_colaboradores_novos': prog_existente.qtd_colaboradores_novos or 0,
                 'pacientes_colaboradores_novos': prog_existente.pacientes_colaboradores_novos or 0,
                 'detalhe_colaboradores_novos': detalhes_novos,
-                'leitos_fisicos': prog_existente.leitos_fisicos,
+                'leitos_fisicos': prog_existente.leitos_fisicos or leitos_sugeridos,
                 'leitos_bloqueados': prog_existente.leitos_bloqueados,
-                'observacao': prog_existente.observacao or '',
+                'observacao': '' if eh_rascunho else (prog_existente.observacao or ''),
                 'atualizado_em': (
                     (prog_existente.atualizado_em - timedelta(hours=3)).strftime('%d/%m/%Y %H:%M')
                     if prog_existente.atualizado_em else ''
@@ -2454,10 +2497,15 @@ def contexto_programacao_assistencial():
                         'tipo': r.tipo,
                         'quantidade': r.quantidade,
                         'unidade_contraparte': r.unidade_contraparte,
+                        'justificativa': r.justificativa or '',
+                        'origem_integrada': bool(r.origem_programacao_id),
                     }
                     for r in prog_existente.remanejamentos
                 ],
+                'solicitacao_hora_extra': sol_he_payload,
             }
+
+    listas_aut = _obter_listas_autorizacao_ativas(db)
 
     return jsonify({
         'sucesso': True,
@@ -2469,10 +2517,7 @@ def contexto_programacao_assistencial():
             {'nome_unidade': u.nome_unidade, 'qtd_internacao': u.qtd_internacao}
             for u in unidades_censo
         ],
-        'listas_autorizacao': {
-            'PLANTAO_ADM': list(LISTA_PLANTAO_ADM),
-            'COORDENACAO': _obter_lista_coordenacao_ativa(db),
-        },
+        'listas_autorizacao': listas_aut,
         'censo': censo_payload,
         'programacao_existente': prog_payload,
     }), 200
@@ -2484,6 +2529,7 @@ def salvar_programacao_assistencial():
     if not id_user:
         return jsonify({'sucesso': False, 'mensagem': 'Não autenticado.'}), 401
 
+    db = get_db()
     data = request.json or {}
     nome_unidade = str(data.get('nome_unidade') or '').strip()
     turno = str(data.get('turno') or '').strip().upper()
@@ -2533,52 +2579,85 @@ def salvar_programacao_assistencial():
             return jsonify({'sucesso': False, 'mensagem': 'Informe a quantidade de colaboradores novos.'}), 400
 
     remanejamentos_raw = data.get('remanejamentos') or []
-    qtd_emprestados = 0
-    qtd_recebidos = 0
-    itens_remanejamento = []
+    itens_proprios_dict = []
 
     for item in remanejamentos_raw:
         tipo_rem = str(item.get('tipo') or '').strip().upper()
         qtd_rem = int(item.get('quantidade') or 0)
         contra_nome = str(item.get('unidade_contraparte') or '').strip()
+        just_rem = str(item.get('justificativa') or '').strip() or None
         if tipo_rem not in ('EMPRESTIMO', 'RECEBIMENTO') or qtd_rem < 1 or not contra_nome or contra_nome == nome_unidade:
             continue
-        if tipo_rem == 'EMPRESTIMO':
-            qtd_emprestados += qtd_rem
-        else:
-            qtd_recebidos += qtd_rem
-        itens_remanejamento.append(
-            RemanejamentoAssistencial(
-                tipo=tipo_rem,
-                quantidade=qtd_rem,
-                unidade_contraparte=contra_nome,
-            )
-        )
-
-    db = get_db()
+        itens_proprios_dict.append({
+            'tipo': tipo_rem,
+            'quantidade': qtd_rem,
+            'unidade_contraparte': contra_nome,
+            'justificativa': just_rem,
+            'origem_integrada': bool(item.get('origem_integrada')),
+        })
 
     hora_extra_info = data.get('hora_extra') or {}
-    if hora_extra_info.get('ativo'):
-        aut_he = str(hora_extra_info.get('autorizador') or '').strip()
-        just_he = str(hora_extra_info.get('justificativa') or '').strip()
-        permitidos = set(LISTA_PLANTAO_ADM) | set(_obter_lista_coordenacao_ativa(db))
-        if not aut_he or aut_he not in permitidos:
-            return jsonify({'sucesso': False, 'mensagem': 'Selecione o responsável que autorizou a Hora Extra.'}), 400
-        if not just_he:
-            return jsonify({'sucesso': False, 'mensagem': 'Informe a justificativa da Hora Extra.'}), 400
+    sol_he_ativa = bool(hora_extra_info.get('ativo'))
+    aprovador_uid = None
+    aprovador_he_nome = ''
+    aprovador_grupo = 'GESTOR'
+    qtd_he_solicitada = 0
+    itens_he_solicitada = []
 
-    qtd_efetivos = qtd_prog - qtd_emprestados + qtd_recebidos
-    if qtd_efetivos < 1:
-        return jsonify({'sucesso': False, 'mensagem': 'O total de colaboradores efetivos no turno não pode ser menor que 1.'}), 400
+    if sol_he_ativa:
+        try:
+            aprovador_uid = int(hora_extra_info.get('aprovador_usuario_id') or 0)
+        except (TypeError, ValueError):
+            aprovador_uid = 0
+
+        if not aprovador_uid:
+            return jsonify({'sucesso': False, 'mensagem': 'Selecione para qual gestor solicitar a Hora Extra.'}), 400
+
+        aprovador_row = (
+            db.query(Usuario.id, Usuario.role, Colaborador.nome)
+            .join(Colaborador, Usuario.colaborador_id == Colaborador.id)
+            .filter(Usuario.id == aprovador_uid, Usuario.ativo.is_(True))
+            .first()
+        )
+        if not aprovador_row:
+            return jsonify({'sucesso': False, 'mensagem': 'Perfil aprovador selecionado não encontrado ou inativo.'}), 400
+
+        aprovador_he_nome = aprovador_row.nome
+        aprovador_grupo = (aprovador_row.role or 'GESTOR').upper()
+        itens_he_raw = hora_extra_info.get('itens') or []
+        try:
+            qtd_he_solicitada = max(1, int(hora_extra_info.get('quantidade') or len(itens_he_raw) or 1))
+        except (TypeError, ValueError):
+            qtd_he_solicitada = 1
+
+        if itens_he_raw:
+            for idx_h, it_h in enumerate(itens_he_raw, start=1):
+                j_txt = str(it_h.get('justificativa') or '').strip()
+                if not j_txt:
+                    return jsonify({'sucesso': False, 'mensagem': f'Informe a justificativa da Hora Extra {idx_h:02d}.'}), 400
+                itens_he_solicitada.append({
+                    'numero': str(it_h.get('numero') or f"{idx_h:02d}"),
+                    'justificativa': j_txt,
+                    'status': 'PENDENTE',
+                    'motivo_resposta': '',
+                    'respondido_por': None,
+                    'respondido_em': None,
+                })
+        else:
+            just_unica = str(hora_extra_info.get('justificativa') or '').strip()
+            if not just_unica:
+                return jsonify({'sucesso': False, 'mensagem': 'Informe a justificativa da solicitação de Hora Extra.'}), 400
+            itens_he_solicitada = [{
+                'numero': '01',
+                'justificativa': just_unica,
+                'status': 'PENDENTE',
+                'motivo_resposta': '',
+                'respondido_por': None,
+                'respondido_em': None,
+            }]
 
     censo = db.query(CensoInternacaoUnidade).filter(CensoInternacaoUnidade.nome_unidade == nome_unidade).first()
     pacientes_internados = censo.qtd_internacao if censo else 0
-
-    leitos_operacionais = max(0, leitos_fisicos - leitos_bloqueados)
-    leitos_vagos = max(0, leitos_operacionais - pacientes_internados)
-    taxa_ocupacao = round((pacientes_internados / leitos_operacionais) * 100, 2) if leitos_operacionais > 0 else 0
-    pacientes_por_colab = round(pacientes_internados / qtd_efetivos, 2)
-    leitos_por_colab = round(leitos_operacionais / qtd_efetivos, 2)
     observacao_txt = str(data.get('observacao') or '').strip() or None
     detalhe_novos_json = json.dumps(detalhes_novos_limpos) if tem_colab_novos else None
 
@@ -2611,15 +2690,15 @@ def salvar_programacao_assistencial():
                 detalhe_colaboradores_novos=detalhe_novos_json,
                 leitos_fisicos=leitos_fisicos,
                 leitos_bloqueados=leitos_bloqueados,
-                qtd_emprestados=qtd_emprestados,
-                qtd_recebidos=qtd_recebidos,
-                qtd_colaboradores_efetivos=qtd_efetivos,
+                qtd_emprestados=0,
+                qtd_recebidos=0,
+                qtd_colaboradores_efetivos=qtd_prog,
                 pacientes_internados=pacientes_internados,
-                leitos_operacionais=leitos_operacionais,
-                leitos_vagos=leitos_vagos,
-                taxa_ocupacao=taxa_ocupacao,
-                pacientes_por_colaborador=pacientes_por_colab,
-                leitos_por_colaborador=leitos_por_colab,
+                leitos_operacionais=max(0, leitos_fisicos - leitos_bloqueados),
+                leitos_vagos=0,
+                taxa_ocupacao=0,
+                pacientes_por_colaborador=0,
+                leitos_por_colaborador=0,
                 observacao=observacao_txt,
                 criado_em=agora_utc,
                 atualizado_em=agora_utc,
@@ -2628,7 +2707,8 @@ def salvar_programacao_assistencial():
             db.flush()
         else:
             db.query(RemanejamentoAssistencial).filter(
-                RemanejamentoAssistencial.programacao_id == prog.id
+                RemanejamentoAssistencial.programacao_id == prog.id,
+                RemanejamentoAssistencial.origem_programacao_id.is_(None),
             ).delete(synchronize_session=False)
 
             prog.gestor_id = id_user
@@ -2642,26 +2722,89 @@ def salvar_programacao_assistencial():
             prog.detalhe_colaboradores_novos = detalhe_novos_json
             prog.leitos_fisicos = leitos_fisicos
             prog.leitos_bloqueados = leitos_bloqueados
-            prog.qtd_emprestados = qtd_emprestados
-            prog.qtd_recebidos = qtd_recebidos
-            prog.qtd_colaboradores_efetivos = qtd_efetivos
             prog.pacientes_internados = pacientes_internados
-            prog.leitos_operacionais = leitos_operacionais
-            prog.leitos_vagos = leitos_vagos
-            prog.taxa_ocupacao = taxa_ocupacao
-            prog.pacientes_por_colaborador = pacientes_por_colab
-            prog.leitos_por_colaborador = leitos_por_colab
             prog.observacao = observacao_txt
             prog.atualizado_em = agora_utc
 
-        for rem in itens_remanejamento:
-            rem.programacao_id = prog.id
-            db.add(rem)
+        itens_para_espelhar = []
+        for item in itens_proprios_dict:
+            if item.get('origem_integrada'):
+                continue
+            db.add(RemanejamentoAssistencial(
+                programacao_id=prog.id,
+                origem_programacao_id=None,
+                tipo=item['tipo'],
+                quantidade=item['quantidade'],
+                unidade_contraparte=item['unidade_contraparte'],
+                justificativa=item.get('justificativa'),
+            ))
+            itens_para_espelhar.append(item)
+
+        db.flush()
+
+        _sincronizar_contrapartes_remanejamento(
+            db=db,
+            prog_origem=prog,
+            itens_proprios=itens_para_espelhar,
+            usuario_id=id_user,
+            agora_utc=agora_utc,
+        )
+
+        _recalcular_saldos_programacao(db, prog)
+
+        if prog.qtd_colaboradores_efetivos < 1:
+            db.rollback()
+            return jsonify({'sucesso': False, 'mensagem': 'O total de colaboradores efetivos no turno não pode ser menor que 1.'}), 400
+
+        sol_existente = (
+            db.query(SolicitacaoHoraExtra)
+            .filter(SolicitacaoHoraExtra.programacao_id == prog.id)
+            .with_for_update()
+            .first()
+        )
+
+        if sol_he_ativa:
+            if not sol_existente:
+                sol_existente = SolicitacaoHoraExtra(
+                    programacao_id=prog.id,
+                    nome_unidade=nome_unidade,
+                    data_programacao=data_prog,
+                    turno=turno,
+                    solicitante_usuario_id=id_user,
+                    grupo_aprovador=aprovador_grupo,
+                    aprovador_nome=aprovador_he_nome,
+                    aprovador_coordenador_id=None,
+                    aprovador_usuario_id=aprovador_uid,
+                    qtd_horas_extras=qtd_he_solicitada,
+                    justificativas_json=json.dumps(itens_he_solicitada, ensure_ascii=False),
+                    status='PENDENTE',
+                    criado_em=agora_utc,
+                    atualizado_em=agora_utc,
+                )
+                db.add(sol_existente)
+            else:
+                sol_existente.solicitante_usuario_id = id_user
+                sol_existente.grupo_aprovador = aprovador_grupo
+                sol_existente.aprovador_nome = aprovador_he_nome
+                sol_existente.aprovador_coordenador_id = None
+                sol_existente.aprovador_usuario_id = aprovador_uid
+                sol_existente.qtd_horas_extras = qtd_he_solicitada
+                sol_existente.justificativas_json = json.dumps(itens_he_solicitada, ensure_ascii=False)
+                sol_existente.status = 'PENDENTE'
+                sol_existente.motivo_resposta = None
+                sol_existente.respondido_por_id = None
+                sol_existente.respondido_em = None
+                sol_existente.atualizado_em = agora_utc
+        elif sol_existente:
+            db.delete(sol_existente)
 
         db.commit()
+        msg_ok = f'Programação Assistencial ({turno}) registrada com sucesso!'
+        if sol_he_ativa:
+            msg_ok += f' Solicitação de {qtd_he_solicitada} Hora(s) Extra(s) enviada para {aprovador_he_nome}.'
         return jsonify({
             'sucesso': True,
-            'mensagem': f'Programação Assistencial ({turno}) registrada com sucesso!',
+            'mensagem': msg_ok,
         }), 200
     except Exception as e:
         db.rollback()
@@ -2669,9 +2812,38 @@ def salvar_programacao_assistencial():
         return jsonify({'sucesso': False, 'mensagem': f'Erro ao salvar programação: {str(e)}'}), 500
 
 
+def _normalizar_itens_solicitacao_he(sol: SolicitacaoHoraExtra) -> list[dict]:
+    """Garante que cada item de Hora Extra tenha status individual (PENDENTE, APROVADA ou RECUSADA)."""
+    justs = []
+    if sol.justificativas_json:
+        try:
+            justs = json.loads(sol.justificativas_json)
+        except Exception:
+            justs = []
+
+    if not justs:
+        qtd = max(1, int(sol.qtd_horas_extras or 1))
+        justs = [{'numero': f"{i:02d}", 'justificativa': 'Solicitação de cobertura'} for i in range(1, qtd + 1)]
+
+    status_pai = (sol.status or 'PENDENTE').upper()
+    itens_norm = []
+    for idx, it in enumerate(justs, start=1):
+        st_item = str(it.get('status') or '').strip().upper()
+        if st_item not in ('PENDENTE', 'APROVADA', 'RECUSADA'):
+            st_item = status_pai if status_pai in ('APROVADA', 'RECUSADA') else 'PENDENTE'
+        itens_norm.append({
+            'numero': str(it.get('numero') or f"{idx:02d}"),
+            'justificativa': str(it.get('justificativa') or '').strip(),
+            'status': st_item,
+            'motivo_resposta': str(it.get('motivo_resposta') or '').strip(),
+            'respondido_por': it.get('respondido_por'),
+            'respondido_em': it.get('respondido_em'),
+        })
+    return itens_norm
+
+
 @api_bp.route('/programacao-assistencial/historico', methods=['GET'])
 def historico_programacao_assistencial():
-    """Retorna os relatórios anteriores lançados pelo gestor ordenados do mais recente para o mais antigo."""
     id_user = session.get('usuario_id')
     perfil = session.get('usuario_perfil')
     if not id_user:
@@ -2699,6 +2871,55 @@ def historico_programacao_assistencial():
         .all()
     )
 
+    prog_ids = [p.id for p in rows]
+    sols_map = {}
+    if prog_ids:
+        sols_rows = (
+            db.query(SolicitacaoHoraExtra)
+            .options(joinedload(SolicitacaoHoraExtra.respondido_por).joinedload(Usuario.colaborador))
+            .filter(SolicitacaoHoraExtra.programacao_id.in_(prog_ids))
+            .all()
+        )
+        for s in sols_rows:
+            justs = []
+            if s.justificativas_json:
+                try:
+                    justs = json.loads(s.justificativas_json)
+                except Exception:
+                    justs = []
+            resp_nome = (
+                s.respondido_por.colaborador.nome
+                if s.respondido_por and s.respondido_por.colaborador else None
+            )
+            sols_map[s.programacao_id] = {
+                'id': s.id,
+                'grupo_aprovador': s.grupo_aprovador,
+                'aprovador_nome': s.aprovador_nome,
+                'qtd_horas_extras': s.qtd_horas_extras,
+                'justificativas': justs,
+                'status': s.status,
+                'motivo_resposta': s.motivo_resposta or '',
+                'respondido_por': resp_nome,
+                'respondido_em': (s.respondido_em - timedelta(hours=3)).strftime('%d/%m/%Y %H:%M') if s.respondido_em else None,
+            }
+
+    condutas_hist_map = {}
+    if rows:
+        try:
+            cond_rows = (
+                db.query(OcorrenciaCondutaAssistencial)
+                .options(joinedload(OcorrenciaCondutaAssistencial.registrado_por).joinedload(Usuario.colaborador))
+                .filter(
+                    OcorrenciaCondutaAssistencial.nome_unidade.in_({p.nome_unidade for p in rows}),
+                    OcorrenciaCondutaAssistencial.data_programacao.in_({p.data_programacao for p in rows}),
+                )
+                .all()
+            )
+            for c in cond_rows:
+                condutas_hist_map[(c.nome_unidade, c.data_programacao, (c.turno or '').upper())] = _serializar_conduta_assistencial(c)
+        except Exception:
+            db.rollback()
+
     relatorios = []
     for p in rows:
         detalhes_novos = []
@@ -2708,12 +2929,13 @@ def historico_programacao_assistencial():
             except Exception:
                 detalhes_novos = []
 
+        turno_norm = (p.turno or 'DIURNO').strip().upper()
         relatorios.append({
             'id': p.id,
             'nome_unidade': p.nome_unidade,
             'data_iso': p.data_programacao.isoformat(),
             'data_br': p.data_programacao.strftime('%d/%m/%Y'),
-            'turno': (p.turno or 'DIURNO').strip().upper(),
+            'turno': turno_norm,
             'qtd_programados': p.qtd_colaboradores_programados,
             'qtd_aux_12h': p.qtd_aux_12h or p.qtd_colaboradores_programados,
             'qtd_aux_6h_manha': p.qtd_aux_6h_manha or 0,
@@ -2741,9 +2963,13 @@ def historico_programacao_assistencial():
                     'tipo': r.tipo,
                     'quantidade': r.quantidade,
                     'unidade_contraparte': r.unidade_contraparte,
+                    'justificativa': r.justificativa or '',
+                    'origem_integrada': bool(r.origem_programacao_id),
                 }
                 for r in p.remanejamentos
             ],
+            'solicitacao_hora_extra': sols_map.get(p.id),
+            'conduta_assistencial': condutas_hist_map.get((p.nome_unidade, p.data_programacao, turno_norm)),
         })
 
     return jsonify({'sucesso': True, 'relatorios': relatorios}), 200
@@ -3208,24 +3434,10 @@ def _normalizar_texto_setor(texto: str) -> str:
     return re.sub(r'\s+', ' ', sem_acento).strip()
 
 
-def _obter_lista_coordenacao_ativa(db) -> list[str]:
-    rows = (
-        db.query(CoordenadorSupervisor.nome)
-        .filter(CoordenadorSupervisor.ativo.is_(True))
-        .order_by(CoordenadorSupervisor.nome.asc())
-        .all()
-    )
-    if rows:
-        return [r[0] for r in rows]
-    return list(LISTA_COORDENACAO)
 
 
-@api_bp.route('/root/configuracao-global/coordenadores', methods=['GET'])
-def listar_coordenadores_root():
-    if session.get('usuario_perfil') != 'ROOT':
-        return jsonify({'sucesso': False, 'mensagem': 'Acesso negado.'}), 403
-
-    db = get_db()
+def _obter_listas_autorizacao_ativas(db) -> dict[str, list[str]]:
+    """Garante os dois grupos (COORDENACAO e PLANTAO_ADM) no banco e retorna ambos."""
     rows = (
         db.query(CoordenadorSupervisor)
         .filter(CoordenadorSupervisor.ativo.is_(True))
@@ -3237,10 +3449,7 @@ def listar_coordenadores_root():
         agora = datetime.now(timezone.utc)
         for nome_padrao in LISTA_COORDENACAO:
             nome_limpo = _normalizar_nome_lista(nome_padrao)
-            if not nome_limpo:
-                continue
-            existe = db.query(CoordenadorSupervisor).filter(CoordenadorSupervisor.nome == nome_limpo).first()
-            if not existe:
+            if nome_limpo:
                 db.add(CoordenadorSupervisor(
                     nome=nome_limpo,
                     cargo_funcao='GER/COORD/SUP',
@@ -3248,6 +3457,20 @@ def listar_coordenadores_root():
                     criado_em=agora,
                     atualizado_em=agora,
                 ))
+        for nome_adm in LISTA_PLANTAO_ADM:
+            nome_limpo = _normalizar_nome_lista(nome_adm)
+            if nome_limpo:
+                existe = db.query(CoordenadorSupervisor).filter(
+                    func.lower(CoordenadorSupervisor.nome) == nome_limpo.lower()
+                ).first()
+                if not existe:
+                    db.add(CoordenadorSupervisor(
+                        nome=nome_limpo,
+                        cargo_funcao='PLANTÃO ADM',
+                        ativo=True,
+                        criado_em=agora,
+                        atualizado_em=agora,
+                    ))
         db.commit()
         rows = (
             db.query(CoordenadorSupervisor)
@@ -3256,6 +3479,213 @@ def listar_coordenadores_root():
             .all()
         )
 
+    coord_list = []
+    plantao_list = []
+    for r in rows:
+        grupo = _remover_acentos_upper(r.cargo_funcao or 'GER/COORD/SUP')
+        if 'PLANTAO' in grupo:
+            plantao_list.append(r.nome)
+        else:
+            coord_list.append(r.nome)
+
+    return {
+        'COORDENACAO': coord_list or sorted(list(LISTA_COORDENACAO)),
+        'PLANTAO_ADM': plantao_list or sorted(list(LISTA_PLANTAO_ADM)),
+    }
+
+
+def _obter_lista_coordenacao_ativa(db) -> list[str]:
+    return _obter_listas_autorizacao_ativas(db)['COORDENACAO']
+
+# ==============================================================================
+# HELPERS DE DÉBITO / CRÉDITO (PARTIDA DOBRADA) NA PROGRAMAÇÃO ASSISTENCIAL
+# ==============================================================================
+def _recalcular_saldos_programacao(db, prog: ProgramacaoAssistencial):
+    """Recalcula totais de empréstimo, recebimento, quadro efetivo e indicadores da unidade."""
+    rems = (
+        db.query(RemanejamentoAssistencial)
+        .filter(RemanejamentoAssistencial.programacao_id == prog.id)
+        .all()
+    )
+    qtd_emp = sum(r.quantidade for r in rems if r.tipo == 'EMPRESTIMO')
+    qtd_rec = sum(r.quantidade for r in rems if r.tipo == 'RECEBIMENTO')
+
+    prog.qtd_emprestados = qtd_emp
+    prog.qtd_recebidos = qtd_rec
+    prog.qtd_colaboradores_efetivos = max(0, (prog.qtd_colaboradores_programados or 0) - qtd_emp + qtd_rec)
+
+    leitos_op = max(0, (prog.leitos_fisicos or 0) - (prog.leitos_bloqueados or 0))
+    prog.leitos_operacionais = leitos_op
+    prog.leitos_vagos = max(0, leitos_op - (prog.pacientes_internados or 0))
+    prog.taxa_ocupacao = round(((prog.pacientes_internados or 0) / leitos_op) * 100, 2) if leitos_op > 0 else 0
+
+    efetivos = prog.qtd_colaboradores_efetivos
+    prog.pacientes_por_colaborador = round((prog.pacientes_internados or 0) / efetivos, 2) if efetivos > 0 else 0
+    prog.leitos_por_colaborador = round(leitos_op / efetivos, 2) if efetivos > 0 else 0
+
+
+def _obter_ou_criar_rascunho_contraparte(
+    db,
+    nome_unidade_contra: str,
+    data_prog,
+    turno: str,
+    usuario_id: int,
+    agora_utc: datetime,
+) -> ProgramacaoAssistencial:
+    """
+    Busca a Programação Assistencial da unidade contraparte na data/turno.
+    Caso ainda não exista, cria automaticamente um rascunho pré-preenchido com
+    os leitos físicos cadastrados e o censo MV atual para que o empréstimo/recebimento
+    já apareça na tela do gestor da unidade contraparte e no Mapa Assistencial.
+    """
+    prog_contra = (
+        db.query(ProgramacaoAssistencial)
+        .filter(
+            ProgramacaoAssistencial.nome_unidade == nome_unidade_contra,
+            ProgramacaoAssistencial.data_programacao == data_prog,
+            ProgramacaoAssistencial.turno == turno,
+        )
+        .with_for_update()
+        .first()
+    )
+    if prog_contra:
+        return prog_contra
+
+    leito_cad = (
+        db.query(LeitoFisicoUnidade)
+        .filter(
+            or_(
+                func.lower(LeitoFisicoUnidade.nome_setor) == nome_unidade_contra.lower(),
+                LeitoFisicoUnidade.setor_normalizado == _normalizar_texto_setor(nome_unidade_contra),
+            )
+        )
+        .first()
+    )
+    leitos_fisicos_contra = int(leito_cad.total_leitos or leito_cad.qtd_leitos or 0) if leito_cad else 0
+
+    censo_contra = (
+        db.query(CensoInternacaoUnidade)
+        .filter(CensoInternacaoUnidade.nome_unidade == nome_unidade_contra)
+        .first()
+    )
+    internados_contra = int(censo_contra.qtd_internacao or 0) if censo_contra else 0
+    leitos_vagos_contra = max(0, leitos_fisicos_contra - internados_contra)
+    taxa_ocup_contra = round((internados_contra / leitos_fisicos_contra) * 100, 2) if leitos_fisicos_contra > 0 else 0
+
+    prog_contra = ProgramacaoAssistencial(
+        nome_unidade=nome_unidade_contra,
+        gestor_id=usuario_id,
+        data_programacao=data_prog,
+        turno=turno,
+        qtd_colaboradores_programados=0,
+        qtd_aux_12h=0,
+        qtd_aux_6h_manha=0,
+        qtd_aux_6h_tarde=0,
+        tem_colaboradores_novos=False,
+        qtd_colaboradores_novos=0,
+        pacientes_colaboradores_novos=0,
+        detalhe_colaboradores_novos=None,
+        leitos_fisicos=leitos_fisicos_contra,
+        leitos_bloqueados=0,
+        qtd_emprestados=0,
+        qtd_recebidos=0,
+        qtd_colaboradores_efetivos=0,
+        pacientes_internados=internados_contra,
+        leitos_operacionais=leitos_fisicos_contra,
+        leitos_vagos=leitos_vagos_contra,
+        taxa_ocupacao=taxa_ocup_contra,
+        pacientes_por_colaborador=0,
+        leitos_por_colaborador=0,
+        observacao="[Rascunho automático via movimentação integrada]",
+        criado_em=agora_utc,
+        atualizado_em=agora_utc,
+    )
+    db.add(prog_contra)
+    db.flush()
+    return prog_contra
+
+
+def _sincronizar_contrapartes_remanejamento(
+    db,
+    prog_origem: ProgramacaoAssistencial,
+    itens_proprios: list[dict],
+    usuario_id: int,
+    agora_utc: datetime,
+):
+    """
+    Garante partida dobrada (débito e crédito):
+    - Remove espelhos anteriores gerados por `prog_origem.id` e recalcula as unidades antigas.
+    - Para cada novo item próprio (EMPRESTIMO ou RECEBIMENTO), cria o espelho invertido
+      na unidade contraparte e recalcula os saldos de ambos os lados.
+    """
+    espelhos_antigos = (
+        db.query(RemanejamentoAssistencial)
+        .filter(RemanejamentoAssistencial.origem_programacao_id == prog_origem.id)
+        .all()
+    )
+    prog_ids_afetadas = {e.programacao_id for e in espelhos_antigos}
+
+    if espelhos_antigos:
+        db.query(RemanejamentoAssistencial).filter(
+            RemanejamentoAssistencial.origem_programacao_id == prog_origem.id
+        ).delete(synchronize_session=False)
+        db.flush()
+
+    for item in itens_proprios:
+        contra_nome = item['unidade_contraparte']
+        tipo_inverso = 'RECEBIMENTO' if item['tipo'] == 'EMPRESTIMO' else 'EMPRESTIMO'
+        prog_contra = _obter_ou_criar_rascunho_contraparte(
+            db=db,
+            nome_unidade_contra=contra_nome,
+            data_prog=prog_origem.data_programacao,
+            turno=prog_origem.turno,
+            usuario_id=usuario_id,
+            agora_utc=agora_utc,
+        )
+        prog_ids_afetadas.add(prog_contra.id)
+
+        just_espelho = item.get('justificativa') or f"Movimentação integrada com {prog_origem.nome_unidade}"
+        db.add(RemanejamentoAssistencial(
+            programacao_id=prog_contra.id,
+            origem_programacao_id=prog_origem.id,
+            tipo=tipo_inverso,
+            quantidade=item['quantidade'],
+            unidade_contraparte=prog_origem.nome_unidade,
+            justificativa=just_espelho,
+        ))
+
+    db.flush()
+
+    for pid in prog_ids_afetadas:
+        p_afetada = db.query(ProgramacaoAssistencial).filter(ProgramacaoAssistencial.id == pid).first()
+        if p_afetada:
+            _recalcular_saldos_programacao(db, p_afetada)
+
+
+@api_bp.route('/root/configuracao-global/coordenadores', methods=['GET'])
+def listar_coordenadores_root():
+    if session.get('usuario_perfil') != 'ROOT':
+        return jsonify({'sucesso': False, 'mensagem': 'Acesso negado.'}), 403
+
+    db = get_db()
+    _obter_listas_autorizacao_ativas(db)
+
+    rows = (
+        db.query(CoordenadorSupervisor)
+        .options(joinedload(CoordenadorSupervisor.usuario).joinedload(Usuario.colaborador))
+        .filter(CoordenadorSupervisor.ativo.is_(True))
+        .order_by(CoordenadorSupervisor.nome.asc())
+        .all()
+    )
+
+    usuarios_ativos = (
+        db.query(Usuario.id, Usuario.role, Colaborador.cracha, Colaborador.nome)
+        .join(Colaborador, Usuario.colaborador_id == Colaborador.id)
+        .filter(Usuario.ativo.is_(True))
+        .order_by(Colaborador.nome.asc())
+        .all()
+    )
+
     return jsonify({
         'sucesso': True,
         'coordenadores': [
@@ -3263,9 +3693,22 @@ def listar_coordenadores_root():
                 'id': r.id,
                 'nome': r.nome,
                 'cargo_funcao': r.cargo_funcao,
+                'usuario_id': r.usuario_id,
+                'usuario_vinculado_nome': (
+                    f"{r.usuario.colaborador.cracha} - {r.usuario.colaborador.nome} ({r.usuario.role})"
+                    if r.usuario and r.usuario.colaborador else None
+                ),
                 'atualizado_em': (r.atualizado_em - timedelta(hours=3)).strftime('%d/%m/%Y %H:%M') if r.atualizado_em else '--',
             }
             for r in rows
+        ],
+        'usuarios_sistema': [
+            {
+                'id': u.id,
+                'label': f"{u.cracha} - {u.nome} ({u.role})",
+                'role': u.role,
+            }
+            for u in usuarios_ativos
         ],
     }), 200
 
@@ -3278,6 +3721,8 @@ def criar_coordenador_root():
     data = request.json or {}
     nome = _normalizar_nome_lista(data.get('nome'))
     cargo_funcao = str(data.get('cargo_funcao') or 'GER/COORD/SUP').strip()[:80] or 'GER/COORD/SUP'
+    usuario_id_raw = data.get('usuario_id')
+    usuario_id_val = int(usuario_id_raw) if usuario_id_raw not in (None, '', 0, '0') else None
 
     if len(nome) < 2:
         return jsonify({'sucesso': False, 'mensagem': 'Informe o nome completo do coordenador/supervisor.'}), 400
@@ -3293,21 +3738,23 @@ def criar_coordenador_root():
         if existente:
             existente.nome = nome
             existente.cargo_funcao = cargo_funcao
+            existente.usuario_id = usuario_id_val
             existente.ativo = True
             existente.atualizado_em = agora
             db.commit()
-            return jsonify({'sucesso': True, 'mensagem': 'Coordenador/Supervisor reativado e atualizado!'}), 200
+            return jsonify({'sucesso': True, 'mensagem': 'Responsável reativado e atualizado!'}), 200
 
         novo = CoordenadorSupervisor(
             nome=nome,
             cargo_funcao=cargo_funcao,
+            usuario_id=usuario_id_val,
             ativo=True,
             criado_em=agora,
             atualizado_em=agora,
         )
         db.add(novo)
         db.commit()
-        return jsonify({'sucesso': True, 'mensagem': 'Coordenador/Supervisor cadastrado com sucesso!'}), 201
+        return jsonify({'sucesso': True, 'mensagem': 'Responsável cadastrado com sucesso!'}), 201
     except Exception as e:
         db.rollback()
         return jsonify({'sucesso': False, 'mensagem': f'Erro ao salvar: {str(e)}'}), 500
@@ -3327,7 +3774,7 @@ def gerenciar_coordenador_item_root(coord_id):
         try:
             db.delete(item)
             db.commit()
-            return jsonify({'sucesso': True, 'mensagem': 'Coordenador/Supervisor excluído com sucesso!'}), 200
+            return jsonify({'sucesso': True, 'mensagem': 'Responsável excluído com sucesso!'}), 200
         except Exception as e:
             db.rollback()
             return jsonify({'sucesso': False, 'mensagem': f'Erro ao excluir: {str(e)}'}), 500
@@ -3335,15 +3782,19 @@ def gerenciar_coordenador_item_root(coord_id):
     data = request.json or {}
     novo_nome = _normalizar_nome_lista(data.get('nome'))
     novo_cargo = str(data.get('cargo_funcao') or item.cargo_funcao or 'GER/COORD/SUP').strip()[:80]
+    usuario_id_raw = data.get('usuario_id')
+    usuario_id_val = int(usuario_id_raw) if usuario_id_raw not in (None, '', 0, '0') else None
+
     if len(novo_nome) < 2:
         return jsonify({'sucesso': False, 'mensagem': 'Informe um nome válido.'}), 400
 
     try:
         item.nome = novo_nome
         item.cargo_funcao = novo_cargo
+        item.usuario_id = usuario_id_val
         item.atualizado_em = datetime.now(timezone.utc)
         db.commit()
-        return jsonify({'sucesso': True, 'mensagem': 'Coordenador/Supervisor atualizado com sucesso!'}), 200
+        return jsonify({'sucesso': True, 'mensagem': 'Responsável atualizado com sucesso!'}), 200
     except Exception as e:
         db.rollback()
         return jsonify({'sucesso': False, 'mensagem': f'Erro ao atualizar: {str(e)}'}), 500
@@ -4082,3 +4533,228 @@ def salvar_agrupamentos_kanban_root():
     except Exception as e:
         db.rollback()
         return jsonify({'sucesso': False, 'mensagem': f'Erro ao salvar Kanban: {str(e)}'}), 500    
+
+# ==============================================================================
+# FILA DE SOLICITAÇÕES DE HORA EXTRA (PERFIL ROOT / COORDENAÇÃO / PLANTÃO ADM)
+# ==============================================================================
+@api_bp.route('/root/solicitacoes-hora-extra', methods=['GET'])
+def listar_solicitacoes_hora_extra_root():
+    id_user = session.get('usuario_id')
+    if not id_user or session.get('usuario_perfil') != 'ROOT':
+        return jsonify({'sucesso': False, 'mensagem': 'Acesso negado.'}), 403
+
+    db = get_db()
+    status_filtro = str(request.args.get('status') or 'PENDENTE').strip().upper()
+    apenas_minhas = str(request.args.get('minhas') or '0').strip() == '1'
+
+    SolicitanteUser = aliased(Usuario)
+    SolicitanteColab = aliased(Colaborador)
+    RespUser = aliased(Usuario)
+    RespColab = aliased(Colaborador)
+
+    q = (
+        db.query(
+            SolicitacaoHoraExtra,
+            SolicitanteColab.nome.label('solicitante_nome'),
+            SolicitanteColab.cracha.label('solicitante_cracha'),
+            RespColab.nome.label('respondido_por_nome'),
+        )
+        .join(SolicitanteUser, SolicitacaoHoraExtra.solicitante_usuario_id == SolicitanteUser.id)
+        .join(SolicitanteColab, SolicitanteUser.colaborador_id == SolicitanteColab.id)
+        .outerjoin(RespUser, SolicitacaoHoraExtra.respondido_por_id == RespUser.id)
+        .outerjoin(RespColab, RespUser.colaborador_id == RespColab.id)
+    )
+
+    if apenas_minhas:
+        q = q.filter(SolicitacaoHoraExtra.aprovador_usuario_id == int(id_user))
+
+    rows = q.order_by(SolicitacaoHoraExtra.criado_em.desc()).limit(200).all()
+
+    # Calcula KPIs somando a QUANTIDADE DE HORAS EXTRAS (vagas/funcionários) de todas as solicitações
+    todas_sols = db.query(SolicitacaoHoraExtra).all()
+    horas_pendentes = 0
+    horas_aprovadas = 0
+    horas_recusadas = 0
+    horas_minhas_pendentes = 0
+
+    for s_all in todas_sols:
+        itens_all = _normalizar_itens_solicitacao_he(s_all)
+        eh_minha = bool(s_all.aprovador_usuario_id and int(s_all.aprovador_usuario_id) == int(id_user))
+        for it in itens_all:
+            if it['status'] == 'APROVADA':
+                horas_aprovadas += 1
+            elif it['status'] == 'RECUSADA':
+                horas_recusadas += 1
+            else:
+                horas_pendentes += 1
+                if eh_minha:
+                    horas_minhas_pendentes += 1
+
+    itens = []
+    for sol, sol_nome, sol_cracha, resp_nome in rows:
+        justs = _normalizar_itens_solicitacao_he(sol)
+        qtd_pend_card = sum(1 for j in justs if j['status'] == 'PENDENTE')
+        qtd_aprov_card = sum(1 for j in justs if j['status'] == 'APROVADA')
+        qtd_rec_card = sum(1 for j in justs if j['status'] == 'RECUSADA')
+
+        if status_filtro == 'PENDENTE' and qtd_pend_card == 0:
+            continue
+        if status_filtro == 'APROVADA' and qtd_aprov_card == 0:
+            continue
+        if status_filtro == 'RECUSADA' and qtd_rec_card == 0:
+            continue
+
+        itens.append({
+            'id': sol.id,
+            'programacao_id': sol.programacao_id,
+            'nome_unidade': sol.nome_unidade,
+            'data_br': sol.data_programacao.strftime('%d/%m/%Y') if sol.data_programacao else '--',
+            'turno': sol.turno,
+            'solicitante_nome': sol_nome,
+            'solicitante_cracha': sol_cracha,
+            'grupo_aprovador': sol.grupo_aprovador,
+            'grupo_label': 'Plantão Administrativo' if sol.grupo_aprovador == 'PLANTAO_ADM' else ('Administrador' if sol.grupo_aprovador == 'ROOT' else 'GER/COORD/SUP'),
+            'aprovador_nome': sol.aprovador_nome,
+            'aprovador_usuario_id': sol.aprovador_usuario_id,
+            'direcionada_a_mim': bool(sol.aprovador_usuario_id and int(sol.aprovador_usuario_id) == int(id_user)),
+            'qtd_horas_extras': len(justs),
+            'qtd_pendentes_item': qtd_pend_card,
+            'qtd_aprovadas_item': qtd_aprov_card,
+            'qtd_recusadas_item': qtd_rec_card,
+            'justificativas': justs,
+            'status': sol.status,
+            'motivo_resposta': sol.motivo_resposta or '',
+            'respondido_por': resp_nome,
+            'respondido_em': (sol.respondido_em - timedelta(hours=3)).strftime('%d/%m/%Y %H:%M') if sol.respondido_em else None,
+            'criado_em': (sol.criado_em - timedelta(hours=3)).strftime('%d/%m/%Y %H:%M') if sol.criado_em else '--',
+        })
+
+    return jsonify({
+        'sucesso': True,
+        'solicitacoes': itens,
+        'resumo': {
+            'pendentes': horas_pendentes,
+            'aprovadas': horas_aprovadas,
+            'recusadas': horas_recusadas,
+            'minhas_pendentes': horas_minhas_pendentes,
+        }
+    }), 200
+
+
+
+@api_bp.route('/root/solicitacoes-hora-extra/<int:sol_id>/responder', methods=['PUT'])
+def responder_solicitacao_hora_extra_root(sol_id):
+    id_user = session.get('usuario_id')
+    if not id_user or session.get('usuario_perfil') != 'ROOT':
+        return jsonify({'sucesso': False, 'mensagem': 'Acesso negado.'}), 403
+
+    data = request.json or {}
+    decisao = str(data.get('decisao') or '').strip().upper()
+    motivo = str(data.get('motivo') or '').strip() or None
+    item_numero = str(data.get('item_numero') or '').strip() or None
+
+    if decisao not in ('APROVADA', 'RECUSADA'):
+        return jsonify({'sucesso': False, 'mensagem': 'Decisão inválida. Escolha APROVADA ou RECUSADA.'}), 400
+
+    db = get_db()
+    try:
+        sol = (
+            db.query(SolicitacaoHoraExtra)
+            .filter(SolicitacaoHoraExtra.id == sol_id)
+            .with_for_update()
+            .first()
+        )
+        if not sol:
+            db.rollback()
+            return jsonify({'sucesso': False, 'mensagem': 'Solicitação não encontrada.'}), 404
+
+        agora_utc = datetime.now(timezone.utc)
+        dt_br_fmt = (agora_utc - timedelta(hours=3)).strftime('%d/%m/%Y %H:%M')
+        autor_nome = session.get('usuario_nome') or 'Administrador'
+
+        itens = _normalizar_itens_solicitacao_he(sol)
+        encontrou_alvo = False
+
+        for it in itens:
+            if item_numero:
+                if it['numero'] == item_numero:
+                    it['status'] = decisao
+                    it['motivo_resposta'] = motivo or ''
+                    it['respondido_por'] = autor_nome
+                    it['respondido_em'] = dt_br_fmt
+                    encontrou_alvo = True
+            else:
+                if it['status'] == 'PENDENTE':
+                    it['status'] = decisao
+                    it['motivo_resposta'] = motivo or ''
+                    it['respondido_por'] = autor_nome
+                    it['respondido_em'] = dt_br_fmt
+                    encontrou_alvo = True
+
+        if item_numero and not encontrou_alvo:
+            db.rollback()
+            return jsonify({'sucesso': False, 'mensagem': f'Item HE {item_numero} não encontrado.'}), 404
+
+        sol.justificativas_json = json.dumps(itens, ensure_ascii=False)
+
+        # Recalcula o status consolidado da solicitação pai (compatível com CheckConstraint PENDENTE/APROVADA/RECUSADA)
+        if any(it['status'] == 'PENDENTE' for it in itens):
+            sol.status = 'PENDENTE'
+        elif all(it['status'] == 'RECUSADA' for it in itens):
+            sol.status = 'RECUSADA'
+        else:
+            sol.status = 'APROVADA'
+
+        sol.motivo_resposta = motivo
+        sol.respondido_por_id = int(id_user)
+        sol.respondido_em = agora_utc
+        sol.atualizado_em = agora_utc
+
+        db.commit()
+        alvo_txt = f"HE {item_numero}" if item_numero else "todas as horas extras pendentes"
+        return jsonify({
+            'sucesso': True,
+            'mensagem': f'{alvo_txt} ({sol.nome_unidade}) marcada como {decisao}!'
+        }), 200
+    except Exception as e:
+        db.rollback()
+        return jsonify({'sucesso': False, 'mensagem': f'Erro ao responder solicitação: {str(e)}'}), 500
+
+
+@api_bp.route('/aprovadores-hora-extra', methods=['GET'])
+def listar_aprovadores_hora_extra():
+    if not session.get('usuario_id'):
+        return jsonify({'sucesso': False, 'mensagem': 'Não autenticado.'}), 401
+
+    db = get_db()
+    rows = (
+        db.query(
+            Usuario.id,
+            Usuario.role,
+            Colaborador.cracha,
+            Colaborador.nome,
+        )
+        .join(Colaborador, Usuario.colaborador_id == Colaborador.id)
+        .filter(
+            Usuario.ativo.is_(True),
+            Colaborador.ativo.is_(True),
+            Usuario.role == 'ROOT',
+        )
+        .order_by(Colaborador.nome.asc())
+        .all()
+    )
+
+    return jsonify({
+        'sucesso': True,
+        'aprovadores': [
+            {
+                'usuario_id': r.id,
+                'cracha': r.cracha,
+                'nome': r.nome,
+                'role': r.role,
+                'label': f"{r.cracha} — {r.nome}",
+            }
+            for r in rows
+        ],
+    }), 200        
+    

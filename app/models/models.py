@@ -45,7 +45,6 @@ class Colaborador(Base):
         Index("ix_colaboradores_cc_ativo", "centro_custo_id", "ativo"),
         Index("ix_colaboradores_cargo_id", "cargo_id"),
         Index("ix_colaboradores_nome", "nome"),
-        # Índice GIN trigram para acelerar ILIKE '%termo%' em nome e crachá
         Index(
             "ix_colaboradores_nome_trgm",
             "nome",
@@ -58,7 +57,6 @@ class Colaborador(Base):
             postgresql_using="gin",
             postgresql_ops={"cracha": "gin_trgm_ops"},
         ),
-        # Índice parcial para consultas exclusivas de colaboradores ativos
         Index(
             "ix_colaboradores_cracha_ativo_partial",
             "cracha",
@@ -119,7 +117,6 @@ class ConviteAcesso(Base):
         CheckConstraint("status IN ('DISPONIVEL', 'UTILIZADO', 'EXPIRADO', 'CANCELADO')", name="ck_status_convite"),
         Index("ix_convites_status_criado", "status", "criado_em"),
         Index("ix_convites_colaborador_status", "colaborador_id", "status"),
-        # Índice parcial para expiração rápida e checagem de convite DISPONIVEL
         Index(
             "ix_convites_disponivel_expira",
             "colaborador_id",
@@ -238,7 +235,6 @@ class HistoricoAnaliseDesfeita(Base):
         Index("ix_hist_desfeitas_ocorrencia_id", "ocorrencia_id"),
         Index("ix_hist_desfeitas_usuario_desfeito", "desfeito_por_id", "desfeito_em"),
         Index("ix_hist_desfeitas_cc_desfeito", "centro_custo_id", "desfeito_em"),
-        # Índice parcial + text_pattern_ops para prefixo 'Transferência de Centro de Custo%'
         Index(
             "ix_hist_desfeitas_transf_colab",
             "colaborador_id",
@@ -323,6 +319,7 @@ class ProgramacaoAssistencial(Base):
     remanejamentos = relationship(
         "RemanejamentoAssistencial",
         back_populates="programacao",
+        foreign_keys="RemanejamentoAssistencial.programacao_id",
         cascade="all, delete-orphan",
     )
 
@@ -333,6 +330,7 @@ class RemanejamentoAssistencial(Base):
         CheckConstraint("tipo IN ('EMPRESTIMO', 'RECEBIMENTO')", name="ck_remanejamento_tipo"),
         CheckConstraint("quantidade > 0", name="ck_remanejamento_qtd"),
         Index("ix_remanejamento_prog_id", "programacao_id"),
+        Index("ix_remanejamento_origem_prog_id", "origem_programacao_id"),
     )
 
     id = Column(Integer, primary_key=True)
@@ -341,11 +339,21 @@ class RemanejamentoAssistencial(Base):
         ForeignKey("programacoes_assistenciais.id", ondelete="CASCADE"),
         nullable=False,
     )
+    origem_programacao_id = Column(
+        Integer,
+        ForeignKey("programacoes_assistenciais.id", ondelete="CASCADE"),
+        nullable=True,
+    )
     tipo = Column(String(20), nullable=False)
     quantidade = Column(Integer, nullable=False)
     unidade_contraparte = Column(String(180), nullable=False)
+    justificativa = Column(Text, nullable=True)
 
-    programacao = relationship("ProgramacaoAssistencial", back_populates="remanejamentos")
+    programacao = relationship(
+        "ProgramacaoAssistencial",
+        back_populates="remanejamentos",
+        foreign_keys=[programacao_id],
+    )
 
 
 class CoordenadorSupervisor(Base):
@@ -353,14 +361,74 @@ class CoordenadorSupervisor(Base):
     __table_args__ = (
         Index("ix_coord_sup_ativo_nome", "ativo", "nome"),
         Index("ix_coord_sup_nome_lower", func.lower("nome")),
+        Index("ix_coord_sup_usuario_id", "usuario_id"),
     )
 
     id = Column(Integer, primary_key=True)
     nome = Column(String(150), unique=True, nullable=False)
     cargo_funcao = Column(String(80), default="GER/COORD/SUP", nullable=False)
+    usuario_id = Column(Integer, ForeignKey("usuarios.id", ondelete="SET NULL"), nullable=True)
     ativo = Column(Boolean, default=True, nullable=False)
     criado_em = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False)
     atualizado_em = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False)
+
+    usuario = relationship("Usuario")
+
+
+class SolicitacaoHoraExtra(Base):
+    """
+    Solicitações de Hora Extra enviadas pelo GESTOR na Programação Assistencial
+    para aprovação do perfil ROOT / Coordenação / Plantão Administrativo.
+    """
+    __tablename__ = "solicitacoes_hora_extra"
+    __table_args__ = (
+        CheckConstraint("turno IN ('DIURNO', 'NOTURNO')", name="ck_sol_he_turno"),
+        CheckConstraint("status IN ('PENDENTE', 'APROVADA', 'RECUSADA')", name="ck_sol_he_status"),
+        CheckConstraint("qtd_horas_extras > 0", name="ck_sol_he_qtd"),
+        Index("ix_sol_he_status_data", "status", "data_programacao"),
+        Index("ix_sol_he_aprovador_status", "aprovador_usuario_id", "status"),
+    )
+
+    id = Column(Integer, primary_key=True)
+    programacao_id = Column(
+        Integer,
+        ForeignKey("programacoes_assistenciais.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    nome_unidade = Column(String(180), nullable=False, index=True)
+    data_programacao = Column(Date, nullable=False, index=True)
+    turno = Column(String(15), nullable=False)
+
+    solicitante_usuario_id = Column(Integer, ForeignKey("usuarios.id", ondelete="RESTRICT"), nullable=False)
+    grupo_aprovador = Column(String(30), nullable=False)  # PLANTAO_ADM | COORDENACAO
+    aprovador_nome = Column(String(150), nullable=False)
+    aprovador_coordenador_id = Column(
+        Integer,
+        ForeignKey("coordenadores_supervisores.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+    aprovador_usuario_id = Column(
+        Integer,
+        ForeignKey("usuarios.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+
+    qtd_horas_extras = Column(Integer, default=1, nullable=False)
+    justificativas_json = Column(Text, nullable=True)
+
+    status = Column(String(20), default="PENDENTE", nullable=False)
+    motivo_resposta = Column(Text, nullable=True)
+    respondido_por_id = Column(Integer, ForeignKey("usuarios.id", ondelete="SET NULL"), nullable=True)
+    respondido_em = Column(DateTime(timezone=True), nullable=True)
+
+    criado_em = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False)
+    atualizado_em = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False)
+
+    programacao = relationship("ProgramacaoAssistencial")
+    solicitante = relationship("Usuario", foreign_keys=[solicitante_usuario_id])
+    aprovador_usuario = relationship("Usuario", foreign_keys=[aprovador_usuario_id])
+    respondido_por = relationship("Usuario", foreign_keys=[respondido_por_id])
 
 
 class LeitoFisicoUnidade(Base):
@@ -446,11 +514,9 @@ class CondutaAssistencialCatalogo(Base):
     ativo = Column(Boolean, default=True, nullable=False)
     criado_em = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False)
     atualizado_em = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False)
+
+
 class AgrupamentoAssistencialUnidade(Base):
-    """
-    Vincula cada unidade/centro de custo a um grupo de filtro dinâmico
-    gerenciado via Kanban na Configuração Global (ex.: UTI, Enfermaria SUS, Enfermaria COV).
-    """
     __tablename__ = "agrupamentos_assistenciais_unidades"
     __table_args__ = (
         Index("ix_agrup_assist_grupo", "grupo_codigo"),
@@ -458,11 +524,11 @@ class AgrupamentoAssistencialUnidade(Base):
 
     id = Column(Integer, primary_key=True)
     nome_unidade = Column(String(180), unique=True, nullable=False, index=True)
-    grupo_codigo = Column(String(50), nullable=False)   # Ex: UTI | ENFERMARIA_SUS | ENFERMARIA_COV
-    grupo_label = Column(String(80), nullable=False)    # Ex: UTI | Enfermaria SUS | Enfermaria COV
+    grupo_codigo = Column(String(50), nullable=False)
+    grupo_label = Column(String(80), nullable=False)
     ordem = Column(Integer, default=10, nullable=False)
     atualizado_em = Column(
         DateTime(timezone=True),
         default=lambda: datetime.now(timezone.utc),
         nullable=False,
-    )    
+    )

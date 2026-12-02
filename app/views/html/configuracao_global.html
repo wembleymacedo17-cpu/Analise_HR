@@ -1,1001 +1,881 @@
-<style>
-    .cg-header-bar {
-        display: flex;
-        flex-wrap: wrap;
-        align-items: center;
-        justify-content: space-between;
-        gap: 14px;
-        padding-bottom: 16px;
-        margin-bottom: 22px;
-        border-bottom: 1px solid #e2e8f0;
-    }
-
-    /* ==========================================================================
-       HUB DE CARDS GRANDES — CONFIGURAÇÃO GLOBAL
-       ========================================================================== */
-    .cg-hub-grid {
-        display: grid;
-        grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
-        gap: 18px;
-    }
-
-    .cg-hub-card {
-        background: linear-gradient(180deg, #ffffff 0%, #f8fafc 100%);
-        border: 1.5px solid #e2e8f0;
-        border-radius: 18px;
-        padding: 22px 20px;
-        text-align: left;
-        cursor: pointer;
-        display: flex;
-        flex-direction: column;
-        justify-content: space-between;
-        gap: 16px;
-        transition: all 0.2s ease;
-        box-shadow: 0 6px 18px -8px rgba(15, 23, 42, 0.08);
-    }
-
-    .cg-hub-card:hover {
-        transform: translateY(-3px);
-        border-color: #93c5fd;
-        box-shadow: 0 14px 28px -10px rgba(30, 58, 138, 0.18);
-        background: #ffffff;
-    }
-
-    .cg-hub-card-top {
-        display: flex;
-        align-items: flex-start;
-        justify-content: space-between;
-        gap: 12px;
-    }
-
-    .cg-hub-icon-box {
-        width: 56px;
-        height: 56px;
-        border-radius: 16px;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        flex-shrink: 0;
-        transition: transform 0.2s ease;
-    }
-
-    .cg-hub-card:hover .cg-hub-icon-box {
-        transform: scale(1.06);
-    }
-
-    .cg-hub-icon-blue   { background: #eff6ff; color: #1d4ed8; border: 1.5px solid #bfdbfe; }
-    .cg-hub-icon-green  { background: #ecfdf5; color: #047857; border: 1.5px solid #a7f3d0; }
-    .cg-hub-icon-indigo { background: #eef2ff; color: #4338ca; border: 1.5px solid #c7d2fe; }
-    .cg-hub-icon-amber  { background: #fffbeb; color: #b45309; border: 1.5px solid #fde68a; }
-    .cg-hub-icon-purple { background: #faf5ff; color: #7e22ce; border: 1.5px solid #e9d5ff; }
-
-    .cg-hub-badge {
-        font-size: 0.68rem;
-        font-weight: 800;
-        text-transform: uppercase;
-        letter-spacing: 0.04em;
-        padding: 4px 10px;
-        border-radius: 999px;
-        background: #f1f5f9;
-        color: #475569;
-        border: 1px solid #cbd5e1;
-    }
-
-    .cg-hub-card-title {
-        font-size: 1.08rem;
-        font-weight: 800;
-        color: #0f172a;
-        margin-bottom: 6px;
-    }
-
-    .cg-hub-card-desc {
-        font-size: 0.82rem;
-        color: #64748b;
-        line-height: 1.48;
-    }
-
-    .cg-hub-card-footer {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        padding-top: 12px;
-        border-top: 1px dashed #e2e8f0;
-        font-size: 0.78rem;
-        font-weight: 800;
-        color: #1e40af;
-    }
-
-    /* ==========================================================================
-       SUB-SEÇÕES INTERNAS
-       ========================================================================== */
-    .cg-section-box {
-        background: #f8fafc;
-        border: 1px solid #e2e8f0;
-        border-radius: 16px;
-        padding: 18px 20px;
-        margin-bottom: 20px;
-    }
-
-    .cg-section-box-title {
-        font-size: 0.86rem;
-        font-weight: 800;
-        color: #0f172a;
-        margin-bottom: 12px;
-        display: flex;
-        align-items: center;
-        gap: 8px;
-    }
-
-    /* MAPEAMENTO DE CC */
-    .map-cfg-summary-bar {
-        display: flex;
-        flex-wrap: wrap;
-        align-items: center;
-        justify-content: space-between;
-        gap: 12px;
-        background: #f8fafc;
-        border: 1px solid #e2e8f0;
-        border-radius: 14px;
-        padding: 12px 16px;
-        margin-bottom: 18px;
-    }
-
-    .map-cfg-counters,
-    .map-cfg-filters {
-        display: flex;
-        flex-wrap: wrap;
-        align-items: center;
-        gap: 8px;
-    }
-
-    .map-cfg-andar-card {
-        background: #ffffff;
-        border: 1.5px solid #e2e8f0;
-        border-radius: 16px;
-        overflow: hidden;
-        margin-bottom: 16px;
-        box-shadow: 0 4px 14px rgba(15, 23, 42, 0.03);
-    }
-
-    .map-cfg-andar-header {
-        background: linear-gradient(90deg, #f8fafc 0%, #eff6ff 100%);
-        border-bottom: 1px solid #e2e8f0;
-        padding: 11px 16px;
-        display: flex;
-        flex-wrap: wrap;
-        align-items: center;
-        justify-content: space-between;
-        gap: 10px;
-    }
-
-    .map-cfg-andar-badge {
-        display: inline-flex;
-        align-items: center;
-        gap: 8px;
-    }
-
-    .map-cfg-andar-pill {
-        background: #1e3a8a;
-        color: #ffffff;
-        font-size: 0.75rem;
-        font-weight: 800;
-        padding: 4px 11px;
-        border-radius: 8px;
-        letter-spacing: 0.03em;
-    }
-
-    .map-cfg-comp-tag {
-        font-size: 0.78rem;
-        font-weight: 700;
-        color: #475569;
-    }
-
-    .map-cfg-unidades-grid {
-        display: grid;
-        grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
-        gap: 10px;
-        padding: 14px 16px;
-    }
-
-    .map-cfg-unit-item {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 12px;
-        padding: 11px 14px;
-        border-radius: 12px;
-        border: 1.5px solid #cbd5e1;
-        background: #ffffff;
-        transition: all 0.16s ease;
-    }
-
-    .map-cfg-unit-item.is-on {
-        border-color: #a7f3d0;
-        background: linear-gradient(180deg, #f0fdf4 0%, #ffffff 100%);
-    }
-
-    .map-cfg-unit-item.is-off {
-        border-color: #e2e8f0;
-        background: #f8fafc;
-        opacity: 0.72;
-    }
-
-    .map-cfg-unit-info {
-        min-width: 0;
-        flex: 1;
-    }
-
-    .map-cfg-unit-name {
-        font-size: 0.82rem;
-        font-weight: 800;
-        color: #0f172a;
-        line-height: 1.3;
-        word-break: break-word;
-    }
-
-    .map-cfg-unit-meta {
-        font-size: 0.71rem;
-        font-weight: 600;
-        color: #64748b;
-        margin-top: 3px;
-    }
-
-    /* TOGGLE SWITCH */
-    .cg-switch {
-        position: relative;
-        display: inline-block;
-        width: 44px;
-        height: 24px;
-        flex-shrink: 0;
-    }
-
-    .cg-switch input {
-        opacity: 0;
-        width: 0;
-        height: 0;
-    }
-
-    .cg-switch-slider {
-        position: absolute;
-        cursor: pointer;
-        inset: 0;
-        background-color: #cbd5e1;
-        transition: 0.22s;
-        border-radius: 999px;
-    }
-
-    .cg-switch-slider::before {
-        position: absolute;
-        content: "";
-        height: 18px;
-        width: 18px;
-        left: 3px;
-        bottom: 3px;
-        background-color: #ffffff;
-        transition: 0.22s;
-        border-radius: 50%;
-        box-shadow: 0 2px 4px rgba(15, 23, 42, 0.25);
-    }
-
-    .cg-switch input:checked + .cg-switch-slider {
-        background-color: #10b981;
-    }
-
-    .cg-switch input:checked + .cg-switch-slider::before {
-        transform: translateX(20px);
-    }
-
-    /* ==========================================================================
-       KANBAN DRAG & DROP — AGRUPAMENTO DE CENTROS DE CUSTO
-       ========================================================================== */
-    .kanban-toolbar-top {
-        display: flex;
-        flex-wrap: wrap;
-        align-items: center;
-        justify-content: space-between;
-        gap: 12px;
-        background: #f8fafc;
-        border: 1px solid #e2e8f0;
-        border-radius: 14px;
-        padding: 14px 16px;
-        margin-bottom: 16px;
-    }
-
-    .kanban-board-scroll {
-        display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(255px, 1fr));
-        gap: 14px;
-        align-items: start;
-    }
-
-    .kanban-col {
-        background: #f1f5f9;
-        border: 1.5px solid #cbd5e1;
-        border-radius: 16px;
-        display: flex;
-        flex-direction: column;
-        max-height: 620px;
-        transition: border-color 0.15s ease, background 0.15s ease, box-shadow 0.15s ease;
-    }
-
-    .kanban-col.is-drag-over {
-        border-color: #2563eb;
-        background: #eff6ff;
-        box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.16);
-    }
-
-    .kanban-col-header {
-        padding: 12px 14px;
-        border-bottom: 1px solid #cbd5e1;
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 8px;
-        background: #ffffff;
-        border-radius: 14px 14px 0 0;
-    }
-
-    .kanban-col-title {
-        font-size: 0.88rem;
-        font-weight: 800;
-        color: #0f172a;
-    }
-
-    .kanban-col-count {
-        font-size: 0.72rem;
-        font-weight: 800;
-        padding: 2px 9px;
-        border-radius: 999px;
-        background: #e2e8f0;
-        color: #334155;
-    }
-
-    .kanban-col-list {
-        padding: 10px;
-        display: flex;
-        flex-direction: column;
-        gap: 7px;
-        overflow-y: auto;
-        min-height: 240px;
-    }
-
-    .kanban-card-item {
-        background: #ffffff;
-        border: 1px solid #cbd5e1;
-        border-left: 4px solid #7e22ce;
-        border-radius: 10px;
-        padding: 9px 11px;
-        font-size: 0.78rem;
-        font-weight: 700;
-        color: #1e293b;
-        cursor: grab;
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 8px;
-        box-shadow: 0 2px 5px rgba(15, 23, 42, 0.05);
-        user-select: none;
-        transition: transform 0.12s ease, box-shadow 0.12s ease, opacity 0.12s ease;
-    }
-
-    .kanban-card-item:hover {
-        border-color: #c084fc;
-        box-shadow: 0 4px 10px rgba(126, 34, 206, 0.12);
-    }
-
-    .kanban-card-item.is-dragging {
-        opacity: 0.45;
-        cursor: grabbing;
-    }
-
-    .kanban-col.col-sem-grupo .kanban-card-item {
-        border-left-color: #94a3b8;
-    }
-</style>
-
 <section id="aba-configuracao-global" class="tab-content">
-    <div class="panel">
-        <!-- CABEÇALHO DINÂMICO COM BOTÃO DE RETORNO AO HUB -->
-        <div class="cg-header-bar">
-            <div>
-                <h2 class="panel-title" id="cg-titulo-dinamico" style="margin-bottom: 4px;">Configuração Global</h2>
-                <p class="modal-info" id="cg-subtitulo-dinamico">Selecione um módulo de parametrização do sistema</p>
+    <style>
+        .cg-hub-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+            gap: 18px;
+            margin-top: 16px;
+        }
+
+        .cg-hub-card {
+            background: linear-gradient(180deg, #ffffff 0%, #f8fafc 100%);
+            border: 1.5px solid #e2e8f0;
+            border-radius: 18px;
+            padding: 22px 20px;
+            text-align: left;
+            cursor: pointer;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            gap: 14px;
+            transition: transform 0.18s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+            box-shadow: 0 6px 18px -8px rgba(15, 23, 42, 0.08);
+        }
+
+        .cg-hub-card:hover {
+            transform: translateY(-3px);
+            border-color: #2563eb;
+            box-shadow: 0 14px 28px -10px rgba(37, 99, 235, 0.2);
+        }
+
+        .cg-hub-icon {
+            width: 48px;
+            height: 48px;
+            border-radius: 14px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .cg-hub-card h3 {
+            margin: 0 0 5px 0;
+            font-size: 1.02rem;
+            font-weight: 800;
+            color: #0f172a;
+        }
+
+        .cg-hub-card p {
+            margin: 0;
+            font-size: 0.8rem;
+            color: #64748b;
+            line-height: 1.45;
+        }
+
+        .cg-hub-cta {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            font-size: 0.78rem;
+            font-weight: 800;
+            color: #1d4ed8;
+        }
+
+        .cg-sub-pane {
+            display: none;
+        }
+
+        .cg-sub-pane.active {
+            display: block;
+        }
+
+        .cg-panel-card {
+            background: #ffffff;
+            border: 1px solid #e2e8f0;
+            border-radius: 18px;
+            padding: 22px 24px;
+            box-shadow: 0 6px 22px -8px rgba(15, 23, 42, 0.07);
+        }
+
+        .cg-panel-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            flex-wrap: wrap;
+            gap: 12px;
+            padding-bottom: 16px;
+            margin-bottom: 18px;
+            border-bottom: 1px solid #f1f5f9;
+        }
+
+        .cg-panel-title-group {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .cg-table-wrap {
+            overflow-x: auto;
+            border: 1px solid #e2e8f0;
+            border-radius: 14px;
+        }
+
+        .cg-table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 0.84rem;
+        }
+
+        .cg-table th {
+            background: #f8fafc;
+            color: #475569;
+            font-size: 0.73rem;
+            font-weight: 800;
+            text-transform: uppercase;
+            letter-spacing: 0.04em;
+            padding: 12px 14px;
+            text-align: left;
+            border-bottom: 1px solid #e2e8f0;
+        }
+
+        .cg-table td {
+            padding: 12px 14px;
+            border-bottom: 1px solid #f1f5f9;
+            color: #0f172a;
+            vertical-align: middle;
+        }
+
+        .cg-table tr:last-child td {
+            border-bottom: none;
+        }
+
+        .cg-table tr:hover td {
+            background: #f8fafc;
+        }
+
+        .cg-badge-grupo {
+            display: inline-flex;
+            align-items: center;
+            padding: 4px 10px;
+            border-radius: 999px;
+            font-size: 0.72rem;
+            font-weight: 800;
+        }
+
+        .cg-badge-grupo.is-plantao {
+            background: #fef3c7;
+            color: #b45309;
+            border: 1px solid #fcd34d;
+        }
+
+        .cg-badge-grupo.is-coord {
+            background: #dbeafe;
+            color: #1e40af;
+            border: 1px solid #93c5fd;
+        }
+
+        .cg-badge-vinculo {
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            padding: 4px 10px;
+            border-radius: 999px;
+            font-size: 0.73rem;
+            font-weight: 700;
+        }
+
+        .cg-badge-vinculo.linked {
+            background: #ecfdf5;
+            color: #065f46;
+            border: 1px solid #a7f3d0;
+        }
+
+        .cg-badge-vinculo.unlinked {
+            background: #f1f5f9;
+            color: #64748b;
+            border: 1px solid #cbd5e1;
+        }
+
+        .cg-switch-label {
+            position: relative;
+            display: inline-block;
+            width: 44px;
+            height: 24px;
+        }
+
+        .cg-switch-label input {
+            opacity: 0;
+            width: 0;
+            height: 0;
+        }
+
+        .cg-switch-slider {
+            position: absolute;
+            cursor: pointer;
+            inset: 0;
+            background-color: #cbd5e1;
+            transition: 0.2s;
+            border-radius: 999px;
+        }
+
+        .cg-switch-slider::before {
+            position: absolute;
+            content: "";
+            height: 18px;
+            width: 18px;
+            left: 3px;
+            bottom: 3px;
+            background-color: #ffffff;
+            transition: 0.2s;
+            border-radius: 50%;
+            box-shadow: 0 2px 4px rgba(15, 23, 42, 0.2);
+        }
+
+        .cg-switch-label input:checked + .cg-switch-slider {
+            background-color: #10b981;
+        }
+
+        .cg-switch-label input:checked + .cg-switch-slider::before {
+            transform: translateX(20px);
+        }
+
+        .cg-kanban-board {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+            gap: 14px;
+            margin-top: 14px;
+        }
+
+        .cg-kanban-col {
+            background: #f8fafc;
+            border: 1.5px solid #cbd5e1;
+            border-radius: 14px;
+            padding: 12px;
+            min-height: 320px;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+
+        .cg-kanban-col-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding-bottom: 8px;
+            border-bottom: 1px solid #e2e8f0;
+            font-size: 0.84rem;
+            font-weight: 800;
+            color: #0f172a;
+        }
+
+        .cg-kanban-dropzone {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            gap: 7px;
+            min-height: 240px;
+            padding: 4px;
+            border-radius: 10px;
+            transition: background 0.15s ease;
+        }
+
+        .cg-kanban-dropzone.drag-over {
+            background: #dbeafe;
+            outline: 2px dashed #2563eb;
+        }
+
+        .cg-kanban-item {
+            background: #ffffff;
+            border: 1px solid #cbd5e1;
+            border-radius: 10px;
+            padding: 9px 11px;
+            font-size: 0.78rem;
+            font-weight: 700;
+            color: #1e293b;
+            cursor: grab;
+            box-shadow: 0 2px 5px rgba(15, 23, 42, 0.04);
+        }
+
+        .cg-kanban-item:active {
+            cursor: grabbing;
+        }
+    </style>
+
+    <!-- ====================================================================== -->
+    <!-- VISÃO HUB: CARDS PRINCIPAIS DA CONFIGURAÇÃO GLOBAL                     -->
+    <!-- ====================================================================== -->
+    <div id="cg-pane-HUB" class="cg-sub-pane active">
+        <div class="cg-panel-card">
+            <div class="cg-panel-header" style="margin-bottom: 6px;">
+                <div>
+                    <h2 class="panel-title" style="margin-bottom: 4px;">Configuração Global do Sistema</h2>
+                    <div style="font-size: 0.82rem; color: #64748b;">
+                        Gerencie aprovadores de Hora Extra, vinculação de perfis, leitos físicos e agrupamentos do Mapa Assistencial
+                    </div>
+                </div>
             </div>
 
-            <button type="button" id="btn-cg-voltar-hub" class="btn btn-outline" style="display:none;" onclick="voltarParaHubConfigGlobal()">
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
-                    <line x1="19" y1="12" x2="5" y2="12"></line>
-                    <polyline points="12 19 5 12 12 5"></polyline>
-                </svg>
-                <span>Voltar aos Serviços</span>
-            </button>
-        </div>
-
-        <!-- ================================================================== -->
-        <!-- VISÃO INICIAL: HUB COM CARDS GRANDES E ÍCONES SVG ASSOCIATIVOS     -->
-        <!-- ================================================================== -->
-        <div id="cg-painel-hub" class="cg-hub-grid">
-            <!-- CARD 1: DEFINIR PAPÉIS -->
-            <button type="button" class="cg-hub-card" onclick="alternarSubabaConfigGlobal('COORDENADORES')">
-                <div>
-                    <div class="cg-hub-card-top">
-                        <div class="cg-hub-icon-box cg-hub-icon-blue">
-                            <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <div class="cg-hub-grid">
+                <button type="button" class="cg-hub-card" onclick="alternarSubabaConfigGlobal('COORDENADORES')">
+                    <div>
+                        <div class="cg-hub-icon" style="background:#eff6ff; color:#1d4ed8;">
+                            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
                                 <path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
                                 <circle cx="8.5" cy="7" r="4"></circle>
                                 <polyline points="17 11 19 13 23 9"></polyline>
                             </svg>
                         </div>
-                        <span class="cg-hub-badge">Autorizadores</span>
+                        <h3 style="margin-top:14px;">Definir Papéis &amp; Aprovadores</h3>
+                        <p>Cadastre responsáveis de GER/COORD/SUP e PLANTÃO ADM e vincule cada nome ao perfil de usuário para receber Solicitações de Hora Extra.</p>
                     </div>
-                    <div style="margin-top:16px;">
-                        <div class="cg-hub-card-title">Definir Papéis</div>
-                        <div class="cg-hub-card-desc">
-                            Cadastre, edite ou remova coordenadores, supervisores e gerentes habilitados a autorizar horas extras.
-                        </div>
-                    </div>
-                </div>
-                <div class="cg-hub-card-footer">
-                    <span>Gerenciar lista de papéis</span>
-                    <span>→</span>
-                </div>
-            </button>
+                    <span class="cg-hub-cta">Gerenciar responsáveis →</span>
+                </button>
 
-            <!-- CARD 2: CALIBRAGEM DE LEITOS -->
-            <button type="button" class="cg-hub-card" onclick="alternarSubabaConfigGlobal('LEITOS')">
-                <div>
-                    <div class="cg-hub-card-top">
-                        <div class="cg-hub-icon-box cg-hub-icon-green">
-                            <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <button type="button" class="cg-hub-card" onclick="alternarSubabaConfigGlobal('LEITOS')">
+                    <div>
+                        <div class="cg-hub-icon" style="background:#ecfdf5; color:#059669;">
+                            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
                                 <path d="M2 4v16"></path>
                                 <path d="M2 8h18a2 2 0 0 1 2 2v10"></path>
                                 <path d="M2 17h20"></path>
                                 <path d="M6 8v9"></path>
                             </svg>
                         </div>
-                        <span class="cg-hub-badge">Capacidade</span>
+                        <h3 style="margin-top:14px;">Calibragem de Leitos</h3>
+                        <p>Importe a planilha de leitos físicos e leitos PCP por setor para preenchimento automático na Programação Assistencial.</p>
                     </div>
-                    <div style="margin-top:16px;">
-                        <div class="cg-hub-card-title">Calibragem de Leitos</div>
-                        <div class="cg-hub-card-desc">
-                            Importe a planilha oficial de leitos físicos e leitos PCP por centro de custo para cálculo de ocupação.
-                        </div>
-                    </div>
-                </div>
-                <div class="cg-hub-card-footer">
-                    <span>Importar planilha de leitos</span>
-                    <span>→</span>
-                </div>
-            </button>
+                    <span class="cg-hub-cta" style="color:#059669;">Configurar leitos →</span>
+                </button>
 
-            <!-- CARD 3: MAPEAMENTO CENTRO DE CUSTO -->
-            <button type="button" class="cg-hub-card" onclick="alternarSubabaConfigGlobal('MAPEAMENTO')">
-                <div>
-                    <div class="cg-hub-card-top">
-                        <div class="cg-hub-icon-box cg-hub-icon-indigo">
-                            <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <button type="button" class="cg-hub-card" onclick="alternarSubabaConfigGlobal('MAPEAMENTO')">
+                    <div>
+                        <div class="cg-hub-icon" style="background:#fef3c7; color:#b45309;">
+                            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
                                 <rect x="4" y="2" width="16" height="20" rx="2"></rect>
                                 <path d="M9 22v-4h6v4"></path>
                                 <path d="M8 6h.01"></path>
                                 <path d="M16 6h.01"></path>
                                 <path d="M12 6h.01"></path>
-                                <path d="M12 10h.01"></path>
-                                <path d="M16 10h.01"></path>
-                                <path d="M8 10h.01"></path>
                             </svg>
                         </div>
-                        <span class="cg-hub-badge">Visibilidade</span>
+                        <h3 style="margin-top:14px;">Mapeamento Centro de Custo</h3>
+                        <p>Ative ou oculte unidades assistenciais na fachada do Mapa Assistencial e organize os grupos Kanban (UTI, Enfermaria SUS e COV).</p>
                     </div>
-                    <div style="margin-top:16px;">
-                        <div class="cg-hub-card-title">Mapeamento Centro Custo</div>
-                        <div class="cg-hub-card-desc">
-                            Ative ou oculte unidades por andar utilizando interruptores para controlar o que aparece no Mapa Assistencial.
-                        </div>
-                    </div>
-                </div>
-                <div class="cg-hub-card-footer">
-                    <span>Configurar unidades ativas</span>
-                    <span>→</span>
-                </div>
-            </button>
+                    <span class="cg-hub-cta" style="color:#b45309;">Mapear unidades →</span>
+                </button>
 
-            <!-- CARD 4: CONDUTAS ASSISTENCIAIS -->
-            <button type="button" class="cg-hub-card" onclick="alternarSubabaConfigGlobal('CONDUTAS')">
-                <div>
-                    <div class="cg-hub-card-top">
-                        <div class="cg-hub-icon-box cg-hub-icon-amber">
-                            <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <button type="button" class="cg-hub-card" onclick="alternarSubabaConfigGlobal('CONDUTAS')">
+                    <div>
+                        <div class="cg-hub-icon" style="background:#f3e8ff; color:#7e22ce;">
+                            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
                                 <path d="M9 11l3 3L22 4"></path>
                                 <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"></path>
                             </svg>
                         </div>
-                        <span class="cg-hub-badge">Ocorrências</span>
+                        <h3 style="margin-top:14px;">Condutas Assistenciais</h3>
+                        <p>Personalize as opções de conduta aplicadas pelo administrador no Registro de Ocorrência do Mapa Assistencial.</p>
                     </div>
-                    <div style="margin-top:16px;">
-                        <div class="cg-hub-card-title">Condutas Assistenciais</div>
-                        <div class="cg-hub-card-desc">
-                            Crie e personalize as opções de conduta aplicadas nos registros de ocorrência do Mapa Assistencial.
-                        </div>
-                    </div>
-                </div>
-                <div class="cg-hub-card-footer">
-                    <span>Gerenciar catálogo de condutas</span>
-                    <span>→</span>
-                </div>
-            </button>
-
-            <!-- CARD 5: AGRUPAMENTO KANBAN (DRAG & DROP) -->
-            <button type="button" class="cg-hub-card" onclick="alternarSubabaConfigGlobal('KANBAN')">
-                <div>
-                    <div class="cg-hub-card-top">
-                        <div class="cg-hub-icon-box cg-hub-icon-purple">
-                            <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                                <rect x="3" y="3" width="5" height="18" rx="1.5"></rect>
-                                <rect x="10" y="3" width="5" height="12" rx="1.5"></rect>
-                                <rect x="17" y="3" width="5" height="15" rx="1.5"></rect>
-                            </svg>
-                        </div>
-                        <span class="cg-hub-badge">Drag &amp; Drop</span>
-                    </div>
-                    <div style="margin-top:16px;">
-                        <div class="cg-hub-card-title">Agrupamento Kanban</div>
-                        <div class="cg-hub-card-desc">
-                            Arraste e solte centros de custo entre colunas (UTI, Enfermaria SUS, COV ou novos grupos) para filtrar o mapa.
-                        </div>
-                    </div>
-                </div>
-                <div class="cg-hub-card-footer">
-                    <span>Abrir quadro Kanban</span>
-                    <span>→</span>
-                </div>
-            </button>
+                    <span class="cg-hub-cta" style="color:#7e22ce;">Editar catálogo →</span>
+                </button>
+            </div>
         </div>
+    </div>
 
-        <!-- ================================================================== -->
-        <!-- FERRAMENTA 1: DEFINIR PAPÉIS (COORDENADORES / SUPERVISORES)        -->
-        <!-- ================================================================== -->
-        <div id="cg-painel-coordenadores" style="display:none;">
-            <div class="cg-section-box">
-                <div class="cg-section-box-title">
-                    Cadastrar ou Editar Autorizador (GER / COORD / SUP)
-                </div>
-                <form id="form-cg-coordenador" onsubmit="salvarCoordenadorGlobal(event)">
-                    <input type="hidden" id="cg-coord-id">
-                    <div class="form-grid" style="align-items:end;">
-                        <div class="field-group" style="grid-column: span 2; margin-bottom:0;">
-                            <label for="cg-coord-nome">Nome Completo do Coordenador / Supervisor *</label>
-                            <input type="text" id="cg-coord-nome" class="input-control" placeholder="Ex: Paula Vasconcelos" required>
-                        </div>
-                        <div class="field-group" style="margin-bottom:0;">
-                            <label for="cg-coord-cargo">Grupo / Função</label>
-                            <input type="text" id="cg-coord-cargo" class="input-control" value="GER/COORD/SUP">
-                        </div>
-                        <div class="acoes-row">
-                            <button type="submit" id="btn-cg-salvar-coord" class="btn btn-success">Adicionar</button>
-                            <button type="button" id="btn-cg-cancelar-edicao" class="btn btn-secondary" style="display:none;" onclick="cancelarEdicaoCoordenador()">Cancelar</button>
+    <!-- ====================================================================== -->
+    <!-- SUB-TELA 1: DEFINIR PAPÉIS (GER/COORD/SUP & PLANTÃO ADM + VÍNCULO)     -->
+    <!-- ====================================================================== -->
+    <div id="cg-pane-COORDENADORES" class="cg-sub-pane">
+        <div class="cg-panel-card">
+            <div class="cg-panel-header">
+                <div class="cg-panel-title-group">
+                    <button type="button" class="btn btn-secondary btn-sm" onclick="alternarSubabaConfigGlobal('HUB')">← Voltar</button>
+                    <div>
+                        <h2 class="panel-title" style="margin-bottom:2px;">Definir Papéis • GER/COORD/SUP e Plantão Adm</h2>
+                        <div style="font-size:0.8rem; color:#64748b;">
+                            Vincule cada nome ao respectivo perfil de usuário para que as Solicitações de Hora Extra cheguem diretamente à caixa do aprovador
                         </div>
                     </div>
-                </form>
+                </div>
+
+                <div style="display:flex; flex-wrap:wrap; align-items:center; gap:8px;">
+                    <select id="cg-filtro-grupo-coord" class="select-control" style="width:175px;" onchange="filtrarTabelaCoordenadoresCG()">
+                        <option value="TODOS">Grupo: Todos</option>
+                        <option value="COORDENACAO">GER/COORD/SUP</option>
+                        <option value="PLANTAO_ADM">PLANTÃO ADM</option>
+                    </select>
+                    <input
+                        type="text"
+                        id="cg-busca-coord"
+                        class="input-control"
+                        style="width:210px;"
+                        placeholder="Filtrar nome ou usuário..."
+                        oninput="filtrarTabelaCoordenadoresCG()"
+                    >
+                    <button type="button" class="btn btn-primary" onclick="abrirModalCoordenadorCG()">
+                        + Novo Responsável
+                    </button>
+                </div>
             </div>
 
-            <div class="table-wrapper">
-                <table>
+            <div class="cg-table-wrap">
+                <table class="cg-table">
                     <thead>
                         <tr>
-                            <th>Nome</th>
-                            <th style="width:170px;">Grupo</th>
-                            <th style="width:160px;">Atualizado em</th>
-                            <th style="width:170px; text-align:right;">Ações</th>
+                            <th>Nome na Lista</th>
+                            <th>Grupo / Papel</th>
+                            <th>Perfil de Usuário Vinculado</th>
+                            <th>Atualizado em</th>
+                            <th style="text-align:right;">Ações</th>
                         </tr>
                     </thead>
                     <tbody id="tbody-cg-coordenadores">
-                        <tr><td colspan="4" style="text-align:center; color:#64748b;">Carregando...</td></tr>
+                        <tr><td colspan="5" style="text-align:center; padding:24px; color:#64748b;">Carregando lista...</td></tr>
                     </tbody>
                 </table>
             </div>
         </div>
+    </div>
 
-        <!-- ================================================================== -->
-        <!-- FERRAMENTA 2: CALIBRAGEM DE LEITOS (PLANILHA DE LEITOS FÍSICOS)    -->
-        <!-- ================================================================== -->
-        <div id="cg-painel-leitos" style="display:none;">
-            <div class="cg-section-box">
-                <div class="cg-section-box-title">
-                    Importar Planilha Oficial de Leitos por Setor
+    <!-- ====================================================================== -->
+    <!-- SUB-TELA 2: CALIBRAGEM DE LEITOS                                       -->
+    <!-- ====================================================================== -->
+    <div id="cg-pane-LEITOS" class="cg-sub-pane">
+        <div class="cg-panel-card">
+            <div class="cg-panel-header">
+                <div class="cg-panel-title-group">
+                    <button type="button" class="btn btn-secondary btn-sm" onclick="alternarSubabaConfigGlobal('HUB')">← Voltar</button>
+                    <div>
+                        <h2 class="panel-title" style="margin-bottom:2px;">Calibragem de Leitos por Setor</h2>
+                        <div style="font-size:0.8rem; color:#64748b;">
+                            Importe a planilha atualizada de leitos físicos e leitos PCP (.xlsx, .xls ou .csv)
+                        </div>
+                    </div>
                 </div>
-                <form id="form-cg-upload-leitos" onsubmit="enviarPlanilhaLeitosGlobal(event)">
-                    <div class="form-grid" style="align-items:end;">
-                        <div class="field-group" style="grid-column: span 2; margin-bottom:0;">
-                            <label for="cg-arquivo-leitos">Planilha de Leitos por Setor (.xlsx, .xls ou .csv) *</label>
-                            <input type="file" id="cg-arquivo-leitos" class="input-control" accept=".xlsx,.xls,.csv" required>
-                        </div>
-                        <div class="acoes-row">
-                            <button type="submit" id="btn-cg-enviar-leitos" class="btn btn-primary">Atualizar Leitos no Banco</button>
-                        </div>
-                    </div>
-                    <div style="margin-top:10px; font-size:0.78rem; color:#64748b;">
-                        Colunas esperadas: <strong>Centro de custo</strong>, <strong>Setor</strong>, <strong>Nº de leitos</strong>, <strong>Nº de leitos PCP</strong> e <strong>Total de leitos</strong>.
-                    </div>
+
+                <form id="form-upload-leitos-cg" onsubmit="enviarPlanilhaLeitosCG(event)" style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                    <input type="file" id="inp-arquivo-leitos-cg" accept=".xlsx,.xls,.csv" class="input-control" style="max-width:260px; padding:6px 10px;" required>
+                    <button type="submit" id="btn-upload-leitos-cg" class="btn btn-primary">Importar Planilha</button>
                 </form>
             </div>
 
-            <div class="table-wrapper">
-                <table>
+            <div class="cg-table-wrap">
+                <table class="cg-table">
                     <thead>
                         <tr>
-                            <th style="width:120px;">Código CC</th>
+                            <th>Cód. CC</th>
                             <th>Setor / Unidade</th>
-                            <th style="width:110px;">Leitos</th>
-                            <th style="width:115px;">Leitos PCP</th>
-                            <th style="width:120px;">Total Leitos</th>
-                            <th style="width:150px;">Atualizado em</th>
+                            <th>Leitos</th>
+                            <th>Leitos PCP</th>
+                            <th>Total de Leitos</th>
+                            <th>Atualizado em</th>
                         </tr>
                     </thead>
                     <tbody id="tbody-cg-leitos">
-                        <tr><td colspan="6" style="text-align:center; color:#64748b;">Carregando...</td></tr>
+                        <tr><td colspan="6" style="text-align:center; padding:24px; color:#64748b;">Carregando leitos...</td></tr>
                     </tbody>
                 </table>
             </div>
         </div>
+    </div>
 
-        <!-- ================================================================== -->
-        <!-- FERRAMENTA 3: MAPEAMENTO CENTRO DE CUSTO                           -->
-        <!-- ================================================================== -->
-        <div id="cg-painel-mapeamento" style="display:none;">
-            <div class="map-cfg-summary-bar">
-                <div class="map-cfg-counters">
-                    <span class="status-pill pill-analisada" id="map-cfg-cnt-ativas">Ativos no Mapa: --</span>
-                    <span class="status-pill pill-expirado" id="map-cfg-cnt-inativas">Ocultos: --</span>
-                    <span style="font-size:0.77rem; color:#64748b;">
-                        Ligue ou desligue a chavinha para controlar quais unidades aparecem no <strong>Mapa Assistencial</strong>.
-                    </span>
-                </div>
-
-                <div class="map-cfg-filters">
-                    <select id="map-cfg-filtro-comp" class="select-control" style="padding:7px 11px; font-size:0.8rem;" onchange="renderizarMapeamentoCC()">
-                        <option value="TODOS" selected>Complexo: Todos</option>
-                        <option value="HB">Hospital de Base (HB)</option>
-                        <option value="HCM">HCM</option>
-                        <option value="OUTROS">Outros / Externos</option>
-                    </select>
-
-                    <select id="map-cfg-filtro-status" class="select-control" style="padding:7px 11px; font-size:0.8rem;" onchange="renderizarMapeamentoCC()">
-                        <option value="TODOS" selected>Chavinha: Todos</option>
-                        <option value="LIGADOS">Apenas Ligados</option>
-                        <option value="DESLIGADOS">Apenas Desligados</option>
-                    </select>
-
-                    <input type="text" id="map-cfg-busca" class="input-control" style="padding:7px 11px; font-size:0.8rem; width:200px;" placeholder="Buscar andar ou setor..." oninput="renderizarMapeamentoCC()">
-
-                    <button type="button" class="btn btn-outline btn-sm" onclick="carregarMapeamentoCC()">Recarregar</button>
-                </div>
-            </div>
-
-            <div id="container-mapeamento-cc-grupos">
-                <div style="text-align:center; padding:32px; color:#64748b;">Carregando mapeamento de unidades...</div>
-            </div>
-        </div>
-
-        <!-- ================================================================== -->
-        <!-- FERRAMENTA 4: CONDUTAS ASSISTENCIAIS                               -->
-        <!-- ================================================================== -->
-        <div id="cg-painel-condutas" style="display:none;">
-            <div class="cg-section-box">
-                <div class="cg-section-box-title">
-                    Cadastrar ou Editar Conduta do Mapa Assistencial
-                </div>
-                <form id="form-cg-conduta" onsubmit="salvarCondutaGlobal(event)">
-                    <input type="hidden" id="cg-conduta-id">
-                    <div class="form-grid" style="align-items:end;">
-                        <div class="field-group" style="grid-column: span 2; margin-bottom:0;">
-                            <label for="cg-conduta-nome">Nome da Conduta *</label>
-                            <input type="text" id="cg-conduta-nome" class="input-control" placeholder="Ex: Liberado Hora Extra, Remanejamento entre Setores..." required>
-                        </div>
-                        <div class="field-group" style="margin-bottom:0;">
-                            <label for="cg-conduta-complemento">Comportamento ao Selecionar</label>
-                            <select id="cg-conduta-complemento" class="select-control">
-                                <option value="NENHUM" selected>Apenas seleção simples</option>
-                                <option value="SETORES_ORIGEM">Abrir lista de setores de origem</option>
-                                <option value="TEXTO_LIVRE">Abrir campo de texto livre (Outros)</option>
-                            </select>
-                        </div>
-                        <div class="acoes-row">
-                            <button type="submit" id="btn-cg-salvar-conduta" class="btn btn-success">Adicionar</button>
-                            <button type="button" id="btn-cg-cancelar-conduta" class="btn btn-secondary" style="display:none;" onclick="cancelarEdicaoConduta()">Cancelar</button>
+    <!-- ====================================================================== -->
+    <!-- SUB-TELA 3: MAPEAMENTO CENTRO DE CUSTO & KANBAN                        -->
+    <!-- ====================================================================== -->
+    <div id="cg-pane-MAPEAMENTO" class="cg-sub-pane">
+        <div class="cg-panel-card">
+            <div class="cg-panel-header">
+                <div class="cg-panel-title-group">
+                    <button type="button" class="btn btn-secondary btn-sm" onclick="alternarSubabaConfigGlobal('HUB')">← Voltar</button>
+                    <div>
+                        <h2 class="panel-title" style="margin-bottom:2px;">Mapeamento de Centros de Custo &amp; Agrupamento Kanban</h2>
+                        <div style="font-size:0.8rem; color:#64748b;" id="lbl-resumo-mapeamento-cg">
+                            Controle a visibilidade das unidades no Mapa Assistencial e organize os grupos de filtro
                         </div>
                     </div>
-                </form>
+                </div>
+
+                <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                    <button type="button" class="btn btn-outline btn-sm" onclick="alternarSubabaConfigGlobal('KANBAN')">
+                        Organizar Kanban (UTI / Enfermarias)
+                    </button>
+                    <button type="button" id="btn-salvar-mapeamento-cg" class="btn btn-primary btn-sm" onclick="salvarAlteracoesMapeamentoCG()">
+                        Salvar Visibilidade
+                    </button>
+                </div>
             </div>
 
-            <div class="table-wrapper">
-                <table>
+            <div id="container-grupos-mapeamento-cg" style="display:flex; flex-direction:column; gap:16px;">
+                <div style="text-align:center; padding:28px; color:#64748b;">Carregando mapeamento...</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ====================================================================== -->
+    <!-- SUB-TELA 3B: AGRUPAMENTO KANBAN                                        -->
+    <!-- ====================================================================== -->
+    <div id="cg-pane-KANBAN" class="cg-sub-pane">
+        <div class="cg-panel-card">
+            <div class="cg-panel-header">
+                <div class="cg-panel-title-group">
+                    <button type="button" class="btn btn-secondary btn-sm" onclick="alternarSubabaConfigGlobal('MAPEAMENTO')">← Voltar</button>
+                    <div>
+                        <h2 class="panel-title" style="margin-bottom:2px;">Agrupamento Kanban do Mapa Assistencial</h2>
+                        <div style="font-size:0.8rem; color:#64748b;">
+                            Arraste e solte as unidades entre as colunas para definir os grupos de filtro do Mapa Assistencial e Integrado
+                        </div>
+                    </div>
+                </div>
+
+                <button type="button" id="btn-salvar-kanban-cg" class="btn btn-primary" onclick="salvarAgrupamentosKanbanCG()">
+                    Salvar Kanban
+                </button>
+            </div>
+
+            <div id="cg-kanban-board-container" class="cg-kanban-board"></div>
+        </div>
+    </div>
+
+    <!-- ====================================================================== -->
+    <!-- SUB-TELA 4: CATÁLOGO DE CONDUTAS ASSISTENCIAIS                         -->
+    <!-- ====================================================================== -->
+    <div id="cg-pane-CONDUTAS" class="cg-sub-pane">
+        <div class="cg-panel-card">
+            <div class="cg-panel-header">
+                <div class="cg-panel-title-group">
+                    <button type="button" class="btn btn-secondary btn-sm" onclick="alternarSubabaConfigGlobal('HUB')">← Voltar</button>
+                    <div>
+                        <h2 class="panel-title" style="margin-bottom:2px;">Catálogo de Condutas Assistenciais</h2>
+                        <div style="font-size:0.8rem; color:#64748b;">
+                            Opções exibidas no modal de Registro de Ocorrência do Mapa Assistencial
+                        </div>
+                    </div>
+                </div>
+
+                <button type="button" class="btn btn-primary" onclick="abrirModalCondutaCG()">
+                    + Nova Conduta
+                </button>
+            </div>
+
+            <div class="cg-table-wrap">
+                <table class="cg-table">
                     <thead>
                         <tr>
                             <th>Nome da Conduta</th>
-                            <th style="width:240px;">Ação Extra no Modal</th>
-                            <th style="width:160px;">Atualizado em</th>
-                            <th style="width:170px; text-align:right;">Ações</th>
+                            <th>Complemento Exigido</th>
+                            <th>Atualizado em</th>
+                            <th style="text-align:right;">Ações</th>
                         </tr>
                     </thead>
                     <tbody id="tbody-cg-condutas">
-                        <tr><td colspan="4" style="text-align:center; color:#64748b;">Carregando condutas...</td></tr>
+                        <tr><td colspan="4" style="text-align:center; padding:24px; color:#64748b;">Carregando condutas...</td></tr>
                     </tbody>
                 </table>
-            </div>
-        </div>
-
-        <!-- ================================================================== -->
-        <!-- FERRAMENTA 5: AGRUPAMENTO KANBAN (DRAG & DROP)                     -->
-        <!-- ================================================================== -->
-        <div id="cg-painel-kanban" style="display:none;">
-            <div class="kanban-toolbar-top">
-                <div style="display:flex; flex-wrap:wrap; align-items:center; gap:8px;">
-                    <input
-                        type="text"
-                        id="kanban-busca-unidade"
-                        class="input-control"
-                        style="width: 240px; padding: 8px 12px; font-size: 0.82rem;"
-                        placeholder="Filtrar centro de custo..."
-                        oninput="renderizarKanbanAgrupamentos()"
-                    >
-                    <input
-                        type="text"
-                        id="kanban-novo-grupo-nome"
-                        class="input-control"
-                        style="width: 215px; padding: 8px 12px; font-size: 0.82rem;"
-                        placeholder="Novo grupo (ex: Pediatria)..."
-                    >
-                    <button type="button" class="btn btn-outline btn-sm" onclick="adicionarColunaKanban()">
-                        + Criar Grupo
-                    </button>
-                </div>
-
-                <div style="display:flex; align-items:center; gap:10px;">
-                    <span style="font-size:0.75rem; color:#64748b; font-weight:600;">
-                        Arraste os cartões entre as colunas
-                    </span>
-                    <button type="button" id="btn-salvar-kanban-cg" class="btn btn-success" onclick="salvarKanbanAgrupamentos()">
-                        Salvar Agrupamento
-                    </button>
-                </div>
-            </div>
-
-            <div id="kanban-board-container" class="kanban-board-scroll">
-                <div style="grid-column:1/-1; text-align:center; padding:32px; color:#64748b;">
-                    Carregando quadro Kanban...
-                </div>
             </div>
         </div>
     </div>
 </section>
 
+<!-- MODAL CADASTRO / EDIÇÃO DE RESPONSÁVEL (DEFINIR PAPÉIS + VÍNCULO DE PERFIL) -->
+<div id="modal-cg-coordenador" class="modal-backdrop modal-top">
+    <div class="modal-card" style="max-width:500px;" onclick="event.stopPropagation()">
+        <div class="modal-header">
+            <div>
+                <h3 id="modal-cg-coord-titulo">Novo Responsável</h3>
+                <div class="modal-info">Configure o papel e vincule ao perfil de usuário do sistema</div>
+            </div>
+            <button type="button" class="btn btn-secondary btn-sm" onclick="fecharModalCoordenadorCG()">Fechar</button>
+        </div>
+
+        <form onsubmit="salvarCoordenadorCG(event)" class="modal-body-scroll" style="display:flex; flex-direction:column; gap:14px;">
+            <input type="hidden" id="cg-coord-id">
+
+            <div class="field-group" style="margin-bottom:0;">
+                <label for="cg-coord-nome">Nome do Responsável *</label>
+                <input
+                    type="text"
+                    id="cg-coord-nome"
+                    class="input-control"
+                    placeholder="Ex: Rafaela Marqui"
+                    required
+                >
+            </div>
+
+            <div class="field-group" style="margin-bottom:0;">
+                <label for="cg-coord-grupo">Grupo / Papel *</label>
+                <select id="cg-coord-grupo" class="select-control" required>
+                    <option value="GER/COORD/SUP">GER/COORD/SUP (Gerência / Coordenação / Supervisão)</option>
+                    <option value="PLANTÃO ADM">PLANTÃO ADM (Plantão Administrativo)</option>
+                </select>
+            </div>
+
+            <div class="field-group" style="margin-bottom:0;">
+                <label for="cg-coord-usuario-id">Perfil do Sistema Vinculado (para receber Solicitações de HE)</label>
+                <select id="cg-coord-usuario-id" class="select-control">
+                    <option value="">Sem vínculo específico (visível a todos os ROOTs)</option>
+                </select>
+                <small style="display:block; margin-top:5px; font-size:0.74rem; color:#64748b;">
+                    Quando um gestor solicitar Hora Extra para este nome, a solicitação aparecerá destacada para o usuário vinculado.
+                </small>
+            </div>
+
+            <div class="modal-actions" style="margin-top:4px;">
+                <button type="button" class="btn btn-secondary" onclick="fecharModalCoordenadorCG()">Cancelar</button>
+                <button type="submit" id="btn-salvar-cg-coord" class="btn btn-primary">Salvar Responsável</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- MODAL CADASTRO / EDIÇÃO DE CONDUTA -->
+<div id="modal-cg-conduta" class="modal-backdrop modal-top">
+    <div class="modal-card" style="max-width:480px;" onclick="event.stopPropagation()">
+        <div class="modal-header">
+            <div>
+                <h3 id="modal-cg-conduta-titulo">Nova Conduta Assistencial</h3>
+                <div class="modal-info">Defina o título e o tipo de campo complementar</div>
+            </div>
+            <button type="button" class="btn btn-secondary btn-sm" onclick="fecharModalCondutaCG()">Fechar</button>
+        </div>
+
+        <form onsubmit="salvarCondutaCG(event)" class="modal-body-scroll" style="display:flex; flex-direction:column; gap:14px;">
+            <input type="hidden" id="cg-conduta-id">
+
+            <div class="field-group" style="margin-bottom:0;">
+                <label for="cg-conduta-nome">Nome da Conduta *</label>
+                <input type="text" id="cg-conduta-nome" class="input-control" placeholder="Ex: Remanejamento interno" required>
+            </div>
+
+            <div class="field-group" style="margin-bottom:0;">
+                <label for="cg-conduta-complemento">Campo Complementar *</label>
+                <select id="cg-conduta-complemento" class="select-control">
+                    <option value="NENHUM">Nenhum (apenas seleção)</option>
+                    <option value="SETORES_ORIGEM">Lista de Setores de Origem</option>
+                    <option value="TEXTO_LIVRE">Campo de Texto Aberto</option>
+                </select>
+            </div>
+
+            <div class="modal-actions" style="margin-top:4px;">
+                <button type="button" class="btn btn-secondary" onclick="fecharModalCondutaCG()">Cancelar</button>
+                <button type="submit" id="btn-salvar-cg-conduta" class="btn btn-primary">Salvar Conduta</button>
+            </div>
+        </form>
+    </div>
+</div>
+
 <script>
     let cgCoordenadoresCache = [];
-    let cgMapeamentoGruposCache = [];
-    let cgCondutasCache = [];
-    let kanbanGruposState = [];
-    let kanbanSemGrupoState = [];
-    let kanbanDragPayload = null;
-
-    const LABELS_COMPLEMENTO_CONDUTA = {
-        NENHUM: "Seleção simples",
-        SETORES_ORIGEM: "Lista de setores de origem",
-        TEXTO_LIVRE: "Campo de texto livre",
-    };
-
-    function voltarParaHubConfigGlobal() {
-        document.getElementById("cg-painel-hub").style.display = "grid";
-        document.getElementById("cg-painel-coordenadores").style.display = "none";
-        document.getElementById("cg-painel-leitos").style.display = "none";
-        document.getElementById("cg-painel-mapeamento").style.display = "none";
-        document.getElementById("cg-painel-condutas").style.display = "none";
-        document.getElementById("cg-painel-kanban").style.display = "none";
-
-        document.getElementById("btn-cg-voltar-hub").style.display = "none";
-        document.getElementById("cg-titulo-dinamico").innerText = "Configuração Global";
-        document.getElementById("cg-subtitulo-dinamico").innerText = "Selecione um módulo de parametrização do sistema";
-    }
+    let cgUsuariosSistemaCache = [];
+    let cgMapeamentoAlteracoes = new Map();
+    let cgKanbanGruposState = [];
+    let cgKanbanNaoAgrupadasState = [];
 
     function inicializarConfiguracaoGlobal() {
-        voltarParaHubConfigGlobal();
+        alternarSubabaConfigGlobal("HUB");
     }
 
-    function alternarSubabaConfigGlobal(aba) {
-        const isCoord = aba === "COORDENADORES";
-        const isLeitos = aba === "LEITOS";
-        const isMap = aba === "MAPEAMENTO";
-        const isCond = aba === "CONDUTAS";
-        const isKanban = aba === "KANBAN";
+    function alternarSubabaConfigGlobal(secao) {
+        document.querySelectorAll("#aba-configuracao-global .cg-sub-pane").forEach(p => p.classList.remove("active"));
+        const alvo = document.getElementById(`cg-pane-${secao}`) || document.getElementById("cg-pane-HUB");
+        if (alvo) alvo.classList.add("active");
 
-        document.getElementById("cg-painel-hub").style.display = "none";
-        document.getElementById("cg-painel-coordenadores").style.display = isCoord ? "block" : "none";
-        document.getElementById("cg-painel-leitos").style.display = isLeitos ? "block" : "none";
-        document.getElementById("cg-painel-mapeamento").style.display = isMap ? "block" : "none";
-        document.getElementById("cg-painel-condutas").style.display = isCond ? "block" : "none";
-        document.getElementById("cg-painel-kanban").style.display = isKanban ? "block" : "none";
-
-        document.getElementById("btn-cg-voltar-hub").style.display = "inline-flex";
-
-        const tituloEl = document.getElementById("cg-titulo-dinamico");
-        const subEl = document.getElementById("cg-subtitulo-dinamico");
-
-        if (isCoord) {
-            tituloEl.innerText = "Configuração Global • Definir Papéis";
-            subEl.innerText = "Gerencie coordenadores, supervisores e gerentes autorizadores do sistema";
-            carregarCoordenadoresGlobal();
-        } else if (isLeitos) {
-            tituloEl.innerText = "Configuração Global • Calibragem de Leitos";
-            subEl.innerText = "Importe e atualize a capacidade instalada de leitos físicos por setor";
-            carregarLeitosGlobal();
-        } else if (isMap) {
-            tituloEl.innerText = "Configuração Global • Mapeamento Centro Custo";
-            subEl.innerText = "Ative ou oculte centros de custo por andar no Mapa Assistencial";
-            carregarMapeamentoCC();
-        } else if (isCond) {
-            tituloEl.innerText = "Configuração Global • Condutas Assistenciais";
-            subEl.innerText = "Crie, edite ou exclua as opções de conduta exibidas no Mapa Assistencial";
-            carregarCondutasGlobal();
-        } else if (isKanban) {
-            tituloEl.innerText = "Configuração Global • Agrupamento Kanban";
-            subEl.innerText = "Arraste e solte os centros de custo para montar os filtros do Mapa Assistencial";
-            carregarKanbanAgrupamentos();
-        }
+        if (secao === "COORDENADORES") carregarCoordenadoresGlobal();
+        else if (secao === "LEITOS") carregarLeitosFisicosGlobal();
+        else if (secao === "MAPEAMENTO") carregarMapeamentoCCGlobal();
+        else if (secao === "KANBAN") carregarKanbanAgrupamentosGlobal();
+        else if (secao === "CONDUTAS") carregarCondutasCatalogoGlobal();
     }
 
-    /* =========================================================================
-       FERRAMENTA 1: DEFINIR PAPÉIS (COORDENADORES / SUPERVISORES)
-       ========================================================================= */
+    // =========================================================================
+    // 1. DEFINIR PAPÉIS (GER/COORD/SUP & PLANTÃO ADM + VÍNCULO USUÁRIO)
+    // =========================================================================
     async function carregarCoordenadoresGlobal() {
         const tbody = document.getElementById("tbody-cg-coordenadores");
-        tbody.innerHTML = '<tr><td colspan="4" style="text-align:center; color:#64748b;">Carregando coordenadores...</td></tr>';
+        if (!tbody) return;
+        tbody.innerHTML = '<tr><td colspan="5" style="text-align:center; padding:24px; color:#64748b;">Carregando lista...</td></tr>';
+
         try {
             const res = await fetch("/api/root/configuracao-global/coordenadores", { cache: "no-store" });
             const d = await res.json();
             if (!d.sucesso) {
-                tbody.innerHTML = `<tr><td colspan="4" style="text-align:center; color:#dc2626;">${d.mensagem}</td></tr>`;
+                tbody.innerHTML = `<tr><td colspan="5" style="text-align:center; padding:24px; color:#dc2626;">${d.mensagem}</td></tr>`;
                 return;
             }
             cgCoordenadoresCache = d.coordenadores || [];
-            if (!cgCoordenadoresCache.length) {
-                tbody.innerHTML = '<tr><td colspan="4" style="text-align:center; color:#64748b;">Nenhum coordenador cadastrado.</td></tr>';
-                return;
-            }
-            tbody.innerHTML = cgCoordenadoresCache.map(c => `
-                <tr>
-                    <td><strong>${c.nome}</strong></td>
-                    <td><span class="status-pill pill-utilizado">${c.cargo_funcao}</span></td>
-                    <td>${c.atualizado_em}</td>
-                    <td style="text-align:right;">
-                        <div class="acoes-row" style="justify-content:flex-end;">
-                            <button type="button" class="btn btn-outline btn-sm" onclick="prepararEdicaoCoordenador(${c.id})">Editar</button>
-                            <button type="button" class="btn btn-danger btn-sm" onclick="excluirCoordenadorGlobal(${c.id}, '${c.nome.replace(/'/g, "\\'")}')">Excluir</button>
-                        </div>
-                    </td>
-                </tr>
-            `).join("");
+            cgUsuariosSistemaCache = d.usuarios_sistema || [];
+            popularSelectUsuariosCoordenadorCG();
+            filtrarTabelaCoordenadoresCG();
         } catch (err) {
-            tbody.innerHTML = '<tr><td colspan="4" style="text-align:center; color:#dc2626;">Erro ao carregar lista.</td></tr>';
+            tbody.innerHTML = '<tr><td colspan="5" style="text-align:center; padding:24px; color:#dc2626;">Erro ao carregar responsáveis.</td></tr>';
         }
     }
 
-    function prepararEdicaoCoordenador(id) {
-        const item = cgCoordenadoresCache.find(x => x.id === id);
-        if (!item) return;
-        document.getElementById("cg-coord-id").value = item.id;
-        document.getElementById("cg-coord-nome").value = item.nome;
-        document.getElementById("cg-coord-cargo").value = item.cargo_funcao || "GER/COORD/SUP";
-        document.getElementById("btn-cg-salvar-coord").innerText = "Salvar Alteração";
-        document.getElementById("btn-cg-cancelar-edicao").style.display = "inline-flex";
-        document.getElementById("cg-coord-nome").focus();
+    function popularSelectUsuariosCoordenadorCG(usuarioIdSelecionado = "") {
+        const sel = document.getElementById("cg-coord-usuario-id");
+        if (!sel) return;
+        sel.innerHTML = '<option value="">Sem vínculo específico (visível a todos os ROOTs)</option>' +
+            cgUsuariosSistemaCache.map(u => `<option value="${u.id}">${u.label}</option>`).join("");
+        if (usuarioIdSelecionado) {
+            sel.value = String(usuarioIdSelecionado);
+        }
     }
 
-    function cancelarEdicaoCoordenador() {
-        document.getElementById("cg-coord-id").value = "";
-        document.getElementById("cg-coord-nome").value = "";
-        document.getElementById("cg-coord-cargo").value = "GER/COORD/SUP";
-        document.getElementById("btn-cg-salvar-coord").innerText = "Adicionar";
-        document.getElementById("btn-cg-cancelar-edicao").style.display = "none";
-    }
+    function filtrarTabelaCoordenadoresCG() {
+        const tbody = document.getElementById("tbody-cg-coordenadores");
+        if (!tbody) return;
 
-    async function salvarCoordenadorGlobal(e) {
-        e.preventDefault();
-        const idEdit = document.getElementById("cg-coord-id").value.trim();
-        const nome = document.getElementById("cg-coord-nome").value.trim();
-        const cargoFuncao = document.getElementById("cg-coord-cargo").value.trim() || "GER/COORD/SUP";
-        if (nome.length < 2) {
-            mostrarToast("Informe um nome válido.", true);
+        const grupoFiltro = document.getElementById("cg-filtro-grupo-coord")?.value || "TODOS";
+        const termo = (document.getElementById("cg-busca-coord")?.value || "").toLowerCase().trim();
+
+        const filtrados = cgCoordenadoresCache.filter(item => {
+            const isPlantao = (item.cargo_funcao || "").toUpperCase().includes("PLANT");
+            if (grupoFiltro === "PLANTAO_ADM" && !isPlantao) return false;
+            if (grupoFiltro === "COORDENACAO" && isPlantao) return false;
+            if (!termo) return true;
+            return (
+                (item.nome || "").toLowerCase().includes(termo) ||
+                (item.cargo_funcao || "").toLowerCase().includes(termo) ||
+                (item.usuario_vinculado_nome || "").toLowerCase().includes(termo)
+            );
+        });
+
+        if (!filtrados.length) {
+            tbody.innerHTML = '<tr><td colspan="5" style="text-align:center; padding:24px; color:#64748b;">Nenhum responsável encontrado.</td></tr>';
             return;
         }
 
-        const btn = document.getElementById("btn-cg-salvar-coord");
+        tbody.innerHTML = filtrados.map(item => {
+            const isPlantao = (item.cargo_funcao || "").toUpperCase().includes("PLANT");
+            const badgeGrupo = isPlantao
+                ? '<span class="cg-badge-grupo is-plantao">PLANTÃO ADM</span>'
+                : '<span class="cg-badge-grupo is-coord">GER/COORD/SUP</span>';
+
+            const badgeVinculo = item.usuario_vinculado_nome
+                ? `<span class="cg-badge-vinculo linked">✓ ${item.usuario_vinculado_nome}</span>`
+                : '<span class="cg-badge-vinculo unlinked">Sem perfil vinculado</span>';
+
+            return `
+                <tr>
+                    <td><strong>${item.nome}</strong></td>
+                    <td>${badgeGrupo}</td>
+                    <td>${badgeVinculo}</td>
+                    <td style="color:#64748b; font-size:0.78rem;">${item.atualizado_em || "--"}</td>
+                    <td style="text-align:right; white-space:nowrap;">
+                        <button type="button" class="btn btn-outline btn-sm" onclick="abrirModalCoordenadorCG(${item.id})">Editar</button>
+                        <button type="button" class="btn btn-danger btn-sm" onclick="excluirCoordenadorCG(${item.id}, '${item.nome.replace(/'/g, "\\'")}')">Excluir</button>
+                    </td>
+                </tr>
+            `;
+        }).join("");
+    }
+
+    function abrirModalCoordenadorCG(coordId = null) {
+        const inpId = document.getElementById("cg-coord-id");
+        const inpNome = document.getElementById("cg-coord-nome");
+        const selGrupo = document.getElementById("cg-coord-grupo");
+        const titulo = document.getElementById("modal-cg-coord-titulo");
+
+        if (coordId) {
+            const item = cgCoordenadoresCache.find(c => c.id === coordId);
+            if (!item) return;
+            inpId.value = item.id;
+            inpNome.value = item.nome;
+            const isPlantao = (item.cargo_funcao || "").toUpperCase().includes("PLANT");
+            selGrupo.value = isPlantao ? "PLANTÃO ADM" : "GER/COORD/SUP";
+            popularSelectUsuariosCoordenadorCG(item.usuario_id || "");
+            titulo.innerText = "Editar Responsável & Vínculo";
+        } else {
+            inpId.value = "";
+            inpNome.value = "";
+            selGrupo.value = "GER/COORD/SUP";
+            popularSelectUsuariosCoordenadorCG("");
+            titulo.innerText = "Novo Responsável";
+        }
+
+        document.getElementById("modal-cg-coordenador").style.display = "flex";
+        setTimeout(() => inpNome.focus(), 60);
+    }
+
+    function fecharModalCoordenadorCG() {
+        document.getElementById("modal-cg-coordenador").style.display = "none";
+    }
+
+    async function salvarCoordenadorCG(e) {
+        e.preventDefault();
+        const id = document.getElementById("cg-coord-id").value;
+        const nome = document.getElementById("cg-coord-nome").value.trim();
+        const cargo_funcao = document.getElementById("cg-coord-grupo").value;
+        const usuario_id = document.getElementById("cg-coord-usuario-id").value || null;
+
+        const btn = document.getElementById("btn-salvar-cg-coord");
         btn.disabled = true;
+        btn.innerText = "Salvando...";
 
         try {
-            const url = idEdit
-                ? `/api/root/configuracao-global/coordenadores/${idEdit}`
+            const url = id
+                ? `/api/root/configuracao-global/coordenadores/${id}`
                 : "/api/root/configuracao-global/coordenadores";
-            const method = idEdit ? "PUT" : "POST";
+            const method = id ? "PUT" : "POST";
+
             const res = await fetch(url, {
                 method,
                 headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ nome, cargo_funcao: cargoFuncao }),
+                body: JSON.stringify({ nome, cargo_funcao, usuario_id }),
             });
             const d = await res.json();
             mostrarToast(d.mensagem, !d.sucesso);
             if (d.sucesso) {
-                cancelarEdicaoCoordenador();
+                fecharModalCoordenadorCG();
                 await carregarCoordenadoresGlobal();
             }
         } catch (err) {
-            mostrarToast("Erro ao salvar coordenador/supervisor.", true);
+            mostrarToast("Erro ao salvar responsável.", true);
         } finally {
             btn.disabled = false;
+            btn.innerText = "Salvar Responsável";
         }
     }
 
-    function excluirCoordenadorGlobal(id, nome) {
+    function excluirCoordenadorCG(coordId, nome) {
         abrirModalConfirmacao({
-            titulo: "Excluir Coordenador / Supervisor",
-            mensagem: `Deseja excluir <strong>${nome}</strong> da lista?`,
+            titulo: "Excluir Responsável",
+            mensagem: `Deseja remover <strong>${nome}</strong> da lista de autorização e solicitação de Hora Extra?`,
             textoBotao: "Excluir",
             onConfirm: async () => {
-                const res = await fetch(`/api/root/configuracao-global/coordenadores/${id}`, { method: "DELETE" });
-                const d = await res.json();
-                mostrarToast(d.mensagem, !d.sucesso);
-                if (d.sucesso) {
-                    if (document.getElementById("cg-coord-id").value === String(id)) {
-                        cancelarEdicaoCoordenador();
-                    }
-                    await carregarCoordenadoresGlobal();
+                try {
+                    const res = await fetch(`/api/root/configuracao-global/coordenadores/${coordId}`, { method: "DELETE" });
+                    const d = await res.json();
+                    mostrarToast(d.mensagem, !d.sucesso);
+                    if (d.sucesso) await carregarCoordenadoresGlobal();
+                } catch (err) {
+                    mostrarToast("Erro ao excluir registro.", true);
                 }
             }
         });
     }
 
-    /* =========================================================================
-       FERRAMENTA 2: CALIBRAGEM DE LEITOS (PLANILHA DE LEITOS FÍSICOS)
-       ========================================================================= */
-    async function carregarLeitosGlobal() {
+    // =========================================================================
+    // 2. CALIBRAGEM DE LEITOS
+    // =========================================================================
+    async function carregarLeitosFisicosGlobal() {
         const tbody = document.getElementById("tbody-cg-leitos");
-        tbody.innerHTML = '<tr><td colspan="6" style="text-align:center; color:#64748b;">Carregando leitos físicos...</td></tr>';
+        if (!tbody) return;
+        tbody.innerHTML = '<tr><td colspan="6" style="text-align:center; padding:24px; color:#64748b;">Carregando leitos...</td></tr>';
+
         try {
             const res = await fetch("/api/root/configuracao-global/leitos", { cache: "no-store" });
             const d = await res.json();
             if (!d.sucesso) {
-                tbody.innerHTML = `<tr><td colspan="6" style="text-align:center; color:#dc2626;">${d.mensagem}</td></tr>`;
+                tbody.innerHTML = `<tr><td colspan="6" style="text-align:center; padding:24px; color:#dc2626;">${d.mensagem}</td></tr>`;
                 return;
             }
             const lista = d.leitos || [];
             if (!lista.length) {
-                tbody.innerHTML = '<tr><td colspan="6" style="text-align:center; color:#64748b;">Nenhuma planilha importada ainda.</td></tr>';
+                tbody.innerHTML = '<tr><td colspan="6" style="text-align:center; padding:24px; color:#64748b;">Nenhum leito cadastrado ainda. Importe a planilha acima.</td></tr>';
                 return;
             }
             tbody.innerHTML = lista.map(l => `
                 <tr>
-                    <td>${l.codigo_cc}</td>
+                    <td><span style="font-family:monospace; font-weight:700;">${l.codigo_cc}</span></td>
                     <td><strong>${l.nome_setor}</strong></td>
                     <td>${l.qtd_leitos}</td>
                     <td>${l.qtd_leitos_pcp}</td>
-                    <td><span class="status-pill pill-analisada">${l.total_leitos}</span></td>
-                    <td>${l.atualizado_em}</td>
+                    <td><strong style="color:#059669;">${l.total_leitos}</strong></td>
+                    <td style="color:#64748b; font-size:0.78rem;">${l.atualizado_em}</td>
                 </tr>
             `).join("");
         } catch (err) {
-            tbody.innerHTML = '<tr><td colspan="6" style="text-align:center; color:#dc2626;">Erro ao carregar leitos.</td></tr>';
+            tbody.innerHTML = '<tr><td colspan="6" style="text-align:center; padding:24px; color:#dc2626;">Erro ao carregar leitos.</td></tr>';
         }
     }
 
-    async function enviarPlanilhaLeitosGlobal(e) {
+    async function enviarPlanilhaLeitosCG(e) {
         e.preventDefault();
-        const inp = document.getElementById("cg-arquivo-leitos");
-        if (!inp.files || !inp.files[0]) {
-            mostrarToast("Selecione um arquivo.", true);
-            return;
-        }
+        const inp = document.getElementById("inp-arquivo-leitos-cg");
+        if (!inp.files || !inp.files.length) return;
+
         const formData = new FormData();
         formData.append("arquivo", inp.files[0]);
 
-        const btn = document.getElementById("btn-cg-enviar-leitos");
+        const btn = document.getElementById("btn-upload-leitos-cg");
         btn.disabled = true;
         btn.innerText = "Importando...";
 
@@ -1008,34 +888,25 @@
             mostrarToast(d.mensagem, !d.sucesso);
             if (d.sucesso) {
                 inp.value = "";
-                await carregarLeitosGlobal();
+                await carregarLeitosFisicosGlobal();
             }
         } catch (err) {
             mostrarToast("Erro ao enviar planilha.", true);
         } finally {
             btn.disabled = false;
-            btn.innerText = "Atualizar Leitos no Banco";
+            btn.innerText = "Importar Planilha";
         }
     }
 
-    /* =========================================================================
-       FERRAMENTA 3: MAPEAMENTO CENTRO DE CUSTO (CHAVINHA LIGA/DESLIGA)
-       ========================================================================= */
-    function _atualizarContadoresMapeamento() {
-        let ativas = 0, inativas = 0;
-        cgMapeamentoGruposCache.forEach(g => {
-            (g.unidades || []).forEach(u => {
-                if (u.ativo_mapa) ativas++;
-                else inativas++;
-            });
-        });
-        document.getElementById("map-cfg-cnt-ativas").innerText = `Ativos no Mapa: ${ativas}`;
-        document.getElementById("map-cfg-cnt-inativas").innerText = `Ocultos: ${inativas}`;
-    }
+    // =========================================================================
+    // 3. MAPEAMENTO CENTRO DE CUSTO & KANBAN
+    // =========================================================================
+    async function carregarMapeamentoCCGlobal() {
+        const container = document.getElementById("container-grupos-mapeamento-cg");
+        if (!container) return;
+        cgMapeamentoAlteracoes.clear();
+        container.innerHTML = '<div style="text-align:center; padding:28px; color:#64748b;">Carregando mapeamento...</div>';
 
-    async function carregarMapeamentoCC() {
-        const container = document.getElementById("container-mapeamento-cc-grupos");
-        container.innerHTML = '<div style="text-align:center; padding:32px; color:#64748b;">Carregando centros de custo por andar...</div>';
         try {
             const res = await fetch("/api/root/configuracao-global/mapeamento-cc", { cache: "no-store" });
             const d = await res.json();
@@ -1043,438 +914,148 @@
                 container.innerHTML = `<div style="text-align:center; padding:24px; color:#dc2626;">${d.mensagem}</div>`;
                 return;
             }
-            cgMapeamentoGruposCache = d.grupos || [];
-            _atualizarContadoresMapeamento();
-            renderizarMapeamentoCC();
+
+            document.getElementById("lbl-resumo-mapeamento-cg").innerText =
+                `Total: ${d.total_unidades} unidades • Visíveis no Mapa: ${d.total_ativas} • Ocultas: ${d.total_inativas}`;
+
+            const grupos = d.grupos || [];
+            container.innerHTML = grupos.map(g => `
+                <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:14px; padding:14px 16px;">
+                    <div style="font-size:0.82rem; font-weight:800; color:#1e3a8a; margin-bottom:10px;">
+                        ${g.complexo_label} • ${g.andar_label}
+                    </div>
+                    <div style="display:grid; grid-template-columns:repeat(auto-fill, minmax(280px, 1fr)); gap:10px;">
+                        ${(g.unidades || []).map(u => `
+                            <div style="background:#ffffff; border:1px solid #cbd5e1; border-radius:11px; padding:10px 12px; display:flex; align-items:center; justify-content:space-between; gap:10px;">
+                                <div>
+                                    <div style="font-size:0.8rem; font-weight:800; color:#0f172a;">${u.nome_unidade}</div>
+                                    <div style="font-size:0.72rem; color:#64748b;">${u.bloco_label} • Censo: ${u.qtd_internacao_atual} pac.</div>
+                                </div>
+                                <label class="cg-switch-label">
+                                    <input type="checkbox" ${u.ativo_mapa ? "checked" : ""} onchange="registrarToggleMapeamentoCG('${u.nome_unidade.replace(/'/g, "\\'")}', this.checked)">
+                                    <span class="cg-switch-slider"></span>
+                                </label>
+                            </div>
+                        `).join("")}
+                    </div>
+                </div>
+            `).join("");
         } catch (err) {
             container.innerHTML = '<div style="text-align:center; padding:24px; color:#dc2626;">Erro ao carregar mapeamento.</div>';
         }
     }
 
-    function renderizarMapeamentoCC() {
-        const container = document.getElementById("container-mapeamento-cc-grupos");
-        const compFiltro = document.getElementById("map-cfg-filtro-comp")?.value || "TODOS";
-        const statusFiltro = document.getElementById("map-cfg-filtro-status")?.value || "TODOS";
-        const termo = (document.getElementById("map-cfg-busca")?.value || "").toLowerCase().trim();
-
-        const gruposFiltrados = cgMapeamentoGruposCache.filter(g =>
-            compFiltro === "TODOS" || g.complexo === compFiltro
-        );
-
-        const html = gruposFiltrados.map(grp => {
-            const unidadesFiltradas = (grp.unidades || []).filter(u => {
-                const bateTexto = !termo ||
-                    u.nome_unidade.toLowerCase().includes(termo) ||
-                    grp.andar_label.toLowerCase().includes(termo);
-                const bateStatus = statusFiltro === "TODOS" ||
-                    (statusFiltro === "LIGADOS" && u.ativo_mapa) ||
-                    (statusFiltro === "DESLIGADOS" && !u.ativo_mapa);
-                return bateTexto && bateStatus;
-            });
-
-            if (!unidadesFiltradas.length) return "";
-
-            const qtdLigadasAndar = (grp.unidades || []).filter(u => u.ativo_mapa).length;
-            const totalAndar = (grp.unidades || []).length;
-            const todasLigadasAndar = qtdLigadasAndar === totalAndar;
-
-            const cardsHtml = unidadesFiltradas.map(u => {
-                const nomeEsc = u.nome_unidade.replace(/'/g, "\\'");
-                return `
-                    <div class="map-cfg-unit-item ${u.ativo_mapa ? "is-on" : "is-off"}">
-                        <div class="map-cfg-unit-info">
-                            <div class="map-cfg-unit-name">${u.nome_unidade}</div>
-                            <div class="map-cfg-unit-meta">
-                                ${u.bloco_label} • Censo atual: <strong>${u.qtd_internacao_atual}</strong> pac.
-                            </div>
-                        </div>
-                        <label class="cg-switch" title="${u.ativo_mapa ? 'Visível no Mapa Assistencial' : 'Oculto no Mapa Assistencial'}">
-                            <input type="checkbox" ${u.ativo_mapa ? "checked" : ""} onchange="alternarUnidadeMapa('${nomeEsc}', this.checked)">
-                            <span class="cg-switch-slider"></span>
-                        </label>
-                    </div>
-                `;
-            }).join("");
-
-            return `
-                <div class="map-cfg-andar-card">
-                    <div class="map-cfg-andar-header">
-                        <div class="map-cfg-andar-badge">
-                            <span class="map-cfg-andar-pill">${grp.andar_label}</span>
-                            <span class="map-cfg-comp-tag">${grp.complexo_label}</span>
-                            <span style="font-size:0.74rem; font-weight:700; color:#1e40af;">
-                                (${qtdLigadasAndar}/${totalAndar} ativos)
-                            </span>
-                        </div>
-
-                        <div style="display:flex; gap:6px;">
-                            <button
-                                type="button"
-                                class="btn ${todasLigadasAndar ? "btn-secondary" : "btn-success"} btn-sm"
-                                onclick="alternarAndarInteiroMapa('${grp.complexo}', '${grp.andar_cod}', ${!todasLigadasAndar})"
-                            >
-                                ${todasLigadasAndar ? "Desligar Todos do Andar" : "Ligar Todos do Andar"}
-                            </button>
-                        </div>
-                    </div>
-
-                    <div class="map-cfg-unidades-grid">
-                        ${cardsHtml}
-                    </div>
-                </div>
-            `;
-        }).filter(Boolean).join("");
-
-        container.innerHTML = html || '<div style="text-align:center; padding:28px; color:#64748b;">Nenhuma unidade encontrada para o filtro selecionado.</div>';
+    function registrarToggleMapeamentoCG(nomeUnidade, ativo) {
+        cgMapeamentoAlteracoes.set(nomeUnidade, ativo);
     }
 
-    async function alternarUnidadeMapa(nomeUnidade, ligado) {
-        cgMapeamentoGruposCache.forEach(g => {
-            (g.unidades || []).forEach(u => {
-                if (u.nome_unidade === nomeUnidade) u.ativo_mapa = ligado;
-            });
-        });
-        _atualizarContadoresMapeamento();
-        renderizarMapeamentoCC();
-
-        try {
-            const res = await fetch("/api/root/configuracao-global/mapeamento-cc", {
-                method: "PUT",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({
-                    itens: [{ nome_unidade: nomeUnidade, ativo_mapa: ligado }]
-                }),
-            });
-            const d = await res.json();
-            if (!d.sucesso) {
-                mostrarToast(d.mensagem || "Erro ao atualizar unidade.", true);
-                await carregarMapeamentoCC();
-                return;
-            }
-            mostrarToast(`${nomeUnidade}: ${ligado ? "ATIVADO" : "OCULTADO"} no Mapa Assistencial.`);
-            if (typeof carregarMetricasRoot === "function") carregarMetricasRoot();
-        } catch (err) {
-            mostrarToast("Falha de comunicação ao salvar.", true);
-        }
-    }
-
-    async function alternarAndarInteiroMapa(complexo, andarCod, ligarTodos) {
-        const grupo = cgMapeamentoGruposCache.find(g => g.complexo === complexo && g.andar_cod === andarCod);
-        if (!grupo) return;
-
-        const itensPayload = (grupo.unidades || []).map(u => {
-            u.ativo_mapa = ligarTodos;
-            return { nome_unidade: u.nome_unidade, ativo_mapa: ligarTodos };
-        });
-
-        _atualizarContadoresMapeamento();
-        renderizarMapeamentoCC();
-
-        try {
-            const res = await fetch("/api/root/configuracao-global/mapeamento-cc", {
-                method: "PUT",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ itens: itensPayload }),
-            });
-            const d = await res.json();
-            mostrarToast(d.mensagem, !d.sucesso);
-            if (d.sucesso && typeof carregarMetricasRoot === "function") {
-                carregarMetricasRoot();
-            }
-        } catch (err) {
-            mostrarToast("Erro ao atualizar andar.", true);
-        }
-    }
-
-    /* =========================================================================
-       FERRAMENTA 4: CONDUTAS ASSISTENCIAIS
-       ========================================================================= */
-    async function carregarCondutasGlobal() {
-        const tbody = document.getElementById("tbody-cg-condutas");
-        tbody.innerHTML = '<tr><td colspan="4" style="text-align:center; color:#64748b;">Carregando condutas...</td></tr>';
-        try {
-            const res = await fetch("/api/root/configuracao-global/condutas", { cache: "no-store" });
-            const d = await res.json();
-            if (!d.sucesso) {
-                tbody.innerHTML = `<tr><td colspan="4" style="text-align:center; color:#dc2626;">${d.mensagem}</td></tr>`;
-                return;
-            }
-            cgCondutasCache = d.condutas || [];
-            if (!cgCondutasCache.length) {
-                tbody.innerHTML = '<tr><td colspan="4" style="text-align:center; color:#64748b;">Nenhuma conduta cadastrada.</td></tr>';
-                return;
-            }
-            tbody.innerHTML = cgCondutasCache.map(c => `
-                <tr>
-                    <td><strong>${c.nome}</strong></td>
-                    <td><span class="status-pill pill-utilizado">${LABELS_COMPLEMENTO_CONDUTA[c.tipo_complemento] || c.tipo_complemento}</span></td>
-                    <td>${c.atualizado_em}</td>
-                    <td style="text-align:right;">
-                        <div class="acoes-row" style="justify-content:flex-end;">
-                            <button type="button" class="btn btn-outline btn-sm" onclick="prepararEdicaoConduta(${c.id})">Editar</button>
-                            <button type="button" class="btn btn-danger btn-sm" onclick="excluirCondutaGlobal(${c.id}, '${c.nome.replace(/'/g, "\\'")}')">Excluir</button>
-                        </div>
-                    </td>
-                </tr>
-            `).join("");
-        } catch (err) {
-            tbody.innerHTML = '<tr><td colspan="4" style="text-align:center; color:#dc2626;">Erro ao carregar condutas.</td></tr>';
-        }
-    }
-
-    function prepararEdicaoConduta(id) {
-        const item = cgCondutasCache.find(x => x.id === id);
-        if (!item) return;
-        document.getElementById("cg-conduta-id").value = item.id;
-        document.getElementById("cg-conduta-nome").value = item.nome;
-        document.getElementById("cg-conduta-complemento").value = item.tipo_complemento || "NENHUM";
-        document.getElementById("btn-cg-salvar-conduta").innerText = "Salvar Alteração";
-        document.getElementById("btn-cg-cancelar-conduta").style.display = "inline-flex";
-        document.getElementById("cg-conduta-nome").focus();
-    }
-
-    function cancelarEdicaoConduta() {
-        document.getElementById("cg-conduta-id").value = "";
-        document.getElementById("cg-conduta-nome").value = "";
-        document.getElementById("cg-conduta-complemento").value = "NENHUM";
-        document.getElementById("btn-cg-salvar-conduta").innerText = "Adicionar";
-        document.getElementById("btn-cg-cancelar-conduta").style.display = "none";
-    }
-
-    async function salvarCondutaGlobal(e) {
-        e.preventDefault();
-        const idEdit = document.getElementById("cg-conduta-id").value.trim();
-        const nome = document.getElementById("cg-conduta-nome").value.trim();
-        const tipoComp = document.getElementById("cg-conduta-complemento").value || "NENHUM";
-
-        if (nome.length < 2) {
-            mostrarToast("Informe um nome válido para a conduta.", true);
+    async function salvarAlteracoesMapeamentoCG() {
+        if (!cgMapeamentoAlteracoes.size) {
+            mostrarToast("Nenhuma alteração pendente para salvar.");
             return;
         }
+        const itens = Array.from(cgMapeamentoAlteracoes.entries()).map(([nome_unidade, ativo_mapa]) => ({
+            nome_unidade,
+            ativo_mapa,
+        }));
 
-        const btn = document.getElementById("btn-cg-salvar-conduta");
+        const btn = document.getElementById("btn-salvar-mapeamento-cg");
         btn.disabled = true;
+        btn.innerText = "Salvando...";
 
         try {
-            const url = idEdit
-                ? `/api/root/configuracao-global/condutas/${idEdit}`
-                : "/api/root/configuracao-global/condutas";
-            const method = idEdit ? "PUT" : "POST";
-            const res = await fetch(url, {
-                method,
+            const res = await fetch("/api/root/configuracao-global/mapeamento-cc", {
+                method: "PUT",
                 headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ nome, tipo_complemento: tipoComp }),
+                body: JSON.stringify({ itens }),
             });
             const d = await res.json();
             mostrarToast(d.mensagem, !d.sucesso);
-            if (d.sucesso) {
-                cancelarEdicaoConduta();
-                await carregarCondutasGlobal();
-            }
+            if (d.sucesso) await carregarMapeamentoCCGlobal();
         } catch (err) {
-            mostrarToast("Erro ao salvar conduta.", true);
+            mostrarToast("Erro ao salvar visibilidade.", true);
         } finally {
             btn.disabled = false;
+            btn.innerText = "Salvar Visibilidade";
         }
     }
 
-    function excluirCondutaGlobal(id, nome) {
-        abrirModalConfirmacao({
-            titulo: "Excluir Conduta Assistencial",
-            mensagem: `Deseja excluir a conduta <strong>${nome}</strong>?`,
-            textoBotao: "Excluir",
-            onConfirm: async () => {
-                const res = await fetch(`/api/root/configuracao-global/condutas/${id}`, { method: "DELETE" });
-                const d = await res.json();
-                mostrarToast(d.mensagem, !d.sucesso);
-                if (d.sucesso) {
-                    if (document.getElementById("cg-conduta-id").value === String(id)) {
-                        cancelarEdicaoConduta();
-                    }
-                    await carregarCondutasGlobal();
-                }
-            }
-        });
-    }
-
-    /* =========================================================================
-       FERRAMENTA 5: AGRUPAMENTO KANBAN (DRAG & DROP DO MAPA ASSISTENCIAL)
-       ========================================================================= */
-    async function carregarKanbanAgrupamentos() {
-        const board = document.getElementById("kanban-board-container");
-        board.innerHTML = '<div style="grid-column:1/-1; text-align:center; padding:32px; color:#64748b;">Carregando quadro Kanban...</div>';
+    async function carregarKanbanAgrupamentosGlobal() {
+        const board = document.getElementById("cg-kanban-board-container");
+        if (!board) return;
+        board.innerHTML = '<div style="text-align:center; padding:28px; color:#64748b;">Carregando colunas Kanban...</div>';
 
         try {
             const res = await fetch("/api/mapa-assistencial/agrupamentos", { cache: "no-store" });
             const d = await res.json();
             if (!d.sucesso) {
-                board.innerHTML = `<div style="grid-column:1/-1; text-align:center; padding:24px; color:#dc2626;">${d.mensagem}</div>`;
+                board.innerHTML = `<div style="text-align:center; padding:24px; color:#dc2626;">${d.mensagem}</div>`;
                 return;
             }
-            kanbanGruposState = d.grupos || [];
-            kanbanSemGrupoState = d.nao_agrupadas || [];
-            renderizarKanbanAgrupamentos();
+            cgKanbanGruposState = d.grupos || [];
+            cgKanbanNaoAgrupadasState = d.nao_agrupadas || [];
+            renderizarKanbanBoardCG();
         } catch (err) {
-            board.innerHTML = '<div style="grid-column:1/-1; text-align:center; padding:24px; color:#dc2626;">Erro ao carregar agrupamentos.</div>';
+            board.innerHTML = '<div style="text-align:center; padding:24px; color:#dc2626;">Erro ao carregar Kanban.</div>';
         }
     }
 
-    function adicionarColunaKanban() {
-        const inp = document.getElementById("kanban-novo-grupo-nome");
-        const label = (inp?.value || "").trim();
-        if (label.length < 2) {
-            mostrarToast("Informe um nome para o novo grupo.", true);
-            return;
-        }
-        const codigo = label
-            .normalize("NFD")
-            .replace(/[\u0300-\u036f]/g, "")
-            .toUpperCase()
-            .replace(/[^A-Z0-9]+/g, "_")
-            .replace(/^_|_$/g, "");
-
-        if (kanbanGruposState.some(g => g.codigo === codigo)) {
-            mostrarToast("Já existe uma coluna com esse nome.", true);
-            return;
-        }
-
-        kanbanGruposState.push({ codigo, label, unidades: [] });
-        inp.value = "";
-        renderizarKanbanAgrupamentos();
-    }
-
-    function removerColunaKanban(codigo) {
-        const idx = kanbanGruposState.findIndex(g => g.codigo === codigo);
-        if (idx === -1) return;
-        const removida = kanbanGruposState[idx];
-        kanbanSemGrupoState = [...kanbanSemGrupoState, ...(removida.unidades || [])].sort((a, b) => a.localeCompare(b));
-        kanbanGruposState.splice(idx, 1);
-        renderizarKanbanAgrupamentos();
-    }
-
-    function iniciarDragCardKanban(e, unidade, origemCodigo) {
-        kanbanDragPayload = { unidade, origemCodigo };
-        e.dataTransfer.effectAllowed = "move";
-        e.dataTransfer.setData("text/plain", unidade);
-        e.currentTarget.classList.add("is-dragging");
-    }
-
-    function finalizarDragCardKanban(e) {
-        e.currentTarget.classList.remove("is-dragging");
-        document.querySelectorAll(".kanban-col.is-drag-over").forEach(el => el.classList.remove("is-drag-over"));
-    }
-
-    function permitirDropColunaKanban(e) {
-        e.preventDefault();
-        e.dataTransfer.dropEffect = "move";
-        e.currentTarget.classList.add("is-drag-over");
-    }
-
-    function sairDropColunaKanban(e) {
-        e.currentTarget.classList.remove("is-drag-over");
-    }
-
-    function soltarCardNaColunaKanban(e, destinoCodigo) {
-        e.preventDefault();
-        e.currentTarget.classList.remove("is-drag-over");
-        if (!kanbanDragPayload) return;
-
-        const { unidade, origemCodigo } = kanbanDragPayload;
-        kanbanDragPayload = null;
-        if (origemCodigo === destinoCodigo) return;
-
-        if (origemCodigo === "__SEM_GRUPO__") {
-            kanbanSemGrupoState = kanbanSemGrupoState.filter(u => u !== unidade);
-        } else {
-            const grpOrigem = kanbanGruposState.find(g => g.codigo === origemCodigo);
-            if (grpOrigem) {
-                grpOrigem.unidades = grpOrigem.unidades.filter(u => u !== unidade);
-            }
-        }
-
-        if (destinoCodigo === "__SEM_GRUPO__") {
-            if (!kanbanSemGrupoState.includes(unidade)) {
-                kanbanSemGrupoState.push(unidade);
-                kanbanSemGrupoState.sort((a, b) => a.localeCompare(b));
-            }
-        } else {
-            const grpDestino = kanbanGruposState.find(g => g.codigo === destinoCodigo);
-            if (grpDestino && !grpDestino.unidades.includes(unidade)) {
-                grpDestino.unidades.push(unidade);
-            }
-        }
-
-        renderizarKanbanAgrupamentos();
-    }
-
-    function renderizarKanbanAgrupamentos() {
-        const board = document.getElementById("kanban-board-container");
+    function renderizarKanbanBoardCG() {
+        const board = document.getElementById("cg-kanban-board-container");
         if (!board) return;
 
-        const termo = (document.getElementById("kanban-busca-unidade")?.value || "").toLowerCase().trim();
+        const colunas = [
+            { codigo: "NAO_AGRUPADAS", label: "Não Agrupadas", unidades: cgKanbanNaoAgrupadasState },
+            ...cgKanbanGruposState
+        ];
 
-        const renderCards = (lista, origemCodigo) => {
-            const filtrados = termo ? lista.filter(u => u.toLowerCase().includes(termo)) : lista;
-            if (!filtrados.length) {
-                return '<div style="text-align:center; padding:24px 10px; font-size:0.75rem; color:#94a3b8; border:1px dashed #cbd5e1; border-radius:10px;">Solte unidades aqui</div>';
-            }
-            return filtrados.map(u => {
-                const uEsc = u.replace(/'/g, "\\'");
-                return `
-                    <div
-                        class="kanban-card-item"
-                        draggable="true"
-                        ondragstart="iniciarDragCardKanban(event, '${uEsc}', '${origemCodigo}')"
-                        ondragend="finalizarDragCardKanban(event)"
-                    >
-                        <span>${u}</span>
-                        <span style="color:#94a3b8; font-size:0.85rem;">⋮⋮</span>
-                    </div>
-                `;
-            }).join("");
-        };
-
-        const colSemGrupoHtml = `
-            <div
-                class="kanban-col col-sem-grupo"
-                ondragover="permitirDropColunaKanban(event)"
-                ondragleave="sairDropColunaKanban(event)"
-                ondrop="soltarCardNaColunaKanban(event, '__SEM_GRUPO__')"
-            >
-                <div class="kanban-col-header">
-                    <span class="kanban-col-title">Disponíveis (Sem Grupo)</span>
-                    <span class="kanban-col-count">${kanbanSemGrupoState.length}</span>
+        board.innerHTML = colunas.map(col => `
+            <div class="cg-kanban-col">
+                <div class="cg-kanban-col-header">
+                    <span>${col.label}</span>
+                    <span class="pasta-qtd-pill">${(col.unidades || []).length}</span>
                 </div>
-                <div class="kanban-col-list">
-                    ${renderCards(kanbanSemGrupoState, "__SEM_GRUPO__")}
-                </div>
-            </div>
-        `;
-
-        const colsGruposHtml = kanbanGruposState.map(grp => `
-            <div
-                class="kanban-col"
-                ondragover="permitirDropColunaKanban(event)"
-                ondragleave="sairDropColunaKanban(event)"
-                ondrop="soltarCardNaColunaKanban(event, '${grp.codigo}')"
-            >
-                <div class="kanban-col-header">
-                    <span class="kanban-col-title">${grp.label}</span>
-                    <div style="display:flex; align-items:center; gap:6px;">
-                        <span class="kanban-col-count">${grp.unidades.length}</span>
-                        <button type="button" class="btn btn-danger btn-sm" style="padding:2px 7px; font-size:0.7rem;" onclick="removerColunaKanban('${grp.codigo}')" title="Remover grupo">×</button>
-                    </div>
-                </div>
-                <div class="kanban-col-list">
-                    ${renderCards(grp.unidades, grp.codigo)}
+                <div
+                    class="cg-kanban-dropzone"
+                    ondragover="event.preventDefault(); this.classList.add('drag-over');"
+                    ondragleave="this.classList.remove('drag-over');"
+                    ondrop="onDropKanbanCG(event, '${col.codigo}', this)"
+                >
+                    ${(col.unidades || []).map(un => `
+                        <div
+                            class="cg-kanban-item"
+                            draggable="true"
+                            ondragstart="event.dataTransfer.setData('text/plain', '${un.replace(/'/g, "\\'")}')"
+                        >
+                            ${un}
+                        </div>
+                    `).join("")}
                 </div>
             </div>
         `).join("");
-
-        board.innerHTML = colSemGrupoHtml + colsGruposHtml;
     }
 
-    async function salvarKanbanAgrupamentos() {
+    function onDropKanbanCG(event, destinoCodigo, zoneEl) {
+        event.preventDefault();
+        zoneEl.classList.remove("drag-over");
+        const nomeUn = event.dataTransfer.getData("text/plain");
+        if (!nomeUn) return;
+
+        cgKanbanNaoAgrupadasState = cgKanbanNaoAgrupadasState.filter(u => u !== nomeUn);
+        cgKanbanGruposState.forEach(g => {
+            g.unidades = (g.unidades || []).filter(u => u !== nomeUn);
+        });
+
+        if (destinoCodigo === "NAO_AGRUPADAS") {
+            cgKanbanNaoAgrupadasState.push(nomeUn);
+        } else {
+            const alvo = cgKanbanGruposState.find(g => g.codigo === destinoCodigo);
+            if (alvo) alvo.unidades.push(nomeUn);
+        }
+        renderizarKanbanBoardCG();
+    }
+
+    async function salvarAgrupamentosKanbanCG() {
         const btn = document.getElementById("btn-salvar-kanban-cg");
         btn.disabled = true;
         btn.innerText = "Salvando...";
@@ -1483,15 +1064,117 @@
             const res = await fetch("/api/root/configuracao-global/agrupamentos-kanban", {
                 method: "PUT",
                 headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ grupos: kanbanGruposState }),
+                body: JSON.stringify({ grupos: cgKanbanGruposState }),
             });
             const d = await res.json();
             mostrarToast(d.mensagem, !d.sucesso);
         } catch (err) {
-            mostrarToast("Erro ao salvar agrupamentos do Kanban.", true);
+            mostrarToast("Erro ao salvar Kanban.", true);
         } finally {
             btn.disabled = false;
-            btn.innerText = "Salvar Agrupamento";
+            btn.innerText = "Salvar Kanban";
         }
+    }
+
+    // =========================================================================
+    // 4. CATÁLOGO DE CONDUTAS ASSISTENCIAIS
+    // =========================================================================
+    async function carregarCondutasCatalogoGlobal() {
+        const tbody = document.getElementById("tbody-cg-condutas");
+        if (!tbody) return;
+        tbody.innerHTML = '<tr><td colspan="4" style="text-align:center; padding:24px; color:#64748b;">Carregando condutas...</td></tr>';
+
+        try {
+            const res = await fetch("/api/root/configuracao-global/condutas", { cache: "no-store" });
+            const d = await res.json();
+            if (!d.sucesso) {
+                tbody.innerHTML = `<tr><td colspan="4" style="text-align:center; padding:24px; color:#dc2626;">${d.mensagem}</td></tr>`;
+                return;
+            }
+            const lista = d.condutas || [];
+            const mapComp = {
+                NENHUM: "Nenhum",
+                SETORES_ORIGEM: "Seleção de Setores de Origem",
+                TEXTO_LIVRE: "Campo de Texto Aberto",
+            };
+            tbody.innerHTML = lista.map(c => `
+                <tr>
+                    <td><strong>${c.nome}</strong></td>
+                    <td>${mapComp[c.tipo_complemento] || c.tipo_complemento}</td>
+                    <td style="color:#64748b; font-size:0.78rem;">${c.atualizado_em || "--"}</td>
+                    <td style="text-align:right; white-space:nowrap;">
+                        <button type="button" class="btn btn-outline btn-sm" onclick="abrirModalCondutaCG(${c.id}, '${c.nome.replace(/'/g, "\\'")}', '${c.tipo_complemento}')">Editar</button>
+                        <button type="button" class="btn btn-danger btn-sm" onclick="excluirCondutaCG(${c.id}, '${c.nome.replace(/'/g, "\\'")}')">Excluir</button>
+                    </td>
+                </tr>
+            `).join("");
+        } catch (err) {
+            tbody.innerHTML = '<tr><td colspan="4" style="text-align:center; padding:24px; color:#dc2626;">Erro ao carregar condutas.</td></tr>';
+        }
+    }
+
+    function abrirModalCondutaCG(id = null, nome = "", tipoComplemento = "NENHUM") {
+        document.getElementById("cg-conduta-id").value = id || "";
+        document.getElementById("cg-conduta-nome").value = nome || "";
+        document.getElementById("cg-conduta-complemento").value = tipoComplemento || "NENHUM";
+        document.getElementById("modal-cg-conduta-titulo").innerText = id ? "Editar Conduta Assistencial" : "Nova Conduta Assistencial";
+        document.getElementById("modal-cg-conduta").style.display = "flex";
+    }
+
+    function fecharModalCondutaCG() {
+        document.getElementById("modal-cg-conduta").style.display = "none";
+    }
+
+    async function salvarCondutaCG(e) {
+        e.preventDefault();
+        const id = document.getElementById("cg-conduta-id").value;
+        const nome = document.getElementById("cg-conduta-nome").value.trim();
+        const tipo_complemento = document.getElementById("cg-conduta-complemento").value;
+
+        const btn = document.getElementById("btn-salvar-cg-conduta");
+        btn.disabled = true;
+        btn.innerText = "Salvando...";
+
+        try {
+            const url = id
+                ? `/api/root/configuracao-global/condutas/${id}`
+                : "/api/root/configuracao-global/condutas";
+            const method = id ? "PUT" : "POST";
+
+            const res = await fetch(url, {
+                method,
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ nome, tipo_complemento }),
+            });
+            const d = await res.json();
+            mostrarToast(d.mensagem, !d.sucesso);
+            if (d.sucesso) {
+                fecharModalCondutaCG();
+                await carregarCondutasCatalogoGlobal();
+            }
+        } catch (err) {
+            mostrarToast("Erro ao salvar conduta.", true);
+        } finally {
+            btn.disabled = false;
+            btn.innerText = "Salvar Conduta";
+        }
+    }
+
+    function excluirCondutaCG(id, nome) {
+        abrirModalConfirmacao({
+            titulo: "Excluir Conduta",
+            mensagem: `Deseja excluir a conduta <strong>${nome}</strong> do catálogo?`,
+            textoBotao: "Excluir",
+            onConfirm: async () => {
+                try {
+                    const res = await fetch(`/api/root/configuracao-global/condutas/${id}`, { method: "DELETE" });
+                    const d = await res.json();
+                    mostrarToast(d.mensagem, !d.sucesso);
+                    if (d.sucesso) await carregarCondutasCatalogoGlobal();
+                } catch (err) {
+                    mostrarToast("Erro ao excluir conduta.", true);
+                }
+            }
+        });
     }
 </script>
