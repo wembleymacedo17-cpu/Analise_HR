@@ -2329,12 +2329,6 @@ def dashboard_metricas():
         .filter(ConviteAcesso.status == 'DISPONIVEL')
         .scalar() or 0
     )
-    sol_he_pendentes = (
-        db.query(func.count(SolicitacaoHoraExtra.id))
-        .filter(SolicitacaoHoraExtra.status == 'PENDENTE')
-        .scalar() or 0
-    )
-
     sol_he_pendentes = sum(
         1
         for s in db.query(SolicitacaoHoraExtra).filter(SolicitacaoHoraExtra.status == 'PENDENTE').all()
@@ -2881,12 +2875,7 @@ def historico_programacao_assistencial():
             .all()
         )
         for s in sols_rows:
-            justs = []
-            if s.justificativas_json:
-                try:
-                    justs = json.loads(s.justificativas_json)
-                except Exception:
-                    justs = []
+            justs = _normalizar_itens_solicitacao_he(s)
             resp_nome = (
                 s.respondido_por.colaborador.nome
                 if s.respondido_por and s.respondido_por.colaborador else None
@@ -2895,7 +2884,10 @@ def historico_programacao_assistencial():
                 'id': s.id,
                 'grupo_aprovador': s.grupo_aprovador,
                 'aprovador_nome': s.aprovador_nome,
-                'qtd_horas_extras': s.qtd_horas_extras,
+                'qtd_horas_extras': len(justs),
+                'qtd_pendentes_item': sum(1 for j in justs if j['status'] == 'PENDENTE'),
+                'qtd_aprovadas_item': sum(1 for j in justs if j['status'] == 'APROVADA'),
+                'qtd_recusadas_item': sum(1 for j in justs if j['status'] == 'RECUSADA'),
                 'justificativas': justs,
                 'status': s.status,
                 'motivo_resposta': s.motivo_resposta or '',
@@ -4559,8 +4551,8 @@ def listar_solicitacoes_hora_extra_root():
             SolicitanteColab.cracha.label('solicitante_cracha'),
             RespColab.nome.label('respondido_por_nome'),
         )
-        .join(SolicitanteUser, SolicitacaoHoraExtra.solicitante_usuario_id == SolicitanteUser.id)
-        .join(SolicitanteColab, SolicitanteUser.colaborador_id == SolicitanteColab.id)
+        .outerjoin(SolicitanteUser, SolicitacaoHoraExtra.solicitante_usuario_id == SolicitanteUser.id)
+        .outerjoin(SolicitanteColab, SolicitanteUser.colaborador_id == SolicitanteColab.id)
         .outerjoin(RespUser, SolicitacaoHoraExtra.respondido_por_id == RespUser.id)
         .outerjoin(RespColab, RespUser.colaborador_id == RespColab.id)
     )
@@ -4570,7 +4562,6 @@ def listar_solicitacoes_hora_extra_root():
 
     rows = q.order_by(SolicitacaoHoraExtra.criado_em.desc()).limit(200).all()
 
-    # Calcula KPIs somando a QUANTIDADE DE HORAS EXTRAS (vagas/funcionários) de todas as solicitações
     todas_sols = db.query(SolicitacaoHoraExtra).all()
     horas_pendentes = 0
     horas_aprovadas = 0
@@ -4610,8 +4601,8 @@ def listar_solicitacoes_hora_extra_root():
             'nome_unidade': sol.nome_unidade,
             'data_br': sol.data_programacao.strftime('%d/%m/%Y') if sol.data_programacao else '--',
             'turno': sol.turno,
-            'solicitante_nome': sol_nome,
-            'solicitante_cracha': sol_cracha,
+            'solicitante_nome': sol_nome or 'Gestor',
+            'solicitante_cracha': sol_cracha or '--',
             'grupo_aprovador': sol.grupo_aprovador,
             'grupo_label': 'Plantão Administrativo' if sol.grupo_aprovador == 'PLANTAO_ADM' else ('Administrador' if sol.grupo_aprovador == 'ROOT' else 'GER/COORD/SUP'),
             'aprovador_nome': sol.aprovador_nome,
@@ -4651,7 +4642,8 @@ def responder_solicitacao_hora_extra_root(sol_id):
     data = request.json or {}
     decisao = str(data.get('decisao') or '').strip().upper()
     motivo = str(data.get('motivo') or '').strip() or None
-    item_numero = str(data.get('item_numero') or '').strip() or None
+    item_numero_raw = data.get('item_numero')
+    item_numero = str(item_numero_raw).strip() if item_numero_raw not in (None, '') else None
 
     if decisao not in ('APROVADA', 'RECUSADA'):
         return jsonify({'sucesso': False, 'mensagem': 'Decisão inválida. Escolha APROVADA ou RECUSADA.'}), 400
@@ -4676,8 +4668,9 @@ def responder_solicitacao_hora_extra_root(sol_id):
         encontrou_alvo = False
 
         for it in itens:
-            if item_numero:
-                if it['numero'] == item_numero:
+            num_item = str(it['numero']).strip()
+            if item_numero is not None:
+                if num_item == item_numero or num_item.zfill(2) == item_numero.zfill(2):
                     it['status'] = decisao
                     it['motivo_resposta'] = motivo or ''
                     it['respondido_por'] = autor_nome
@@ -4691,13 +4684,12 @@ def responder_solicitacao_hora_extra_root(sol_id):
                     it['respondido_em'] = dt_br_fmt
                     encontrou_alvo = True
 
-        if item_numero and not encontrou_alvo:
+        if item_numero is not None and not encontrou_alvo:
             db.rollback()
-            return jsonify({'sucesso': False, 'mensagem': f'Item HE {item_numero} não encontrado.'}), 404
+            return jsonify({'sucesso': False, 'mensagem': f'Solicitação HE {item_numero} não encontrada.'}), 404
 
         sol.justificativas_json = json.dumps(itens, ensure_ascii=False)
 
-        # Recalcula o status consolidado da solicitação pai (compatível com CheckConstraint PENDENTE/APROVADA/RECUSADA)
         if any(it['status'] == 'PENDENTE' for it in itens):
             sol.status = 'PENDENTE'
         elif all(it['status'] == 'RECUSADA' for it in itens):
@@ -4711,7 +4703,7 @@ def responder_solicitacao_hora_extra_root(sol_id):
         sol.atualizado_em = agora_utc
 
         db.commit()
-        alvo_txt = f"HE {item_numero}" if item_numero else "todas as horas extras pendentes"
+        alvo_txt = f"Solicitação HE {item_numero.zfill(2)}" if item_numero is not None else "Todas as solicitações pendentes"
         return jsonify({
             'sucesso': True,
             'mensagem': f'{alvo_txt} ({sol.nome_unidade}) marcada como {decisao}!'

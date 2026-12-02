@@ -1,158 +1,4 @@
 <section id="aba-programacao" class="tab-content">
-    <style>
-        .pastas-datas-stack {
-            display: flex;
-            flex-direction: column;
-            gap: 18px;
-            margin-top: 14px;
-        }
-
-        .pasta-data-wrapper {
-            position: relative;
-            padding-top: 14px;
-        }
-
-        .pasta-data-tab {
-            position: absolute;
-            top: 0;
-            left: 14px;
-            height: 26px;
-            padding: 0 16px 0 12px;
-            background: linear-gradient(180deg, #dbeafe 0%, #bfdbfe 100%);
-            border: 1.5px solid #93c5fd;
-            border-bottom: none;
-            border-radius: 10px 14px 0 0;
-            display: inline-flex;
-            align-items: center;
-            gap: 6px;
-            font-size: 0.72rem;
-            font-weight: 800;
-            color: #1e3a8a;
-            letter-spacing: 0.03em;
-            z-index: 2;
-            box-shadow: 0 -2px 6px rgba(30, 58, 138, 0.06);
-            transition: all 0.2s ease;
-        }
-
-        .pasta-data-wrapper.is-open .pasta-data-tab {
-            background: linear-gradient(180deg, #2563eb 0%, #1d4ed8 100%);
-            border-color: #1d4ed8;
-            color: #ffffff;
-        }
-
-        .pasta-data-body {
-            background: linear-gradient(180deg, #f8fafc 0%, #ffffff 100%);
-            border: 1.5px solid #cbd5e1;
-            border-radius: 16px;
-            box-shadow: 0 8px 20px -10px rgba(15, 23, 42, 0.12), inset 0 1px 0 #ffffff;
-            overflow: hidden;
-            transition: border-color 0.2s ease, box-shadow 0.2s ease;
-        }
-
-        .pasta-data-wrapper.is-open .pasta-data-body {
-            border-color: #93c5fd;
-            box-shadow: 0 12px 26px -10px rgba(37, 99, 235, 0.16);
-        }
-
-        .pasta-data-header {
-            width: 100%;
-            border: none;
-            background: transparent;
-            padding: 16px 18px 14px 18px;
-            display: flex;
-            flex-wrap: wrap;
-            align-items: center;
-            justify-content: space-between;
-            gap: 12px;
-            cursor: pointer;
-            text-align: left;
-            transition: background 0.16s ease;
-        }
-
-        .pasta-data-header:hover {
-            background: rgba(239, 246, 255, 0.75);
-        }
-
-        .pasta-header-left {
-            display: flex;
-            align-items: center;
-            gap: 12px;
-        }
-
-        .pasta-folder-icon {
-            width: 40px;
-            height: 40px;
-            border-radius: 11px;
-            background: #eff6ff;
-            border: 1px solid #bfdbfe;
-            color: #1d4ed8;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            flex-shrink: 0;
-            transition: all 0.2s ease;
-        }
-
-        .pasta-data-wrapper.is-open .pasta-folder-icon {
-            background: #1d4ed8;
-            border-color: #1d4ed8;
-            color: #ffffff;
-        }
-
-        .pasta-data-titulo {
-            font-size: 1rem;
-            font-weight: 900;
-            color: #0f172a;
-            line-height: 1.2;
-        }
-
-        .pasta-data-sub {
-            font-size: 0.76rem;
-            font-weight: 600;
-            color: #64748b;
-            margin-top: 2px;
-        }
-
-        .pasta-header-right {
-            display: flex;
-            align-items: center;
-            gap: 10px;
-        }
-
-        .pasta-qtd-pill {
-            padding: 4px 11px;
-            border-radius: 999px;
-            background: #eff6ff;
-            border: 1px solid #bfdbfe;
-            color: #1e40af;
-            font-size: 0.75rem;
-            font-weight: 800;
-        }
-
-        .pasta-chevron {
-            color: #475569;
-            transition: transform 0.22s ease;
-        }
-
-        .pasta-data-wrapper.is-open .pasta-chevron {
-            transform: rotate(180deg);
-            color: #1d4ed8;
-        }
-
-        .pasta-data-content {
-            padding: 4px 18px 18px 18px;
-            border-top: 1px dashed #cbd5e1;
-            background: #f8fafc;
-        }
-
-        .pasta-cards-grid {
-            display: grid;
-            grid-template-columns: repeat(auto-fill, minmax(270px, 1fr));
-            gap: 14px;
-            margin-top: 14px;
-        }
-    </style>
-
     <div class="prog-wrapper">
 
         <div id="view-prog-gerar" class="prog-card-main">
@@ -838,8 +684,8 @@
                     <div>
                         <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
                             <h2 class="prog-title">Consultar Relatórios</h2>
-                            <span style="display:inline-flex; align-items:center; gap:6px; padding:3px 10px; border-radius:999px; background:#ecfdf5; border:1px solid #a7f3d0; color:#047857; font-size:0.71rem; font-weight:800;">
-                                <span style="width:7px; height:7px; border-radius:50%; background:#10b981;"></span>
+                            <span class="prog-sync-pill">
+                                <span class="prog-sync-dot"></span>
                                 <span>Tempo real ativo</span>
                             </span>
                         </div>
@@ -937,6 +783,15 @@
         3: { titulo: "Etapa 3 de 4 • Readequação e Solicitação HE", pct: 75 },
         4: { titulo: "Etapa 4 de 4 • Resumo", pct: 100 },
     };
+
+    function _escaparHtmlProg(texto) {
+        return String(texto ?? "")
+            .replace(/&/g, "&amp;")
+            .replace(/</g, "&lt;")
+            .replace(/>/g, "&gt;")
+            .replace(/"/g, "&quot;")
+            .replace(/'/g, "&#39;");
+    }
 
     function _setTextSafe(id, texto) {
         const el = document.getElementById(id);
@@ -1066,7 +921,7 @@
                         style="padding: 8px 12px; font-size:0.88rem;"
                         min="1"
                         step="1"
-                        value="${valPrevio}"
+                        value="${_escaparHtmlProg(valPrevio)}"
                         placeholder="Ex: 2"
                         oninput="limparErroCampo(this); atualizarSomaPacientesColabNovos()"
                     >
@@ -1121,8 +976,8 @@
                 : `Entrada (Recebimento de +${r.quantidade} colab.) vinda de`;
             return `
                 <div style="background:#ffffff; border:1px solid #bfdbfe; border-radius:8px; padding:6px 10px; font-size:0.79rem;">
-                    • ${acaoTxt} <strong>${r.unidade_contraparte}</strong>
-                    ${r.justificativa ? `<span style="color:#475569;">(${r.justificativa})</span>` : ""}
+                    • ${acaoTxt} <strong>${_escaparHtmlProg(r.unidade_contraparte)}</strong>
+                    ${r.justificativa ? `<span style="color:#475569;">(${_escaparHtmlProg(r.justificativa)})</span>` : ""}
                 </div>
             `;
         }).join("");
@@ -1240,7 +1095,7 @@
         const atualUnidade = document.getElementById("prog-select-unidade")?.value || "";
         const opcoesCC = progTodasUnidadesCenso
             .filter(u => u.nome_unidade !== atualUnidade)
-            .map(u => `<option value="${u.nome_unidade}">${u.nome_unidade}</option>`)
+            .map(u => `<option value="${_escaparHtmlProg(u.nome_unidade)}">${_escaparHtmlProg(u.nome_unidade)}</option>`)
             .join("");
 
         const opcoesJust = isEmp ? OPCOES_JUSTIFICATIVA_EMPRESTIMO : OPCOES_JUSTIFICATIVA_RECEBIMENTO_HE;
@@ -1254,7 +1109,7 @@
         container.innerHTML = Array.from({ length: qtd }, (_, i) => {
             const num = String(i + 1).padStart(2, "0");
             const optionsJustHtml = opcoesJust
-                .map((op, idx) => `<option value="${op}" ${idx === 0 ? "selected" : ""}>${op}</option>`)
+                .map((op, idx) => `<option value="${_escaparHtmlProg(op)}" ${idx === 0 ? "selected" : ""}>${_escaparHtmlProg(op)}</option>`)
                 .join("");
 
             return `
@@ -1429,7 +1284,7 @@
         const valorAtual = usuarioIdPreSelecionado || sel.value || "";
         sel.innerHTML = '<option value="">Selecione o gestor aprovador...</option>' +
             progAprovadoresHoraExtra.map(ap =>
-                `<option value="${ap.usuario_id}" data-nome="${ap.nome}">${ap.label}</option>`
+                `<option value="${_escaparHtmlProg(ap.usuario_id)}" data-nome="${_escaparHtmlProg(ap.nome)}">${_escaparHtmlProg(ap.label)}</option>`
             ).join("");
 
         if (valorAtual) {
@@ -1456,7 +1311,7 @@
 
         const qtd = Math.min(15, Math.max(1, parseInt(document.getElementById("prog-qtd-horas-extras")?.value || "1", 10)));
         const optionsJustHtml = OPCOES_JUSTIFICATIVA_RECEBIMENTO_HE
-            .map((op, idx) => `<option value="${op}" ${idx === 0 ? "selected" : ""}>${op}</option>`)
+            .map((op, idx) => `<option value="${_escaparHtmlProg(op)}" ${idx === 0 ? "selected" : ""}>${_escaparHtmlProg(op)}</option>`)
             .join("");
 
         container.innerHTML = Array.from({ length: qtd }, (_, i) => {
@@ -1809,7 +1664,7 @@
                         .map(r => {
                             const tipoLbl = r.tipo === "EMPRESTIMO" ? "Empréstimo (-)" : "Recebimento (+)";
                             const tagInt = r.origem_integrada ? " • [Pré-acordado na Integrada]" : "";
-                            return `<div><strong>${tipoLbl} (${r.quantidade} colab.):</strong> ${r.unidade_contraparte}${tagInt} ${r.justificativa ? `— <em>${r.justificativa}</em>` : ""}</div>`;
+                            return `<div><strong>${tipoLbl} (${r.quantidade} colab.):</strong> ${_escaparHtmlProg(r.unidade_contraparte)}${tagInt} ${r.justificativa ? `— <em>${_escaparHtmlProg(r.justificativa)}</em>` : ""}</div>`;
                         })
                         .join("")
                 );
@@ -1817,9 +1672,9 @@
 
             const heInfo = obterDadosHoraExtraStep3();
             if (heInfo.ativo && !heInfo.erro) {
-                const itensHeStr = heInfo.itens.map(it => `HE ${it.numero}: ${it.justificativa}`).join(" • ");
+                const itensHeStr = heInfo.itens.map(it => `Solicitação ${it.numero}: ${_escaparHtmlProg(it.justificativa)}`).join(" • ");
                 blocosHtml.push(
-                    `<div style="margin-top:${blocosHtml.length ? "6px" : "0"};"><strong>Solicitação de Hora Extra (${heInfo.quantidade} func.):</strong> Enviada para <strong>${heInfo.autorizador}</strong> — <em>${itensHeStr}</em></div>`
+                    `<div style="margin-top:${blocosHtml.length ? "6px" : "0"};"><strong>Solicitação de Hora Extra (${heInfo.quantidade} func.):</strong> Enviada para <strong>${_escaparHtmlProg(heInfo.autorizador)}</strong> — <em>${itensHeStr}</em></div>`
                 );
             }
 
@@ -1871,8 +1726,8 @@
                 } else {
                     box.innerHTML = colabs.map(c => `
                         <div class="prog-autocomplete-item" onclick='selecionarEnfermeiroProg(${JSON.stringify(c)})'>
-                            <strong>${c.cracha} — ${c.nome}</strong>
-                            <span>${c.codigo_cc} - ${c.centro_custo}</span>
+                            <strong>${_escaparHtmlProg(c.cracha)} — ${_escaparHtmlProg(c.nome)}</strong>
+                            <span>${_escaparHtmlProg(c.codigo_cc)} - ${_escaparHtmlProg(c.centro_custo)}</span>
                         </div>
                     `).join("");
                 }
@@ -1912,10 +1767,10 @@
         container.innerHTML = progEnfermeirosSelecionados.map(e => `
             <div class="prog-enf-chip">
                 <div>
-                    <strong>${e.cracha} — ${e.nome}</strong>
-                    ${e.centro_custo ? `<span>${e.centro_custo}</span>` : ""}
+                    <strong>${_escaparHtmlProg(e.cracha)} — ${_escaparHtmlProg(e.nome)}</strong>
+                    ${e.centro_custo ? `<span>${_escaparHtmlProg(e.centro_custo)}</span>` : ""}
                 </div>
-                <button type="button" onclick="removerEnfermeiroProg(${e.id})" title="Remover">×</button>
+                <button type="button" onclick="removerEnfermeiroProg(${Number(e.id)})" title="Remover">×</button>
             </div>
         `).join("");
     }
@@ -1937,7 +1792,7 @@
             : progTodasUnidadesCenso;
 
         sel.innerHTML = filtradas
-            .map(u => `<option value="${u.nome_unidade}">${u.nome_unidade}</option>`)
+            .map(u => `<option value="${_escaparHtmlProg(u.nome_unidade)}">${_escaparHtmlProg(u.nome_unidade)}</option>`)
             .join("");
 
         if (atual && filtradas.some(u => u.nome_unidade === atual)) {
@@ -1996,7 +1851,7 @@
                     : progTodasUnidadesCenso;
 
                 selUnidade.innerHTML = listaRender
-                    .map(u => `<option value="${u.nome_unidade}">${u.nome_unidade}</option>`)
+                    .map(u => `<option value="${_escaparHtmlProg(u.nome_unidade)}">${_escaparHtmlProg(u.nome_unidade)}</option>`)
                     .join("");
 
                 if (valorAntes && listaRender.some(u => u.nome_unidade === valorAntes)) {
@@ -2163,8 +2018,8 @@
                             ${isEmp ? `↗ EMPRÉSTIMO (-${r.quantidade})` : `↙ RECEBIMENTO (+${r.quantidade})`}
                         </span>
                         <div class="prog-rem-dest">
-                            <strong>${isEmp ? "Destino" : "Origem"}:</strong> ${r.unidade_contraparte} ${badgeOrigem}
-                            ${r.justificativa ? `<span style="display:block; font-size:0.75rem; color:#64748b;">Motivo: ${r.justificativa}</span>` : ""}
+                            <strong>${isEmp ? "Destino" : "Origem"}:</strong> ${_escaparHtmlProg(r.unidade_contraparte)} ${badgeOrigem}
+                            ${r.justificativa ? `<span style="display:block; font-size:0.75rem; color:#64748b;">Motivo: ${_escaparHtmlProg(r.justificativa)}</span>` : ""}
                         </div>
                     </div>
                     ${btnDelHtml}
@@ -2262,7 +2117,7 @@
             ? `Enfermeiro(a): ${progEnfermeirosSelecionados.map(e => `${e.cracha} - ${e.nome}`).join(", ")}`
             : "";
         const heResumo = heInfo.ativo
-            ? `Solicitação Hora Extra (${heInfo.quantidade}) para ${heInfo.autorizador}: ${heInfo.itens.map(x => `HE ${x.numero} - ${x.justificativa}`).join("; ")}`
+            ? `Solicitação Hora Extra (${heInfo.quantidade}) para ${heInfo.autorizador}: ${heInfo.itens.map(x => `Solicitação ${x.numero} - ${x.justificativa}`).join("; ")}`
             : "";
         const remResumo = progRemanejamentosLista.length
             ? `Movimentações: ${progRemanejamentosLista.map(r => `${r.tipo === "EMPRESTIMO" ? "Empréstimo" : "Recebimento"} (${r.quantidade} colab. • ${r.unidade_contraparte}) ${r.justificativa ? `- ${r.justificativa}` : ""}`).join("; ")}`
@@ -2279,7 +2134,7 @@
                 autorizador: heInfo.autorizador,
                 quantidade: heInfo.quantidade,
                 itens: heInfo.itens,
-                justificativa: heInfo.itens.map(x => `HE ${x.numero}: ${x.justificativa}`).join(" | "),
+                justificativa: heInfo.itens.map(x => `Solicitação ${x.numero}: ${x.justificativa}`).join(" | "),
             }
             : { ativo: false };
 
@@ -2351,7 +2206,7 @@
             const d = await res.json();
             if (!d.sucesso) {
                 if (!silencioso) {
-                    grid.innerHTML = `<div style="text-align:center; color:#dc2626; padding:24px;">${d.mensagem}</div>`;
+                    grid.innerHTML = `<div style="text-align:center; color:#dc2626; padding:24px;">${_escaparHtmlProg(d.mensagem)}</div>`;
                 }
                 return;
             }
@@ -2391,24 +2246,32 @@
     function _renderizarSeloStatusSolHE(solHe) {
         if (!solHe) return "";
         const itens = Array.isArray(solHe.justificativas) ? solHe.justificativas : [];
-        const qtdPend = itens.filter(i => (i.status || "PENDENTE") === "PENDENTE").length;
-        const qtdAprov = itens.filter(i => i.status === "APROVADA").length;
-        const qtdRec = itens.filter(i => i.status === "RECUSADA").length;
+        if (!itens.length) {
+            const st = (solHe.status || "PENDENTE").toUpperCase();
+            if (st === "APROVADA") {
+                return `<span class="status-pill pill-analisada" style="justify-content:space-between; width:100%;"><span>Solicitação 01</span><strong>Aprovada</strong></span>`;
+            }
+            if (st === "RECUSADA") {
+                return `<span class="status-pill pill-expirado" style="justify-content:space-between; width:100%;"><span>Solicitação 01</span><strong>Recusada</strong></span>`;
+            }
+            return `<span class="status-pill pill-pendente" style="justify-content:space-between; width:100%;"><span>Solicitação 01</span><strong>Em Análise</strong></span>`;
+        }
 
-        if (itens.length > 0 && qtdPend === 0 && qtdAprov > 0 && qtdRec > 0) {
-            return `<span style="display:inline-flex; align-items:center; gap:4px; padding:3px 9px; border-radius:999px; background:#dbeafe; border:1px solid #93c5fd; color:#1e40af; font-size:0.7rem; font-weight:800;">◐ HE Parcial (${qtdAprov} Aprov • ${qtdRec} Rec)</span>`;
-        }
-        if (itens.length > 0 && qtdPend > 0 && (qtdAprov > 0 || qtdRec > 0)) {
-            return `<span style="display:inline-flex; align-items:center; gap:4px; padding:3px 9px; border-radius:999px; background:#fef3c7; border:1px solid #fcd34d; color:#b45309; font-size:0.7rem; font-weight:800;">⏳ HE (${qtdPend} Pend • ${qtdAprov} Aprov • ${qtdRec} Rec)</span>`;
-        }
-        const st = (solHe.status || "PENDENTE").toUpperCase();
-        if (st === "APROVADA") {
-            return `<span style="display:inline-flex; align-items:center; gap:4px; padding:3px 9px; border-radius:999px; background:#dcfce7; border:1px solid #86efac; color:#15803d; font-size:0.7rem; font-weight:800;">✓ HE Aprovada (${solHe.qtd_horas_extras})</span>`;
-        }
-        if (st === "RECUSADA") {
-            return `<span style="display:inline-flex; align-items:center; gap:4px; padding:3px 9px; border-radius:999px; background:#fee2e2; border:1px solid #fca5a5; color:#b91c1c; font-size:0.7rem; font-weight:800;">✕ HE Recusada (${solHe.qtd_horas_extras})</span>`;
-        }
-        return `<span style="display:inline-flex; align-items:center; gap:4px; padding:3px 9px; border-radius:999px; background:#fef3c7; border:1px solid #fcd34d; color:#b45309; font-size:0.7rem; font-weight:800;">⏳ HE Solicitada (${solHe.qtd_horas_extras})</span>`;
+        return `
+            <div style="display:flex; flex-direction:column; gap:5px; width:100%;">
+                ${itens.map((it, idx) => {
+                    const num = String(it.numero || String(idx + 1).padStart(2, "0")).padStart(2, "0");
+                    const stItem = (it.status || "PENDENTE").toUpperCase();
+                    if (stItem === "APROVADA") {
+                        return `<span class="status-pill pill-analisada" style="justify-content:space-between; width:100%;"><span>Solicitação ${_escaparHtmlProg(num)}</span><strong>Aprovada</strong></span>`;
+                    }
+                    if (stItem === "RECUSADA") {
+                        return `<span class="status-pill pill-expirado" style="justify-content:space-between; width:100%;"><span>Solicitação ${_escaparHtmlProg(num)}</span><strong>Recusada</strong></span>`;
+                    }
+                    return `<span class="status-pill pill-pendente" style="justify-content:space-between; width:100%;"><span>Solicitação ${_escaparHtmlProg(num)}</span><strong>Em Análise</strong></span>`;
+                }).join("")}
+            </div>
+        `;
     }
 
     function renderizarBentoRelatoriosProg(lista, temFiltroAtivo = false) {
@@ -2460,18 +2323,18 @@
                         return `
                             <div class="prog-bento-card" onclick="abrirModalDetalheRelatorioProg(${idxReal})">
                                 <div class="prog-bento-top">
-                                    <span class="prog-bento-date">${r.data_br}</span>
-                                    <span class="prog-bento-turno ${isNoturno ? "turno-noturno" : "turno-diurno"}">${turnoNorm}</span>
+                                    <span class="prog-bento-date">${_escaparHtmlProg(r.data_br)}</span>
+                                    <span class="prog-bento-turno ${isNoturno ? "turno-noturno" : "turno-diurno"}">${_escaparHtmlProg(turnoNorm)}</span>
                                 </div>
 
-                                <div class="prog-bento-unidade">${r.nome_unidade}</div>
+                                <div class="prog-bento-unidade">${_escaparHtmlProg(r.nome_unidade)}</div>
 
                                 ${seloHeHtml ? `<div>${seloHeHtml}</div>` : ""}
 
                                 <div class="prog-bento-metrics">
                                     <div>
                                         <small>Quadro Colaboradores</small>
-                                        <strong>${r.qtd_efetivos} colab.</strong>
+                                        <strong>${Number(r.qtd_efetivos)} colab.</strong>
                                     </div>
                                     <div>
                                         <small>Ocupação</small>
@@ -2496,11 +2359,11 @@
                                     <line x1="8" y1="2" x2="8" y2="6"></line>
                                     <line x1="3" y1="10" x2="21" y2="10"></line>
                                 </svg>
-                                <span>${pasta.data_br}</span>
+                                <span>${_escaparHtmlProg(pasta.data_br)}</span>
                             </div>
 
                             <div class="pasta-data-body">
-                                <button type="button" class="pasta-data-header" onclick="togglePastaDataProg('${pasta.data_chave}')">
+                                <button type="button" class="pasta-data-header" onclick="togglePastaDataProg('${_escaparHtmlProg(pasta.data_chave)}')">
                                     <div class="pasta-header-left">
                                         <div class="pasta-folder-icon">
                                             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
@@ -2508,8 +2371,8 @@
                                             </svg>
                                         </div>
                                         <div>
-                                            <div class="pasta-data-titulo">Relatórios de ${pasta.data_br}</div>
-                                            <div class="pasta-data-sub">${resumoTurnos || "Programação Assistencial"}</div>
+                                            <div class="pasta-data-titulo">Relatórios de ${_escaparHtmlProg(pasta.data_br)}</div>
+                                            <div class="pasta-data-sub">${_escaparHtmlProg(resumoTurnos || "Programação Assistencial")}</div>
                                         </div>
                                     </div>
 
@@ -2566,8 +2429,8 @@
                                 ${isEmp ? `↗ EMPRÉSTIMO (-${rem.quantidade})` : `↙ RECEBIMENTO (+${rem.quantidade})`}
                             </span>
                             <div class="prog-rem-dest">
-                                <strong>${isEmp ? "Destino" : "Origem"}:</strong> ${rem.unidade_contraparte} ${tagInt}
-                                ${rem.justificativa ? `<span style="display:block; font-size:0.75rem; color:#64748b;">Motivo: ${rem.justificativa}</span>` : ""}
+                                <strong>${isEmp ? "Destino" : "Origem"}:</strong> ${_escaparHtmlProg(rem.unidade_contraparte)} ${tagInt}
+                                ${rem.justificativa ? `<span style="display:block; font-size:0.75rem; color:#64748b;">Motivo: ${_escaparHtmlProg(rem.justificativa)}</span>` : ""}
                             </div>
                         </div>
                     </div>
@@ -2603,19 +2466,23 @@
             const corBorda = isParcial ? "#93c5fd" : (st === "APROVADA" ? "#86efac" : (st === "RECUSADA" ? "#fca5a5" : "#fcd34d"));
             const corTitulo = isParcial ? "#1e40af" : (st === "APROVADA" ? "#15803d" : (st === "RECUSADA" ? "#b91c1c" : "#b45309"));
             const statusLbl = isParcial
-                ? `◐ PARCIAL (${qtdAprov} APROVADA • ${qtdRec} RECUSADA)`
-                : (st === "APROVADA" ? "✓ APROVADA" : (st === "RECUSADA" ? "✕ RECUSADA" : "⏳ AGUARDANDO APROVAÇÃO"));
+                ? `${qtdAprov} APROVADA • ${qtdRec} RECUSADA`
+                : (st === "APROVADA" ? "APROVADA" : (st === "RECUSADA" ? "RECUSADA" : "EM ANÁLISE"));
 
-            const itensDetalhadosHtml = itensHe.map(j => {
+            const itensDetalhadosHtml = itensHe.map((j, idxJ) => {
+                const numItem = String(j.numero || String(idxJ + 1).padStart(2, "0")).padStart(2, "0");
                 const stJ = (j.status || "PENDENTE").toUpperCase();
                 const badgeJ = stJ === "APROVADA"
-                    ? '<span style="font-size:0.71rem; font-weight:800; color:#15803d;">✓ Aprovada</span>'
+                    ? '<span class="status-pill pill-analisada">Aprovada</span>'
                     : (stJ === "RECUSADA"
-                        ? '<span style="font-size:0.71rem; font-weight:800; color:#b91c1c;">✕ Recusada</span>'
-                        : '<span style="font-size:0.71rem; font-weight:800; color:#b45309;">⏳ Pendente</span>');
+                        ? '<span class="status-pill pill-expirado">Recusada</span>'
+                        : '<span class="status-pill pill-pendente">Em Análise</span>');
                 return `
-                    <div style="background:#ffffff; border:1px solid #cbd5e1; border-radius:8px; padding:6px 10px; margin-top:5px; display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:6px; font-size:0.79rem;">
-                        <span><strong>HE ${j.numero}:</strong> ${j.justificativa}${j.motivo_resposta ? ` <em>(${j.motivo_resposta})</em>` : ""}</span>
+                    <div style="background:#ffffff; border:1px solid #cbd5e1; border-radius:10px; padding:8px 12px; margin-top:6px; display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px; font-size:0.8rem;">
+                        <div>
+                            <strong>Solicitação ${_escaparHtmlProg(numItem)} • ${_escaparHtmlProg(j.justificativa)}</strong>
+                            ${j.motivo_resposta ? `<div style="font-size:0.73rem; color:#64748b; margin-top:2px;">Parecer: <em>${_escaparHtmlProg(j.motivo_resposta)}</em></div>` : ""}
+                        </div>
                         ${badgeJ}
                     </div>
                 `;
@@ -2625,15 +2492,15 @@
                 <div style="background:${corBg}; border:1.5px solid ${corBorda}; border-radius:14px; padding:14px 16px;">
                     <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px; margin-bottom:6px;">
                         <span style="font-size:0.74rem; font-weight:800; text-transform:uppercase; letter-spacing:0.04em; color:${corTitulo};">
-                            🕒 Solicitação de Hora Extra (${solHe.qtd_horas_extras} func.)
+                            Solicitação de Hora Extra (${solHe.qtd_horas_extras} func.)
                         </span>
                         <span style="font-size:0.72rem; font-weight:900; color:${corTitulo};">${statusLbl}</span>
                     </div>
                     <div style="font-size:0.83rem; color:#1e293b; line-height:1.45;">
-                        <strong>Solicitado para:</strong> ${solHe.aprovador_nome}
+                        <strong>Aprovador destinatário:</strong> ${_escaparHtmlProg(solHe.aprovador_nome)}
                     </div>
                     ${itensDetalhadosHtml}
-                    ${solHe.respondido_por ? `<div style="font-size:0.75rem; color:#475569; margin-top:6px;">Última resposta por <strong>${solHe.respondido_por}</strong> em ${solHe.respondido_em}</div>` : ""}
+                    ${solHe.respondido_por ? `<div style="font-size:0.75rem; color:#475569; margin-top:6px;">Última resposta por <strong>${_escaparHtmlProg(solHe.respondido_por)}</strong> em ${_escaparHtmlProg(solHe.respondido_em)}</div>` : ""}
                 </div>
             `;
         } else if (parsedObs.horaExtra || parsedObs.movimentacoes) {
@@ -2642,24 +2509,24 @@
                     <div style="font-size:0.74rem; font-weight:800; text-transform:uppercase; letter-spacing:0.04em; color:#1e40af; margin-bottom:8px;">
                         Solicitações e Justificativas Registradas
                     </div>
-                    ${parsedObs.horaExtra ? `<div style="font-size:0.84rem; color:#1e3a8a; margin-bottom:${parsedObs.movimentacoes ? "8px" : "0"}; line-height:1.45;"><strong>🕒 ${parsedObs.horaExtra}</strong></div>` : ""}
-                    ${parsedObs.movimentacoes ? `<div style="font-size:0.82rem; color:#1e40af; line-height:1.45;"><strong>⇄ Detalhe das Movimentações:</strong> ${parsedObs.movimentacoes}</div>` : ""}
+                    ${parsedObs.horaExtra ? `<div style="font-size:0.84rem; color:#1e3a8a; margin-bottom:${parsedObs.movimentacoes ? "8px" : "0"}; line-height:1.45;"><strong>${_escaparHtmlProg(parsedObs.horaExtra)}</strong></div>` : ""}
+                    ${parsedObs.movimentacoes ? `<div style="font-size:0.82rem; color:#1e40af; line-height:1.45;"><strong>Detalhe das Movimentações:</strong> ${_escaparHtmlProg(parsedObs.movimentacoes)}</div>` : ""}
                 </div>
             `;
         }
 
         const textoObsLivre = parsedObs.obsLivre.length
-            ? parsedObs.obsLivre.join(" • ")
+            ? _escaparHtmlProg(parsedObs.obsLivre.join(" • "))
             : "Nenhuma observação adicional registrada pelo gestor.";
 
         const condutaGestorHtml = r.conduta_assistencial
             ? `<div style="padding: 13px 16px; border-radius: 14px; background: #eff6ff; border: 1.5px solid #93c5fd; font-size: 0.84rem; color: #1e3a8a; line-height: 1.5;">
                    <div style="font-size:0.72rem; font-weight:800; text-transform:uppercase; letter-spacing:0.04em; color:#1d4ed8; margin-bottom:4px;">
-                       ✓ Conduta Aplicada
+                       Conduta Aplicada
                    </div>
-                   <div><strong>Ocorrência:</strong> ${(r.conduta_assistencial.ocorrencias_lista || []).join(" + ")}</div>
-                   <div><strong>Conduta:</strong> ${r.conduta_assistencial.resumo_completo}</div>
-                   <div style="font-size:0.74rem; color:#475569; margin-top:4px;">Registrado por ${r.conduta_assistencial.registrado_por} em ${r.conduta_assistencial.atualizado_em}</div>
+                   <div><strong>Ocorrência:</strong> ${_escaparHtmlProg((r.conduta_assistencial.ocorrencias_lista || []).join(" + "))}</div>
+                   <div><strong>Conduta:</strong> ${_escaparHtmlProg(r.conduta_assistencial.resumo_completo)}</div>
+                   <div style="font-size:0.74rem; color:#475569; margin-top:4px;">Registrado por ${_escaparHtmlProg(r.conduta_assistencial.registrado_por)} em ${_escaparHtmlProg(r.conduta_assistencial.atualizado_em)}</div>
                </div>`
             : "";
 
@@ -2667,7 +2534,7 @@
             <div style="display:flex; flex-direction:column; gap:16px;">
                 <div style="background:#f0fdf4; border:1px solid #bbf7d0; border-radius:14px; padding:12px 16px;">
                     <span style="display:block; font-size:0.7rem; font-weight:800; text-transform:uppercase; color:#047857;">Enfermeiro(a) Responsável</span>
-                    <strong style="display:block; font-size:0.9rem; color:#0f172a; margin-top:2px;">${parsedObs.enfermeiro || "--"}</strong>
+                    <strong style="display:block; font-size:0.9rem; color:#0f172a; margin-top:2px;">${_escaparHtmlProg(parsedObs.enfermeiro || "--")}</strong>
                 </div>
 
                 <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:14px; padding:14px 16px;">

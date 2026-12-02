@@ -1,69 +1,72 @@
 <section id="aba-solicitacoes-he" class="tab-content">
-    <div class="panel-card" style="padding: 22px 24px;">
-        <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:14px; padding-bottom:16px; border-bottom:1px solid #e2e8f0;">
-            <div>
-                <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
-                    <h2 class="panel-title" style="margin-bottom:0;">Solicitações de Hora Extra</h2>
-                    <span style="display:inline-flex; align-items:center; gap:6px; padding:3px 10px; border-radius:999px; background:#ecfdf5; border:1px solid #a7f3d0; color:#047857; font-size:0.71rem; font-weight:800;">
-                        <span style="width:7px; height:7px; border-radius:50%; background:#10b981;"></span>
-                        <span>Tempo real ativo</span>
-                    </span>
-                </div>
-                <div style="font-size:0.82rem; color:#64748b; margin-top:4px;">
-                    Aprove ou recuse cada hora extra individualmente ou em lote por unidade e turno
-                </div>
+    <section class="premium-kpi-panel" style="border-top: 4px solid #1e3a8a;">
+        <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:10px;">
+            <div class="premium-kpi-header" style="margin-bottom:0; color:#1e3a8a;">
+                Solicitações de Hora Extra • Quantidade de Horas
             </div>
+            <span class="sol-he-live-pill">
+                <span class="sol-he-live-dot"></span>
+                <span>Tempo real ativo</span>
+            </span>
+        </div>
 
-            <div style="display:flex; flex-wrap:wrap; align-items:center; gap:10px;">
-                <label style="display:inline-flex; align-items:center; gap:7px; padding:7px 13px; border-radius:999px; background:#eff6ff; border:1.5px solid #93c5fd; color:#1e3a8a; font-size:0.8rem; font-weight:800; cursor:pointer;">
-                    <input type="checkbox" id="chk-sol-he-minhas" onchange="carregarSolicitacoesHoraExtraRoot()">
-                    <span>Direcionadas ao meu perfil</span>
-                </label>
+        <div class="premium-kpi-rings">
+            <div class="premium-kpi-ring-card ring-pendente">
+                <span class="premium-kpi-num" id="sol-he-kpi-pend">0</span>
+                <span class="premium-kpi-lbl">HE em Análise</span>
+            </div>
+            <div class="premium-kpi-ring-card ring-info">
+                <span class="premium-kpi-num" id="sol-he-kpi-minhas">0</span>
+                <span class="premium-kpi-lbl">Pendentes p/ Mim</span>
+            </div>
+            <div class="premium-kpi-ring-card ring-analisada">
+                <span class="premium-kpi-num" id="sol-he-kpi-aprov">0</span>
+                <span class="premium-kpi-lbl">HE Aprovadas</span>
+            </div>
+            <div class="premium-kpi-ring-card ring-neutro">
+                <span class="premium-kpi-num" id="sol-he-kpi-rec">0</span>
+                <span class="premium-kpi-lbl">HE Recusadas</span>
+            </div>
+        </div>
+        <div class="premium-kpi-footer-pill">Controle Individual de Horas Extras • FUNFARME</div>
+    </section>
 
-                <select id="sel-sol-he-status" class="select-control" style="width:175px;" onchange="carregarSolicitacoesHoraExtraRoot()">
-                    <option value="PENDENTE" selected>Com HE Pendente</option>
-                    <option value="APROVADA">Com HE Aprovada</option>
-                    <option value="RECUSADA">Com HE Recusada</option>
-                    <option value="TODOS">Todas</option>
-                </select>
-
-                <button type="button" class="btn btn-outline btn-sm" onclick="carregarSolicitacoesHoraExtraRoot()">
-                    Atualizar
-                </button>
+    <div class="sol-he-toolbar">
+        <div class="sol-he-title-wrap">
+            <div class="sol-he-title-row">
+                <h2 class="panel-title" style="margin-bottom:0;">Fila de Aprovação</h2>
+            </div>
+            <div class="sol-he-subtitle">
+                Aprove ou recuse cada solicitação individualmente por turno e centro de custo
             </div>
         </div>
 
-        <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(185px, 1fr)); gap:12px; margin:16px 0 20px 0;">
-            <div style="background:#fffbeb; border:1px solid #fde68a; border-radius:12px; padding:12px 14px;">
-                <span style="display:block; font-size:0.72rem; font-weight:800; text-transform:uppercase; color:#b45309;">Horas Extras Pendentes</span>
-                <strong id="sol-he-kpi-pend" style="font-size:1.5rem; font-weight:900; color:#92400e;">0</strong>
-                <span style="display:block; font-size:0.71rem; color:#92400e; margin-top:2px;">Total geral aguardando</span>
-            </div>
-            <div style="background:#eff6ff; border:1px solid #bfdbfe; border-radius:12px; padding:12px 14px;">
-                <span style="display:block; font-size:0.72rem; font-weight:800; text-transform:uppercase; color:#1e40af;">Pendentes p/ Mim</span>
-                <strong id="sol-he-kpi-minhas" style="font-size:1.5rem; font-weight:900; color:#1d4ed8;">0</strong>
-                <span style="display:block; font-size:0.71rem; color:#1e40af; margin-top:2px;">Horas extras direcionadas</span>
-            </div>
-            <div style="background:#f0fdf4; border:1px solid #bbf7d0; border-radius:12px; padding:12px 14px;">
-                <span style="display:block; font-size:0.72rem; font-weight:800; text-transform:uppercase; color:#15803d;">Horas Extras Aprovadas</span>
-                <strong id="sol-he-kpi-aprov" style="font-size:1.5rem; font-weight:900; color:#166534;">0</strong>
-                <span style="display:block; font-size:0.71rem; color:#15803d; margin-top:2px;">Vagas autorizadas</span>
-            </div>
-            <div style="background:#fef2f2; border:1px solid #fecaca; border-radius:12px; padding:12px 14px;">
-                <span style="display:block; font-size:0.72rem; font-weight:800; text-transform:uppercase; color:#b91c1c;">Horas Extras Recusadas</span>
-                <strong id="sol-he-kpi-rec" style="font-size:1.5rem; font-weight:900; color:#991b1b;">0</strong>
-                <span style="display:block; font-size:0.71rem; color:#b91c1c; margin-top:2px;">Vagas negadas</span>
-            </div>
-        </div>
+        <div class="sol-he-filters">
+            <label class="sol-he-check-pill">
+                <input type="checkbox" id="chk-sol-he-minhas" onchange="carregarSolicitacoesHoraExtraRoot()">
+                <span>Direcionadas a mim</span>
+            </label>
 
-        <div id="lista-solicitacoes-he-container" style="display:flex; flex-direction:column; gap:12px;">
-            <div style="text-align:center; padding:32px; color:#64748b;">Carregando solicitações...</div>
+            <select id="sel-sol-he-status" class="select-control" style="width:175px;" onchange="carregarSolicitacoesHoraExtraRoot()">
+                <option value="PENDENTE" selected>Em Análise</option>
+                <option value="APROVADA">Aprovadas</option>
+                <option value="RECUSADA">Recusadas</option>
+                <option value="TODOS">Todas</option>
+            </select>
+
+            <button type="button" class="btn btn-outline btn-sm" onclick="carregarSolicitacoesHoraExtraRoot()">
+                Atualizar
+            </button>
         </div>
+    </div>
+
+    <div id="lista-solicitacoes-he-container" class="sol-he-grid">
+        <div style="grid-column:1/-1; text-align:center; padding:32px; color:#64748b;">Carregando solicitações...</div>
     </div>
 </section>
 
 <div id="modal-responder-sol-he" class="modal-backdrop modal-top">
-    <div class="modal-card" style="max-width:480px;" onclick="event.stopPropagation()">
+    <div class="modal-card" style="max-width:460px;" onclick="event.stopPropagation()">
         <div class="modal-header">
             <div>
                 <h3 id="resp-sol-he-titulo">Responder Solicitação</h3>
@@ -78,12 +81,12 @@
             <input type="hidden" id="resp-sol-he-item-numero">
 
             <div class="field-group" style="margin-bottom:0;">
-                <label for="resp-sol-he-motivo">Observação / Parecer (opcional)</label>
+                <label for="resp-sol-he-motivo">Parecer / Observação (opcional)</label>
                 <textarea
                     id="resp-sol-he-motivo"
                     class="textarea-control"
                     style="min-height:80px;"
-                    placeholder="Ex: Aprovado para cobertura de ausência no plantão..."
+                    placeholder="Informe um parecer opcional para o gestor..."
                 ></textarea>
             </div>
 
@@ -99,6 +102,22 @@
     let _timerRealtimeSolHE = null;
     let _ultimoHashSolHE = "";
 
+    function _escaparHtmlSolHE(texto) {
+        return String(texto ?? "")
+            .replace(/&/g, "&amp;")
+            .replace(/</g, "&lt;")
+            .replace(/>/g, "&gt;")
+            .replace(/"/g, "&quot;")
+            .replace(/'/g, "&#39;");
+    }
+
+    function _escaparAtributoJsSolHE(texto) {
+        return String(texto ?? "")
+            .replace(/\\/g, "\\\\")
+            .replace(/'/g, "\\'")
+            .replace(/"/g, "&quot;");
+    }
+
     async function carregarSolicitacoesHoraExtraRoot(silencioso = false) {
         const container = document.getElementById("lista-solicitacoes-he-container");
         if (!container) return;
@@ -107,24 +126,38 @@
         const minhas = document.getElementById("chk-sol-he-minhas")?.checked ? "1" : "0";
 
         if (!silencioso) {
-            container.innerHTML = '<div style="text-align:center; padding:32px; color:#64748b;">Carregando solicitações...</div>';
+            container.innerHTML = '<div style="grid-column:1/-1; text-align:center; padding:32px; color:#64748b;">Carregando solicitações...</div>';
         }
 
         try {
-            const res = await fetch(`/api/root/solicitacoes-hora-extra?status=${encodeURIComponent(status)}&minhas=${minhas}`, { cache: "no-store" });
+            const res = await fetch(
+                `/api/root/solicitacoes-hora-extra?status=${encodeURIComponent(status)}&minhas=${minhas}`,
+                { cache: "no-store" }
+            );
+            if (!res.ok) {
+                if (!silencioso) {
+                    container.innerHTML = `<div style="grid-column:1/-1; text-align:center; padding:24px; color:#dc2626;">Erro HTTP ${res.status} ao carregar solicitações.</div>`;
+                }
+                return;
+            }
             const d = await res.json();
             if (!d.sucesso) {
                 if (!silencioso) {
-                    container.innerHTML = `<div style="text-align:center; padding:24px; color:#dc2626;">${d.mensagem}</div>`;
+                    container.innerHTML = `<div style="grid-column:1/-1; text-align:center; padding:24px; color:#dc2626;">${_escaparHtmlSolHE(d.mensagem)}</div>`;
                 }
                 return;
             }
 
             const r = d.resumo || {};
-            document.getElementById("sol-he-kpi-pend").innerText = r.pendentes ?? 0;
-            document.getElementById("sol-he-kpi-minhas").innerText = r.minhas_pendentes ?? 0;
-            document.getElementById("sol-he-kpi-aprov").innerText = r.aprovadas ?? 0;
-            document.getElementById("sol-he-kpi-rec").innerText = r.recusadas ?? 0;
+            const elPend = document.getElementById("sol-he-kpi-pend");
+            const elMinhas = document.getElementById("sol-he-kpi-minhas");
+            const elAprov = document.getElementById("sol-he-kpi-aprov");
+            const elRec = document.getElementById("sol-he-kpi-rec");
+
+            if (elPend) elPend.innerText = r.pendentes ?? 0;
+            if (elMinhas) elMinhas.innerText = r.minhas_pendentes ?? 0;
+            if (elAprov) elAprov.innerText = r.aprovadas ?? 0;
+            if (elRec) elRec.innerText = r.recusadas ?? 0;
 
             if (typeof atualizarBadgeNavSolicitacoesHE === "function") {
                 atualizarBadgeNavSolicitacoesHE(r.pendentes ?? 0);
@@ -138,7 +171,7 @@
             _ultimoHashSolHE = novoHash;
 
             if (!lista.length) {
-                container.innerHTML = '<div style="text-align:center; padding:32px; color:#64748b;">Nenhuma solicitação encontrada para este filtro.</div>';
+                container.innerHTML = '<div style="grid-column:1/-1; text-align:center; padding:36px; color:#64748b; background:#ffffff; border:1px solid #e2e8f0; border-radius:16px;">Nenhuma solicitação de hora extra encontrada para este filtro.</div>';
                 return;
             }
 
@@ -147,51 +180,56 @@
                 const qtdAprov = Number(s.qtd_aprovadas_item || 0);
                 const qtdRec = Number(s.qtd_recusadas_item || 0);
 
-                let badgeSt = '<span class="status-pill pill-pendente">⏳ Pendente</span>';
+                let badgeSt = '<span class="status-pill pill-pendente">Em Análise</span>';
                 if (qtdPend === 0 && qtdAprov > 0 && qtdRec > 0) {
-                    badgeSt = `<span class="status-pill" style="background:#dbeafe; color:#1e40af; border:1px solid #93c5fd;">◐ Parcial (${qtdAprov} Aprov • ${qtdRec} Rec)</span>`;
+                    badgeSt = `<span class="status-pill" style="background:#dbeafe; color:#1e40af; border:1px solid #93c5fd;">${qtdAprov} Aprov • ${qtdRec} Rec</span>`;
                 } else if (qtdPend === 0 && qtdAprov > 0) {
-                    badgeSt = '<span class="status-pill pill-analisada">✓ Aprovada</span>';
+                    badgeSt = '<span class="status-pill pill-analisada">Aprovada</span>';
                 } else if (qtdPend === 0 && qtdRec > 0) {
-                    badgeSt = '<span class="status-pill pill-expirado">✕ Recusada</span>';
+                    badgeSt = '<span class="status-pill pill-expirado">Recusada</span>';
                 } else if (qtdPend > 0 && (qtdAprov > 0 || qtdRec > 0)) {
-                    badgeSt = `<span class="status-pill pill-pendente">⏳ ${qtdPend} Pend • ${qtdAprov} Aprov • ${qtdRec} Rec</span>`;
+                    badgeSt = `<span class="status-pill pill-pendente">${qtdAprov} Aprov • ${qtdPend} Análise</span>`;
                 }
 
-                const tagDirecionada = s.direcionada_a_mim
-                    ? '<span style="padding:3px 9px; border-radius:999px; background:#dbeafe; color:#1e40af; font-size:0.7rem; font-weight:800;">Direcionada a você</span>'
-                    : '';
-
-                const unidadeEsc = s.nome_unidade.replace(/'/g, "\\'");
+                const unidadeAttr = _escaparAtributoJsSolHE(s.nome_unidade);
+                const unidadeHtml = _escaparHtmlSolHE(s.nome_unidade);
+                const dataBrHtml = _escaparHtmlSolHE(s.data_br);
+                const turnoHtml = _escaparHtmlSolHE(s.turno);
+                const solicitanteHtml = `${_escaparHtmlSolHE(s.solicitante_cracha)} - ${_escaparHtmlSolHE(s.solicitante_nome)}`;
+                const aprovadorHtml = _escaparHtmlSolHE(s.aprovador_nome);
 
                 const justsHtml = (s.justificativas || []).map(j => {
                     const stItem = (j.status || "PENDENTE").toUpperCase();
-                    const corBg = stItem === "APROVADA" ? "#f0fdf4" : (stItem === "RECUSADA" ? "#fef2f2" : "#f8fafc");
-                    const corBorda = stItem === "APROVADA" ? "#86efac" : (stItem === "RECUSADA" ? "#fca5a5" : "#cbd5e1");
-
+                    const numItem = String(j.numero || "01").padStart(2, "0");
+                    const numItemAttr = _escaparAtributoJsSolHE(numItem);
                     let controleItemHtml = "";
+
                     if (stItem === "PENDENTE") {
                         controleItemHtml = `
-                            <div style="display:flex; align-items:center; gap:6px; flex-shrink:0;">
-                                <button type="button" class="btn btn-success btn-sm" style="padding:4px 10px; font-size:0.74rem;" onclick="abrirModalResponderSolHE(${s.id}, 'APROVADA', '${unidadeEsc}', 1, '${j.numero}')">
-                                    ✓ Aprovar
+                            <div class="sol-he-item-actions">
+                                <button type="button" class="sol-he-btn-mini aprovar" onclick="abrirModalResponderSolHE(${Number(s.id)}, 'APROVADA', '${unidadeAttr}', 1, '${numItemAttr}')">
+                                    Aprovar
                                 </button>
-                                <button type="button" class="btn btn-danger btn-sm" style="padding:4px 10px; font-size:0.74rem;" onclick="abrirModalResponderSolHE(${s.id}, 'RECUSADA', '${unidadeEsc}', 1, '${j.numero}')">
-                                    ✕ Recusar
+                                <button type="button" class="sol-he-btn-mini recusar" onclick="abrirModalResponderSolHE(${Number(s.id)}, 'RECUSADA', '${unidadeAttr}', 1, '${numItemAttr}')">
+                                    Recusar
                                 </button>
                             </div>
                         `;
                     } else if (stItem === "APROVADA") {
-                        controleItemHtml = `<span style="font-size:0.73rem; font-weight:800; color:#15803d; white-space:nowrap;">✓ Aprovada${j.respondido_por ? ` • ${j.respondido_por}` : ""}</span>`;
+                        controleItemHtml = `<span class="status-pill pill-analisada">Aprovada</span>`;
                     } else {
-                        controleItemHtml = `<span style="font-size:0.73rem; font-weight:800; color:#b91c1c; white-space:nowrap;">✕ Recusada${j.respondido_por ? ` • ${j.respondido_por}` : ""}</span>`;
+                        controleItemHtml = `<span class="status-pill pill-expirado">Recusada</span>`;
                     }
 
+                    const detalheResp = stItem !== "PENDENTE" && j.respondido_por
+                        ? `<div class="sol-he-item-sub">Por ${_escaparHtmlSolHE(j.respondido_por)} em ${_escaparHtmlSolHE(j.respondido_em || "")}${j.motivo_resposta ? ` • "${_escaparHtmlSolHE(j.motivo_resposta)}"` : ""}</div>`
+                        : "";
+
                     return `
-                        <div style="background:${corBg}; border:1px solid ${corBorda}; border-radius:10px; padding:8px 12px; display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px;">
-                            <div style="font-size:0.81rem; color:#1e293b;">
-                                <strong>HE ${j.numero}:</strong> ${j.justificativa}
-                                ${j.motivo_resposta ? `<span style="display:block; font-size:0.73rem; color:#64748b; margin-top:2px;">Parecer: <em>${j.motivo_resposta}</em></span>` : ""}
+                        <div class="sol-he-item-row st-${stItem}">
+                            <div class="sol-he-item-info">
+                                <div class="sol-he-item-title">Solicitação ${_escaparHtmlSolHE(numItem)} • ${_escaparHtmlSolHE(j.justificativa)}</div>
+                                ${detalheResp}
                             </div>
                             ${controleItemHtml}
                         </div>
@@ -200,53 +238,46 @@
 
                 const acoesLoteHtml = qtdPend > 1
                     ? `
-                        <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:10px; padding-top:10px; border-top:1px dashed #cbd5e1;">
-                            <button type="button" class="btn btn-success btn-sm" onclick="abrirModalResponderSolHE(${s.id}, 'APROVADA', '${unidadeEsc}', ${qtdPend}, '')">
-                                ✓ Aprovar Todas (${qtdPend})
+                        <div class="sol-he-batch-bar">
+                            <button type="button" class="sol-he-btn-mini aprovar" onclick="abrirModalResponderSolHE(${Number(s.id)}, 'APROVADA', '${unidadeAttr}', ${qtdPend}, '')">
+                                Aprovar Todas (${qtdPend})
                             </button>
-                            <button type="button" class="btn btn-danger btn-sm" onclick="abrirModalResponderSolHE(${s.id}, 'RECUSADA', '${unidadeEsc}', ${qtdPend}, '')">
-                                ✕ Recusar Todas (${qtdPend})
+                            <button type="button" class="sol-he-btn-mini recusar" onclick="abrirModalResponderSolHE(${Number(s.id)}, 'RECUSADA', '${unidadeAttr}', ${qtdPend}, '')">
+                                Recusar Todas (${qtdPend})
                             </button>
                         </div>
                     `
                     : "";
 
                 return `
-                    <div style="background:#ffffff; border:1.5px solid ${s.direcionada_a_mim ? "#93c5fd" : "#e2e8f0"}; border-radius:14px; padding:16px 18px;">
-                        <div style="display:flex; align-items:flex-start; justify-content:space-between; flex-wrap:wrap; gap:10px; margin-bottom:8px;">
+                    <article class="sol-he-card ${s.direcionada_a_mim ? "is-mine" : ""}">
+                        <div class="sol-he-card-top">
                             <div>
-                                <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-                                    <strong style="font-size:0.96rem; color:#0f172a;">${s.nome_unidade}</strong>
-                                    <span style="font-size:0.78rem; font-weight:700; color:#475569;">• ${s.data_br} (${s.turno})</span>
-                                    ${tagDirecionada}
-                                </div>
-                                <div style="font-size:0.79rem; color:#64748b; margin-top:3px;">
-                                    Solicitado por <strong>${s.solicitante_cracha} - ${s.solicitante_nome}</strong> em ${s.criado_em}
-                                </div>
+                                <div class="sol-he-unit-name">${unidadeHtml}</div>
+                                <div class="sol-he-meta-line">${dataBrHtml} • ${turnoHtml} • Solicitante: ${solicitanteHtml}</div>
                             </div>
-                            <div style="display:flex; align-items:center; gap:8px;">
-                                <span style="padding:4px 11px; border-radius:999px; background:#eff6ff; border:1px solid #bfdbfe; color:#1d4ed8; font-size:0.78rem; font-weight:900;">
-                                    ${s.qtd_horas_extras} ${s.qtd_horas_extras === 1 ? "Hora Extra" : "Horas Extras"}
-                                </span>
+                            <div class="sol-he-badges">
+                                <span class="sol-he-qty-pill">${Number(s.qtd_horas_extras)} ${Number(s.qtd_horas_extras) === 1 ? "Hora Extra" : "Horas Extras"}</span>
                                 ${badgeSt}
                             </div>
                         </div>
 
-                        <div style="font-size:0.81rem; color:#1e293b; margin-bottom:10px;">
-                            <strong>Destinatário:</strong> ${s.aprovador_nome} (${s.grupo_label})
+                        <div class="sol-he-dest-box">
+                            <span><strong>Aprovador:</strong> ${aprovadorHtml}</span>
+                            ${s.direcionada_a_mim ? '<span class="sol-he-mine-tag">Direcionada a você</span>' : ""}
                         </div>
 
-                        <div style="display:flex; flex-direction:column; gap:7px;">
+                        <div class="sol-he-items-list">
                             ${justsHtml}
                         </div>
 
                         ${acoesLoteHtml}
-                    </div>
+                    </article>
                 `;
             }).join("");
         } catch (err) {
             if (!silencioso) {
-                container.innerHTML = '<div style="text-align:center; padding:24px; color:#dc2626;">Erro ao carregar solicitações.</div>';
+                container.innerHTML = '<div style="grid-column:1/-1; text-align:center; padding:24px; color:#dc2626;">Erro ao carregar solicitações.</div>';
             }
         }
     }
@@ -258,7 +289,7 @@
         document.getElementById("resp-sol-he-motivo").value = "";
 
         const isAprov = decisao === "APROVADA";
-        const alvoTitulo = itemNumero ? `HE ${itemNumero}` : `${qtd} ${qtd === 1 ? "Hora Extra" : "Horas Extras"}`;
+        const alvoTitulo = itemNumero ? `Solicitação ${itemNumero}` : `${qtd} ${qtd === 1 ? "Hora Extra" : "Horas Extras"}`;
         document.getElementById("resp-sol-he-titulo").innerText = isAprov ? `Aprovar ${alvoTitulo}` : `Recusar ${alvoTitulo}`;
         document.getElementById("resp-sol-he-subtitulo").innerText = `${unidade} • ${alvoTitulo}`;
 
@@ -288,7 +319,11 @@
             const res = await fetch(`/api/root/solicitacoes-hora-extra/${solId}/responder`, {
                 method: "PUT",
                 headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ decisao, motivo, item_numero: itemNumero || null }),
+                body: JSON.stringify({
+                    decisao,
+                    motivo,
+                    item_numero: itemNumero !== "" ? itemNumero : null,
+                }),
             });
             const d = await res.json();
             mostrarToast(d.mensagem, !d.sucesso);
