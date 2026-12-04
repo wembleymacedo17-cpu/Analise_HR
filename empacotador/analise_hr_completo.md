@@ -1,6 +1,6 @@
 # Contexto do Projeto: Analise_Hr (Completo)
-- **Gerado em:** 04/12/2026 09:39
-- **Total de arquivos:** 63
+- **Gerado em:** 04/12/2026 14:00
+- **Total de arquivos:** 66
 
 ## Estrutura de Diretórios
 ```text
@@ -31,9 +31,11 @@ Analise_Hr/
             └── convite.css
             └── dashboard_powerbi.css
             └── gestao_perfis.css
+            └── historico_ocorrencias.css
             └── integracao_senior.css
             └── mapa_assistencial.css
             └── programacao_assistencial.css
+            └── responsive_ui.css
             └── solicitacoes_he.css
             └── visao_global.css
         ├── html/
@@ -41,6 +43,7 @@ Analise_Hr/
             └── convite.html
             └── dashboard_powerbi.html
             └── gestao_perfis.html
+            └── historico_ocorrencias.html
             └── index.html
             └── integracao_senior.html
             └── login.html
@@ -2546,7 +2549,8 @@ def executar_sql_console():
 
 @api_bp.route('/dashboard/metricas', methods=['GET'])
 def dashboard_metricas():
-    if session.get('usuario_perfil') != 'ROOT':
+    id_user = session.get('usuario_id')
+    if not id_user or session.get('usuario_perfil') != 'ROOT':
         return jsonify({'sucesso': False, 'mensagem': 'Acesso negado.'}), 403
 
     db = get_db()
@@ -2569,7 +2573,12 @@ def dashboard_metricas():
     )
     sol_he_pendentes = sum(
         1
-        for s in db.query(SolicitacaoHoraExtra).filter(SolicitacaoHoraExtra.status == 'PENDENTE').all()
+        for s in db.query(SolicitacaoHoraExtra)
+        .filter(
+            SolicitacaoHoraExtra.status == 'PENDENTE',
+            SolicitacaoHoraExtra.aprovador_usuario_id == int(id_user),
+        )
+        .all()
         for it in _normalizar_itens_solicitacao_he(s)
         if it['status'] == 'PENDENTE'
     )
@@ -3044,36 +3053,48 @@ def salvar_programacao_assistencial():
         return jsonify({'sucesso': False, 'mensagem': f'Erro ao salvar programação: {str(e)}'}), 500
 
 
-def _normalizar_itens_solicitacao_he(sol: SolicitacaoHoraExtra) -> list[dict]:
-    """Garante que cada item de Hora Extra tenha status individual (PENDENTE, APROVADA ou RECUSADA)."""
-    justs = []
+def _normalizar_itens_solicitacao_he(sol):
+    itens = []
     if sol.justificativas_json:
         try:
-            justs = json.loads(sol.justificativas_json)
+            raw = json.loads(sol.justificativas_json)
+            if isinstance(raw, list):
+                for idx, item in enumerate(raw):
+                    if isinstance(item, dict):
+                        st = str(item.get('status') or sol.status or 'PENDENTE').strip().upper()
+                        if st not in ('PENDENTE', 'APROVADA', 'RECUSADA'):
+                            st = 'PENDENTE'
+                        itens.append({
+                            'numero': str(item.get('numero') or f"{idx + 1:02d}").strip(),
+                            'justificativa': str(item.get('justificativa') or '').strip(),
+                            'status': st,
+                            'motivo_resposta': str(item.get('motivo_resposta') or '').strip(),
+                            'conduta_recusa': str(item.get('conduta_recusa') or '').strip().upper(),
+                            'unidade_origem_remanejamento': str(item.get('unidade_origem_remanejamento') or '').strip(),
+                            'respondido_por': str(item.get('respondido_por') or '').strip(),
+                            'respondido_em': str(item.get('respondido_em') or '').strip(),
+                        })
         except Exception:
-            justs = []
+            itens = []
 
-    if not justs:
+    if not itens:
         qtd = max(1, int(sol.qtd_horas_extras or 1))
-        justs = [{'numero': f"{i:02d}", 'justificativa': 'Solicitação de cobertura'} for i in range(1, qtd + 1)]
-
-    status_pai = (sol.status or 'PENDENTE').upper()
-    itens_norm = []
-    for idx, it in enumerate(justs, start=1):
-        st_item = str(it.get('status') or '').strip().upper()
-        if st_item not in ('PENDENTE', 'APROVADA', 'RECUSADA'):
-            st_item = status_pai if status_pai in ('APROVADA', 'RECUSADA') else 'PENDENTE'
-        itens_norm.append({
-            'numero': str(it.get('numero') or f"{idx:02d}"),
-            'justificativa': str(it.get('justificativa') or '').strip(),
-            'status': st_item,
-            'motivo_resposta': str(it.get('motivo_resposta') or '').strip(),
-            'respondido_por': it.get('respondido_por'),
-            'respondido_em': it.get('respondido_em'),
-        })
-    return itens_norm
-
-
+        st_geral = str(sol.status or 'PENDENTE').strip().upper()
+        if st_geral not in ('PENDENTE', 'APROVADA', 'RECUSADA'):
+            st_geral = 'PENDENTE'
+        just_base = str(sol.justificativa or '').strip()
+        for i in range(qtd):
+            itens.append({
+                'numero': f"{i + 1:02d}",
+                'justificativa': just_base,
+                'status': st_geral,
+                'motivo_resposta': str(sol.motivo_resposta or '').strip(),
+                'conduta_recusa': '',
+                'unidade_origem_remanejamento': '',
+                'respondido_por': '',
+                'respondido_em': '',
+            })
+    return itens
 @api_bp.route('/programacao-assistencial/historico', methods=['GET'])
 def historico_programacao_assistencial():
     id_user = session.get('usuario_id')
@@ -3082,127 +3103,206 @@ def historico_programacao_assistencial():
         return jsonify({'sucesso': False, 'mensagem': 'Não autenticado.'}), 401
 
     db = get_db()
-    q = (
+    uid_int = int(id_user)
+
+    query = (
         db.query(ProgramacaoAssistencial)
         .options(
+            joinedload(ProgramacaoAssistencial.remanejamentos),
             joinedload(ProgramacaoAssistencial.gestor).joinedload(Usuario.colaborador),
-            selectinload(ProgramacaoAssistencial.remanejamentos),
+        )
+        .order_by(
+            ProgramacaoAssistencial.data_programacao.desc(),
+            ProgramacaoAssistencial.atualizado_em.desc(),
         )
     )
 
     if perfil != 'ROOT':
-        q = q.filter(ProgramacaoAssistencial.gestor_id == id_user)
-
-    rows = (
-        q.order_by(
-            ProgramacaoAssistencial.atualizado_em.desc(),
-            ProgramacaoAssistencial.data_programacao.desc(),
-            ProgramacaoAssistencial.id.desc(),
+        cc_rows = (
+            db.query(CentroCusto.codigo_cc, CentroCusto.nome)
+            .join(UsuarioCentroCusto, UsuarioCentroCusto.centro_custo_id == CentroCusto.id)
+            .filter(UsuarioCentroCusto.usuario_id == uid_int, CentroCusto.ativo.is_(True))
+            .all()
         )
-        .limit(80)
-        .all()
-    )
+        unidades_censo = [u[0] for u in db.query(CensoInternacaoUnidade.nome_unidade).all() if u[0]]
+        permitidas = set()
+        for cod_cc, nome_cc in cc_rows:
+            if nome_cc:
+                permitidas.add(nome_cc)
+                nome_norm = _normalizar_texto_setor(nome_cc)
+                for u_nome in unidades_censo:
+                    u_norm = _normalizar_texto_setor(u_nome)
+                    if nome_norm and (nome_norm == u_norm or nome_norm in u_norm or u_norm in nome_norm):
+                        permitidas.add(u_nome)
+            if cod_cc:
+                cod_str = str(cod_cc).strip()
+                for u_nome in unidades_censo:
+                    if cod_str and cod_str in str(u_nome):
+                        permitidas.add(u_nome)
 
-    prog_ids = [p.id for p in rows]
-    sols_map = {}
+        if permitidas:
+            query = query.filter(
+                or_(
+                    ProgramacaoAssistencial.nome_unidade.in_(list(permitidas)),
+                    ProgramacaoAssistencial.gestor_id == uid_int,
+                )
+            )
+        else:
+            query = query.filter(ProgramacaoAssistencial.gestor_id == uid_int)
+
+    registros = query.limit(120).all()
+    prog_ids = [r.id for r in registros]
+
+    sols_por_prog = {}
     if prog_ids:
-        sols_rows = (
+        sols = (
             db.query(SolicitacaoHoraExtra)
             .options(joinedload(SolicitacaoHoraExtra.respondido_por).joinedload(Usuario.colaborador))
             .filter(SolicitacaoHoraExtra.programacao_id.in_(prog_ids))
+            .order_by(SolicitacaoHoraExtra.id.desc())
             .all()
         )
-        for s in sols_rows:
-            justs = _normalizar_itens_solicitacao_he(s)
-            resp_nome = (
-                s.respondido_por.colaborador.nome
-                if s.respondido_por and s.respondido_por.colaborador else None
-            )
-            sols_map[s.programacao_id] = {
-                'id': s.id,
-                'grupo_aprovador': s.grupo_aprovador,
-                'aprovador_nome': s.aprovador_nome,
-                'qtd_horas_extras': len(justs),
-                'qtd_pendentes_item': sum(1 for j in justs if j['status'] == 'PENDENTE'),
-                'qtd_aprovadas_item': sum(1 for j in justs if j['status'] == 'APROVADA'),
-                'qtd_recusadas_item': sum(1 for j in justs if j['status'] == 'RECUSADA'),
-                'justificativas': justs,
-                'status': s.status,
-                'motivo_resposta': s.motivo_resposta or '',
-                'respondido_por': resp_nome,
-                'respondido_em': (s.respondido_em - timedelta(hours=3)).strftime('%d/%m/%Y %H:%M') if s.respondido_em else None,
-            }
-
-    condutas_hist_map = {}
-    if rows:
-        try:
-            cond_rows = (
-                db.query(OcorrenciaCondutaAssistencial)
-                .options(joinedload(OcorrenciaCondutaAssistencial.registrado_por).joinedload(Usuario.colaborador))
-                .filter(
-                    OcorrenciaCondutaAssistencial.nome_unidade.in_({p.nome_unidade for p in rows}),
-                    OcorrenciaCondutaAssistencial.data_programacao.in_({p.data_programacao for p in rows}),
+        for s in sols:
+            if s.programacao_id not in sols_por_prog:
+                resp_nome = ''
+                if s.respondido_por:
+                    resp_nome = (
+                        s.respondido_por.colaborador.nome
+                        if s.respondido_por.colaborador
+                        else f"Usuário #{s.respondido_por.id}"
+                    )
+                resp_em_br = (
+                    (s.respondido_em - timedelta(hours=3)).strftime('%d/%m/%Y %H:%M')
+                    if s.respondido_em
+                    else ''
                 )
-                .all()
-            )
-            for c in cond_rows:
-                condutas_hist_map[(c.nome_unidade, c.data_programacao, (c.turno or '').upper())] = _serializar_conduta_assistencial(c)
+                sols_por_prog[s.programacao_id] = {
+                    'id': s.id,
+                    'status': s.status,
+                    'qtd_horas_extras': s.qtd_horas_extras,
+                    'aprovador_nome': s.aprovador_nome,
+                    'motivo_resposta': s.motivo_resposta or '',
+                    'respondido_por': resp_nome,
+                    'respondido_em': resp_em_br,
+                    'justificativas': _normalizar_itens_solicitacao_he(s),
+                }
+
+    condutas_map = {}
+    if registros:
+        try:
+            unidades_set = list({r.nome_unidade for r in registros if r.nome_unidade})
+            datas_set = list({r.data_programacao for r in registros if r.data_programacao})
+            condutas_sql = db.execute(text("""
+                SELECT
+                    oc.id,
+                    oc.nome_unidade,
+                    oc.data_programacao,
+                    oc.turno,
+                    oc.ocorrencia_ausencia,
+                    oc.ocorrencia_cancelamento_emprestimo,
+                    oc.conduta_tipo,
+                    oc.conduta_label,
+                    oc.conduta_detalhe,
+                    oc.atualizado_em,
+                    COALESCE(c.nome, 'Administrador') AS autor_nome
+                FROM ocorrencias_condutas_assistenciais oc
+                LEFT JOIN usuarios u ON u.id = oc.registrado_por_id
+                LEFT JOIN colaboradores c ON c.id = u.colaborador_id
+                WHERE oc.nome_unidade = ANY(:unidades)
+                  AND oc.data_programacao = ANY(:datas)
+            """), {'unidades': unidades_set, 'datas': datas_set}).fetchall()
+
+            for row in condutas_sql:
+                ocorr_lista = []
+                if row.ocorrencia_ausencia:
+                    ocorr_lista.append('Ausência')
+                if row.ocorrencia_cancelamento_emprestimo:
+                    ocorr_lista.append('Cancelamento de empréstimo')
+                resumo_txt = f"{row.conduta_label} ({row.conduta_detalhe})" if row.conduta_detalhe else row.conduta_label
+                dt_fmt = (row.atualizado_em - timedelta(hours=3)).strftime('%d/%m/%Y %H:%M') if row.atualizado_em else '--'
+                chave = (row.nome_unidade, row.data_programacao, (row.turno or '').strip().upper())
+                condutas_map[chave] = {
+                    'id': row.id,
+                    'ocorrencia_ausencia': bool(row.ocorrencia_ausencia),
+                    'ocorrencia_cancelamento_emprestimo': bool(row.ocorrencia_cancelamento_emprestimo),
+                    'ocorrencias_lista': ocorr_lista,
+                    'conduta_tipo': row.conduta_tipo,
+                    'conduta_label': row.conduta_label,
+                    'conduta_detalhe': row.conduta_detalhe or '',
+                    'resumo_completo': resumo_txt,
+                    'registrado_por': row.autor_nome,
+                    'atualizado_em': dt_fmt,
+                }
         except Exception:
             db.rollback()
+            condutas_map = {}
 
-    relatorios = []
-    for p in rows:
-        detalhes_novos = []
-        if p.detalhe_colaboradores_novos:
+    payload = []
+    for r in registros:
+        gestor_nome = (
+            r.gestor.colaborador.nome
+            if (r.gestor and r.gestor.colaborador)
+            else f"Usuário #{r.gestor_id}"
+        )
+        atualizado_br = (
+            (r.atualizado_em - timedelta(hours=3)).strftime('%d/%m/%Y %H:%M')
+            if r.atualizado_em
+            else ''
+        )
+        detalhe_novos = []
+        if r.detalhe_colaboradores_novos:
             try:
-                detalhes_novos = json.loads(p.detalhe_colaboradores_novos)
+                detalhe_novos = json.loads(r.detalhe_colaboradores_novos)
             except Exception:
-                detalhes_novos = []
+                detalhe_novos = []
 
-        turno_norm = (p.turno or 'DIURNO').strip().upper()
-        relatorios.append({
-            'id': p.id,
-            'nome_unidade': p.nome_unidade,
-            'data_iso': p.data_programacao.isoformat(),
-            'data_br': p.data_programacao.strftime('%d/%m/%Y'),
-            'turno': turno_norm,
-            'qtd_programados': p.qtd_colaboradores_programados,
-            'qtd_aux_12h': p.qtd_aux_12h or p.qtd_colaboradores_programados,
-            'qtd_aux_6h_manha': p.qtd_aux_6h_manha or 0,
-            'qtd_aux_6h_tarde': p.qtd_aux_6h_tarde or 0,
-            'tem_colaboradores_novos': bool(p.tem_colaboradores_novos),
-            'qtd_colaboradores_novos': p.qtd_colaboradores_novos or 0,
-            'pacientes_colaboradores_novos': p.pacientes_colaboradores_novos or 0,
-            'detalhe_colaboradores_novos': detalhes_novos,
-            'qtd_emprestados': p.qtd_emprestados,
-            'qtd_recebidos': p.qtd_recebidos,
-            'qtd_efetivos': p.qtd_colaboradores_efetivos,
-            'leitos_fisicos': p.leitos_fisicos,
-            'leitos_bloqueados': p.leitos_bloqueados,
-            'leitos_operacionais': p.leitos_operacionais,
-            'pacientes_internados': p.pacientes_internados,
-            'leitos_vagos': p.leitos_vagos,
-            'taxa_ocupacao': float(p.taxa_ocupacao or 0),
-            'pacientes_por_colaborador': float(p.pacientes_por_colaborador or 0),
-            'leitos_por_colaborador': float(p.leitos_por_colaborador or 0),
-            'observacao': p.observacao or '',
-            'gestor_nome': p.gestor.colaborador.nome if p.gestor and p.gestor.colaborador else '--',
-            'atualizado_em': (p.atualizado_em - timedelta(hours=3)).strftime('%d/%m/%Y %H:%M') if p.atualizado_em else '--',
+        conduta_obj = condutas_map.get((r.nome_unidade, r.data_programacao, (r.turno or '').strip().upper()))
+        payload.append({
+            'id': r.id,
+            'nome_unidade': r.nome_unidade,
+            'data_iso': r.data_programacao.strftime('%Y-%m-%d'),
+            'data_br': r.data_programacao.strftime('%d/%m/%Y'),
+            'turno': r.turno,
+            'gestor_nome': gestor_nome,
+            'atualizado_em': atualizado_br,
+            'qtd_programados': r.qtd_colaboradores_programados,
+            'qtd_aux_12h': r.qtd_aux_12h or 0,
+            'qtd_aux_6h_manha': r.qtd_aux_6h_manha or 0,
+            'qtd_aux_6h_tarde': r.qtd_aux_6h_tarde or 0,
+            'qtd_emprestados': r.qtd_emprestados or 0,
+            'qtd_recebidos': r.qtd_recebidos or 0,
+            'qtd_efetivos': r.qtd_colaboradores_efetivos or 0,
+            'tem_colaboradores_novos': bool(r.tem_colaboradores_novos),
+            'qtd_colaboradores_novos': r.qtd_colaboradores_novos or 0,
+            'pacientes_colaboradores_novos': r.pacientes_colaboradores_novos or 0,
+            'detalhe_colaboradores_novos': detalhe_novos,
+            'leitos_fisicos': r.leitos_fisicos or 0,
+            'leitos_bloqueados': r.leitos_bloqueados or 0,
+            'leitos_operacionais': r.leitos_operacionais or 0,
+            'pacientes_internados': r.pacientes_internados or 0,
+            'leitos_vagos': r.leitos_vagos or 0,
+            'taxa_ocupacao': float(r.taxa_ocupacao or 0),
+            'pacientes_por_colaborador': float(r.pacientes_por_colaborador or 0),
+            'leitos_por_colaborador': float(r.leitos_por_colaborador or 0),
+            'observacao': r.observacao or '',
             'remanejamentos': [
                 {
-                    'tipo': r.tipo,
-                    'quantidade': r.quantidade,
-                    'unidade_contraparte': r.unidade_contraparte,
-                    'justificativa': r.justificativa or '',
-                    'origem_integrada': bool(r.origem_programacao_id),
+                    'id': rem.id,
+                    'tipo': rem.tipo,
+                    'quantidade': rem.quantidade,
+                    'unidade_contraparte': rem.unidade_contraparte,
+                    'justificativa': rem.justificativa or '',
+                    'origem_integrada': bool(rem.origem_programacao_id is not None or 'Recusa HE' in (rem.justificativa or '')),
                 }
-                for r in p.remanejamentos
+                for rem in (r.remanejamentos or [])
             ],
-            'solicitacao_hora_extra': sols_map.get(p.id),
-            'conduta_assistencial': condutas_hist_map.get((p.nome_unidade, p.data_programacao, turno_norm)),
+            'solicitacao_hora_extra': sols_por_prog.get(r.id),
+            'conduta_assistencial': conduta_obj,
         })
 
-    return jsonify({'sucesso': True, 'relatorios': relatorios}), 200
+    return jsonify({'sucesso': True, 'relatorios': payload}), 200
+
+
 
 
 @api_bp.route('/censo/sincronizar', methods=['POST'])
@@ -4492,129 +4592,7 @@ def gerenciar_conduta_catalogo_item_root(conduta_id):
         db.rollback()
         return jsonify({'sucesso': False, 'mensagem': f'Erro ao atualizar conduta: {str(e)}'}), 500
 
-
-@api_bp.route('/root/mapa-assistencial/ocorrencia-conduta', methods=['POST'])
-def salvar_ocorrencia_conduta_mapa():
-    """Salva ou atualiza o Registro de Ocorrência e Conduta Aplicada pelo ROOT via UPSERT direto no PostgreSQL."""
-    id_user = session.get('usuario_id')
-    if not id_user or session.get('usuario_perfil') != 'ROOT':
-        return jsonify({'sucesso': False, 'mensagem': 'Acesso negado.'}), 403
-
-    data = request.json or {}
-    nome_unidade = str(data.get('nome_unidade') or '').strip()
-    data_str = str(data.get('data_programacao') or '').strip()
-    turno = str(data.get('turno') or '').strip().upper()
-
-    ocorr_ausencia = bool(data.get('ocorrencia_ausencia'))
-    ocorr_canc_emp = bool(data.get('ocorrencia_cancelamento_emprestimo'))
-    conduta_tipo = str(data.get('conduta_tipo') or '').strip().upper()
-    setores_origem = data.get('setores_origem') or []
-    outros_texto = str(data.get('outros_texto') or '').strip()
-
-    if not nome_unidade or not data_str or turno not in ('DIURNO', 'NOTURNO'):
-        return jsonify({'sucesso': False, 'mensagem': 'Unidade, data e turno são obrigatórios.'}), 400
-
-    if not ocorr_ausencia and not ocorr_canc_emp:
-        return jsonify({'sucesso': False, 'mensagem': 'Marque pelo menos uma ocorrência.'}), 400
-
-    db = get_db()
-    try:
-        _garantir_tabela_ocorrencia_conduta(db)
-        catalogo_map = {c.codigo: c for c in _garantir_e_listar_condutas_ativas(db)}
-    except Exception as e:
-        db.rollback()
-        return jsonify({'sucesso': False, 'mensagem': f'Erro no banco: {str(e)}'}), 500
-
-    conduta_obj = catalogo_map.get(conduta_tipo)
-    if not conduta_obj:
-        return jsonify({'sucesso': False, 'mensagem': 'Selecione uma conduta válida.'}), 400
-
-    try:
-        data_prog = datetime.strptime(data_str, '%Y-%m-%d').date()
-    except ValueError:
-        return jsonify({'sucesso': False, 'mensagem': 'Data inválida.'}), 400
-
-    conduta_label = conduta_obj.nome
-    conduta_detalhe = None
-
-    if conduta_obj.tipo_complemento == 'SETORES_ORIGEM':
-        setores_limpos = [str(s).strip() for s in setores_origem if str(s).strip()]
-        if not setores_limpos:
-            return jsonify({'sucesso': False, 'mensagem': 'Selecione pelo menos um setor de origem.'}), 400
-        conduta_detalhe = f"Origem: {', '.join(setores_limpos)}"
-    elif conduta_obj.tipo_complemento == 'TEXTO_LIVRE':
-        if len(outros_texto) < 3:
-            return jsonify({'sucesso': False, 'mensagem': 'Descreva a conduta aplicada.'}), 400
-        conduta_detalhe = outros_texto
-
-    try:
-        agora_utc = datetime.now(timezone.utc)
-        db.execute(text("""
-            INSERT INTO ocorrencias_condutas_assistenciais (
-                nome_unidade, data_programacao, turno,
-                ocorrencia_ausencia, ocorrencia_cancelamento_emprestimo,
-                conduta_tipo, conduta_label, conduta_detalhe,
-                registrado_por_id, criado_em, atualizado_em
-            ) VALUES (
-                :nome_unidade, :data_programacao, :turno,
-                :ocorr_ausencia, :ocorr_canc_emp,
-                :conduta_tipo, :conduta_label, :conduta_detalhe,
-                :registrado_por_id, :agora, :agora
-            )
-            ON CONFLICT (nome_unidade, data_programacao, turno)
-            DO UPDATE SET
-                ocorrencia_ausencia = EXCLUDED.ocorrencia_ausencia,
-                ocorrencia_cancelamento_emprestimo = EXCLUDED.ocorrencia_cancelamento_emprestimo,
-                conduta_tipo = EXCLUDED.conduta_tipo,
-                conduta_label = EXCLUDED.conduta_label,
-                conduta_detalhe = EXCLUDED.conduta_detalhe,
-                registrado_por_id = EXCLUDED.registrado_por_id,
-                atualizado_em = EXCLUDED.atualizado_em
-        """), {
-            'nome_unidade': nome_unidade,
-            'data_programacao': data_prog,
-            'turno': turno,
-            'ocorr_ausencia': ocorr_ausencia,
-            'ocorr_canc_emp': ocorr_canc_emp,
-            'conduta_tipo': conduta_obj.codigo,
-            'conduta_label': conduta_label,
-            'conduta_detalhe': conduta_detalhe,
-            'registrado_por_id': int(id_user),
-            'agora': agora_utc,
-        })
-        db.commit()
-
-        ocorrencias_lista = []
-        if ocorr_ausencia:
-            ocorrencias_lista.append('Ausência')
-        if ocorr_canc_emp:
-            ocorrencias_lista.append('Cancelamento de empréstimo')
-
-        resumo_texto = f"{conduta_label} ({conduta_detalhe})" if conduta_detalhe else conduta_label
-        dt_fmt = (agora_utc - timedelta(hours=3)).strftime('%d/%m/%Y %H:%M')
-
-        return jsonify({
-            'sucesso': True,
-            'mensagem': 'Registro de ocorrência e conduta salvo com sucesso!',
-            'conduta_assistencial': {
-                'ocorrencia_ausencia': ocorr_ausencia,
-                'ocorrencia_cancelamento_emprestimo': ocorr_canc_emp,
-                'ocorrencias_lista': ocorrencias_lista,
-                'conduta_tipo': conduta_obj.codigo,
-                'conduta_label': conduta_label,
-                'conduta_detalhe': conduta_detalhe or '',
-                'resumo_completo': resumo_texto,
-                'registrado_por': session.get('usuario_nome', 'Administrador'),
-                'atualizado_em': dt_fmt,
-            },
-        }), 200
-    except Exception as e:
-        db.rollback()
-        return jsonify({'sucesso': False, 'mensagem': f'Erro ao salvar conduta: {str(e)}'}), 500
-
-
 AGRUPAMENTOS_SEED_INICIAL = [
-    # UTI
     ('UTI', 'UTI', 'HB-7º UTI GERAL I', 1),
     ('UTI', 'UTI', 'HB-7º UTI GERAL II', 2),
     ('UTI', 'UTI', 'HB-7º UTI NEURO BL B', 3),
@@ -4623,7 +4601,6 @@ AGRUPAMENTOS_SEED_INICIAL = [
     ('UTI', 'UTI', 'HB-4º UNIDADE INTENSIVA', 6),
     ('UTI', 'UTI', 'HB-7º CARDIOINTENSIVISMO', 7),
     ('UTI', 'UTI', 'HB-1º UTI CIRURGICA BLOCO D', 8),
-    # Enfermaria SUS
     ('ENFERMARIA_SUS', 'Enfermaria SUS', 'HB-2º ENFERMARIA DIP SUS', 1),
     ('ENFERMARIA_SUS', 'Enfermaria SUS', 'HB-3º BLOCO D - TRANSPLANTE', 2),
     ('ENFERMARIA_SUS', 'Enfermaria SUS', 'HB-3º ENFERMARIA SUS BL A', 3),
@@ -4640,7 +4617,6 @@ AGRUPAMENTOS_SEED_INICIAL = [
     ('ENFERMARIA_SUS', 'Enfermaria SUS', 'HB-SS-EMERG. ENFERMARIA SUS', 14),
     ('ENFERMARIA_SUS', 'Enfermaria SUS', 'HB-8º BLOCO A-ONCO CIRURGICA', 15),
     ('ENFERMARIA_SUS', 'Enfermaria SUS', 'HB-8º BLOCO A - ONCO CLINICA', 16),
-    # Enfermaria COV
     ('ENFERMARIA_COV', 'Enfermaria COV', 'HB-3º ENFERMARIA BL C', 1),
     ('ENFERMARIA_COV', 'Enfermaria COV', 'HB-5º ENFERMARIA BL C', 2),
     ('ENFERMARIA_COV', 'Enfermaria COV', 'HB-4º ENFERMARIA BL D', 3),
@@ -4648,6 +4624,7 @@ AGRUPAMENTOS_SEED_INICIAL = [
     ('ENFERMARIA_COV', 'Enfermaria COV', 'HB-8º ENFERMARIA BL C', 5),
     ('ENFERMARIA_COV', 'Enfermaria COV', 'HB-8º ENFERMARIA BL D', 6),
 ]
+
 
 
 def _garantir_e_listar_agrupamentos_mapa(db) -> list[AgrupamentoAssistencialUnidade]:
@@ -4775,14 +4752,14 @@ def listar_solicitacoes_hora_extra_root():
 
     db = get_db()
     status_filtro = str(request.args.get('status') or 'PENDENTE').strip().upper()
-    apenas_minhas = str(request.args.get('minhas') or '0').strip() == '1'
+    uid_atual = int(id_user)
 
     SolicitanteUser = aliased(Usuario)
     SolicitanteColab = aliased(Colaborador)
     RespUser = aliased(Usuario)
     RespColab = aliased(Colaborador)
 
-    q = (
+    rows = (
         db.query(
             SolicitacaoHoraExtra,
             SolicitanteColab.nome.label('solicitante_nome'),
@@ -4793,22 +4770,23 @@ def listar_solicitacoes_hora_extra_root():
         .outerjoin(SolicitanteColab, SolicitanteUser.colaborador_id == SolicitanteColab.id)
         .outerjoin(RespUser, SolicitacaoHoraExtra.respondido_por_id == RespUser.id)
         .outerjoin(RespColab, RespUser.colaborador_id == RespColab.id)
+        .filter(SolicitacaoHoraExtra.aprovador_usuario_id == uid_atual)
+        .order_by(SolicitacaoHoraExtra.criado_em.desc())
+        .limit(200)
+        .all()
     )
 
-    if apenas_minhas:
-        q = q.filter(SolicitacaoHoraExtra.aprovador_usuario_id == int(id_user))
-
-    rows = q.order_by(SolicitacaoHoraExtra.criado_em.desc()).limit(200).all()
-
-    todas_sols = db.query(SolicitacaoHoraExtra).all()
+    minhas_sols = (
+        db.query(SolicitacaoHoraExtra)
+        .filter(SolicitacaoHoraExtra.aprovador_usuario_id == uid_atual)
+        .all()
+    )
     horas_pendentes = 0
     horas_aprovadas = 0
     horas_recusadas = 0
-    horas_minhas_pendentes = 0
 
-    for s_all in todas_sols:
+    for s_all in minhas_sols:
         itens_all = _normalizar_itens_solicitacao_he(s_all)
-        eh_minha = bool(s_all.aprovador_usuario_id and int(s_all.aprovador_usuario_id) == int(id_user))
         for it in itens_all:
             if it['status'] == 'APROVADA':
                 horas_aprovadas += 1
@@ -4816,8 +4794,6 @@ def listar_solicitacoes_hora_extra_root():
                 horas_recusadas += 1
             else:
                 horas_pendentes += 1
-                if eh_minha:
-                    horas_minhas_pendentes += 1
 
     itens = []
     for sol, sol_nome, sol_cracha, resp_nome in rows:
@@ -4845,7 +4821,7 @@ def listar_solicitacoes_hora_extra_root():
             'grupo_label': 'Plantão Administrativo' if sol.grupo_aprovador == 'PLANTAO_ADM' else ('Administrador' if sol.grupo_aprovador == 'ROOT' else 'GER/COORD/SUP'),
             'aprovador_nome': sol.aprovador_nome,
             'aprovador_usuario_id': sol.aprovador_usuario_id,
-            'direcionada_a_mim': bool(sol.aprovador_usuario_id and int(sol.aprovador_usuario_id) == int(id_user)),
+            'direcionada_a_mim': True,
             'qtd_horas_extras': len(justs),
             'qtd_pendentes_item': qtd_pend_card,
             'qtd_aprovadas_item': qtd_aprov_card,
@@ -4865,7 +4841,7 @@ def listar_solicitacoes_hora_extra_root():
             'pendentes': horas_pendentes,
             'aprovadas': horas_aprovadas,
             'recusadas': horas_recusadas,
-            'minhas_pendentes': horas_minhas_pendentes,
+            'minhas_pendentes': horas_pendentes,
         }
     }), 200
 
@@ -4883,8 +4859,23 @@ def responder_solicitacao_hora_extra_root(sol_id):
     item_numero_raw = data.get('item_numero')
     item_numero = str(item_numero_raw).strip() if item_numero_raw not in (None, '') else None
 
+    conduta_recusa = str(data.get('conduta_recusa') or '').strip().upper()
+    unidade_origem_rem = str(data.get('unidade_origem_remanejamento') or '').strip()
+
     if decisao not in ('APROVADA', 'RECUSADA'):
         return jsonify({'sucesso': False, 'mensagem': 'Decisão inválida. Escolha APROVADA ou RECUSADA.'}), 400
+
+    if decisao == 'RECUSADA':
+        if conduta_recusa not in ('REDIVIDIR_SETOR', 'REMANEJAMENTO_SETORES'):
+            return jsonify({
+                'sucesso': False,
+                'mensagem': 'Ao recusar a Hora Extra, selecione: Redividir setor ou Remanejamento entre setores.'
+            }), 400
+        if conduta_recusa == 'REMANEJAMENTO_SETORES' and not unidade_origem_rem:
+            return jsonify({
+                'sucesso': False,
+                'mensagem': 'Informe o Centro de Custo / Unidade de onde o colaborador será remanejado.'
+            }), 400
 
     db = get_db()
     try:
@@ -4898,26 +4889,52 @@ def responder_solicitacao_hora_extra_root(sol_id):
             db.rollback()
             return jsonify({'sucesso': False, 'mensagem': 'Solicitação não encontrada.'}), 404
 
+        if decisao == 'RECUSADA' and conduta_recusa == 'REMANEJAMENTO_SETORES':
+            if unidade_origem_rem == sol.nome_unidade:
+                db.rollback()
+                return jsonify({
+                    'sucesso': False,
+                    'mensagem': 'O setor de origem do remanejamento não pode ser igual à unidade solicitante.'
+                }), 400
+
         agora_utc = datetime.now(timezone.utc)
         dt_br_fmt = (agora_utc - timedelta(hours=3)).strftime('%d/%m/%Y %H:%M')
         autor_nome = session.get('usuario_nome') or 'Administrador'
 
         itens = _normalizar_itens_solicitacao_he(sol)
         encontrou_alvo = False
+        qtd_recusada_agora = 0
+
+        texto_conduta_parecer = ''
+        if decisao == 'RECUSADA':
+            if conduta_recusa == 'REDIVIDIR_SETOR':
+                texto_conduta_parecer = 'Hora Extra Recusada • Redividir equipe no setor'
+            else:
+                texto_conduta_parecer = f'Hora Extra Recusada • Remanejar colaborador de: {unidade_origem_rem}'
+
+        parecer_completo = ' • '.join(p for p in [texto_conduta_parecer, motivo] if p)
 
         for it in itens:
             num_item = str(it['numero']).strip()
             if item_numero is not None:
                 if num_item == item_numero or num_item.zfill(2) == item_numero.zfill(2):
+                    if it['status'] == 'PENDENTE' and decisao == 'RECUSADA':
+                        qtd_recusada_agora += 1
                     it['status'] = decisao
-                    it['motivo_resposta'] = motivo or ''
+                    it['motivo_resposta'] = parecer_completo
+                    it['conduta_recusa'] = conduta_recusa if decisao == 'RECUSADA' else ''
+                    it['unidade_origem_remanejamento'] = unidade_origem_rem if (decisao == 'RECUSADA' and conduta_recusa == 'REMANEJAMENTO_SETORES') else ''
                     it['respondido_por'] = autor_nome
                     it['respondido_em'] = dt_br_fmt
                     encontrou_alvo = True
             else:
                 if it['status'] == 'PENDENTE':
+                    if decisao == 'RECUSADA':
+                        qtd_recusada_agora += 1
                     it['status'] = decisao
-                    it['motivo_resposta'] = motivo or ''
+                    it['motivo_resposta'] = parecer_completo
+                    it['conduta_recusa'] = conduta_recusa if decisao == 'RECUSADA' else ''
+                    it['unidade_origem_remanejamento'] = unidade_origem_rem if (decisao == 'RECUSADA' and conduta_recusa == 'REMANEJAMENTO_SETORES') else ''
                     it['respondido_por'] = autor_nome
                     it['respondido_em'] = dt_br_fmt
                     encontrou_alvo = True
@@ -4925,6 +4942,58 @@ def responder_solicitacao_hora_extra_root(sol_id):
         if item_numero is not None and not encontrou_alvo:
             db.rollback()
             return jsonify({'sucesso': False, 'mensagem': f'Solicitação HE {item_numero} não encontrada.'}), 404
+
+        if decisao == 'RECUSADA' and conduta_recusa == 'REMANEJAMENTO_SETORES' and qtd_recusada_agora > 0:
+            prog_destino = (
+                db.query(ProgramacaoAssistencial)
+                .filter(ProgramacaoAssistencial.id == sol.programacao_id)
+                .with_for_update()
+                .first()
+            )
+            if not prog_destino:
+                prog_destino = (
+                    db.query(ProgramacaoAssistencial)
+                    .filter(
+                        ProgramacaoAssistencial.nome_unidade == sol.nome_unidade,
+                        ProgramacaoAssistencial.data_programacao == sol.data_programacao,
+                        ProgramacaoAssistencial.turno == sol.turno,
+                    )
+                    .with_for_update()
+                    .first()
+                )
+
+            if prog_destino:
+                just_rem = f"Recusa HE ({sol.nome_unidade}) • Remanejado de: {unidade_origem_rem}"
+                db.add(RemanejamentoAssistencial(
+                    programacao_id=prog_destino.id,
+                    origem_programacao_id=None,
+                    tipo='RECEBIMENTO',
+                    quantidade=qtd_recusada_agora,
+                    unidade_contraparte=unidade_origem_rem,
+                    justificativa=just_rem,
+                ))
+                db.flush()
+
+                prog_cedente = _obter_ou_criar_rascunho_contraparte(
+                    db=db,
+                    nome_unidade_contra=unidade_origem_rem,
+                    data_prog=prog_destino.data_programacao,
+                    turno=prog_destino.turno,
+                    usuario_id=int(id_user),
+                    agora_utc=agora_utc,
+                )
+                db.add(RemanejamentoAssistencial(
+                    programacao_id=prog_cedente.id,
+                    origem_programacao_id=prog_destino.id,
+                    tipo='EMPRESTIMO',
+                    quantidade=qtd_recusada_agora,
+                    unidade_contraparte=prog_destino.nome_unidade,
+                    justificativa=just_rem,
+                ))
+                db.flush()
+
+                _recalcular_saldos_programacao(db, prog_destino)
+                _recalcular_saldos_programacao(db, prog_cedente)
 
         sol.justificativas_json = json.dumps(itens, ensure_ascii=False)
 
@@ -4935,16 +5004,21 @@ def responder_solicitacao_hora_extra_root(sol_id):
         else:
             sol.status = 'APROVADA'
 
-        sol.motivo_resposta = motivo
+        sol.motivo_resposta = parecer_completo or None
         sol.respondido_por_id = int(id_user)
         sol.respondido_em = agora_utc
         sol.atualizado_em = agora_utc
 
         db.commit()
         alvo_txt = f"Solicitação HE {item_numero.zfill(2)}" if item_numero is not None else "Todas as solicitações pendentes"
+        extra_rem = (
+            f" Debitado -{qtd_recusada_agora} colab. de {unidade_origem_rem} e creditado em {sol.nome_unidade}."
+            if (decisao == 'RECUSADA' and conduta_recusa == 'REMANEJAMENTO_SETORES' and qtd_recusada_agora > 0)
+            else ""
+        )
         return jsonify({
             'sucesso': True,
-            'mensagem': f'{alvo_txt} ({sol.nome_unidade}) marcada como {decisao}!'
+            'mensagem': f'{alvo_txt} ({sol.nome_unidade}) marcada como {decisao}!{extra_rem}'
         }), 200
     except Exception as e:
         db.rollback()
@@ -4986,7 +5060,244 @@ def listar_aprovadores_hora_extra():
             }
             for r in rows
         ],
-    }), 200
+    }), 200        
+    
+@api_bp.route('/root/mapa-assistencial/ocorrencia-conduta', methods=['POST'])
+def salvar_ocorrencia_conduta_mapa():
+    id_user = session.get('usuario_id')
+    if not id_user or session.get('usuario_perfil') != 'ROOT':
+        return jsonify({'sucesso': False, 'mensagem': 'Acesso negado.'}), 403
+
+    data = request.json or {}
+    nome_unidade = str(data.get('nome_unidade') or '').strip()
+    data_str = str(data.get('data_programacao') or '').strip()
+    turno = str(data.get('turno') or '').strip().upper()
+    categoria = str(data.get('categoria_ocorrencia') or 'ADMINISTRATIVA').strip().upper()
+
+    if not nome_unidade or not data_str or turno not in ('DIURNO', 'NOTURNO'):
+        return jsonify({'sucesso': False, 'mensagem': 'Unidade, data e turno são obrigatórios.'}), 400
+
+    try:
+        data_prog = datetime.strptime(data_str, '%Y-%m-%d').date()
+    except ValueError:
+        return jsonify({'sucesso': False, 'mensagem': 'Data inválida.'}), 400
+
+    db = get_db()
+    try:
+        _garantir_tabela_ocorrencia_conduta(db)
+        db.execute(text("""
+            ALTER TABLE ocorrencias_condutas_assistenciais
+            DROP CONSTRAINT IF EXISTS uq_ocorr_conduta_unidade_data_turno
+        """))
+        db.execute(text("""
+            ALTER TABLE ocorrencias_condutas_assistenciais
+            ADD COLUMN IF NOT EXISTS categoria_ocorrencia VARCHAR(20) NOT NULL DEFAULT 'ADMINISTRATIVA'
+        """))
+        db.execute(text("""
+            ALTER TABLE ocorrencias_condutas_assistenciais
+            ADD COLUMN IF NOT EXISTS relato_assistencial TEXT NULL
+        """))
+
+        agora_utc = datetime.now(timezone.utc)
+        dt_fmt = (agora_utc - timedelta(hours=3)).strftime('%d/%m/%Y %H:%M')
+        autor_nome = session.get('usuario_nome') or 'Administrador'
+
+        if categoria == 'ASSISTENCIAL':
+            relato = str(data.get('relato_assistencial') or '').strip()
+            if len(relato) < 3:
+                db.rollback()
+                return jsonify({'sucesso': False, 'mensagem': 'Descreva a ocorrência assistencial do Centro de Custo.'}), 400
+
+            db.execute(text("""
+                INSERT INTO ocorrencias_condutas_assistenciais (
+                    nome_unidade, data_programacao, turno,
+                    categoria_ocorrencia, relato_assistencial,
+                    ocorrencia_ausencia, ocorrencia_cancelamento_emprestimo,
+                    conduta_tipo, conduta_label, conduta_detalhe,
+                    registrado_por_id, criado_em, atualizado_em
+                ) VALUES (
+                    :nome_unidade, :data_programacao, :turno,
+                    'ASSISTENCIAL', :relato,
+                    FALSE, FALSE,
+                    'OCORRENCIA_ASSISTENCIAL', 'Ocorrência Assistencial', :relato,
+                    :registrado_por_id, :agora, :agora
+                )
+            """), {
+                'nome_unidade': nome_unidade,
+                'data_programacao': data_prog,
+                'turno': turno,
+                'relato': relato,
+                'registrado_por_id': int(id_user),
+                'agora': agora_utc,
+            })
+            db.commit()
+
+            return jsonify({
+                'sucesso': True,
+                'mensagem': 'Ocorrência assistencial registrada com sucesso!',
+                'registro': {
+                    'categoria_ocorrencia': 'ASSISTENCIAL',
+                    'relato_assistencial': relato,
+                    'resumo_completo': f"Ocorrência Assistencial: {relato}",
+                    'registrado_por': autor_nome,
+                    'atualizado_em': dt_fmt,
+                },
+            }), 201
+
+        ocorr_ausencia = bool(data.get('ocorrencia_ausencia'))
+        ocorr_canc_emp = bool(data.get('ocorrencia_cancelamento_emprestimo'))
+        conduta_tipo = str(data.get('conduta_tipo') or '').strip().upper()
+        setores_origem = data.get('setores_origem') or []
+        outros_texto = str(data.get('outros_texto') or '').strip()
+
+        if not ocorr_ausencia and not ocorr_canc_emp:
+            db.rollback()
+            return jsonify({'sucesso': False, 'mensagem': 'Marque pelo menos uma ocorrência.'}), 400
+
+        catalogo_map = {c.codigo: c for c in _garantir_e_listar_condutas_ativas(db)}
+        conduta_obj = catalogo_map.get(conduta_tipo)
+        if not conduta_obj:
+            db.rollback()
+            return jsonify({'sucesso': False, 'mensagem': 'Selecione uma conduta válida.'}), 400
+
+        conduta_label = conduta_obj.nome
+        conduta_detalhe = None
+
+        if conduta_obj.tipo_complemento == 'SETORES_ORIGEM':
+            setores_limpos = [str(s).strip() for s in setores_origem if str(s).strip()]
+            if not setores_limpos:
+                db.rollback()
+                return jsonify({'sucesso': False, 'mensagem': 'Selecione pelo menos um setor de origem.'}), 400
+            conduta_detalhe = f"Origem: {', '.join(setores_limpos)}"
+        elif conduta_obj.tipo_complemento == 'TEXTO_LIVRE':
+            if len(outros_texto) < 3:
+                db.rollback()
+                return jsonify({'sucesso': False, 'mensagem': 'Descreva a conduta aplicada.'}), 400
+            conduta_detalhe = outros_texto
+
+        db.execute(text("""
+            INSERT INTO ocorrencias_condutas_assistenciais (
+                nome_unidade, data_programacao, turno,
+                categoria_ocorrencia, relato_assistencial,
+                ocorrencia_ausencia, ocorrencia_cancelamento_emprestimo,
+                conduta_tipo, conduta_label, conduta_detalhe,
+                registrado_por_id, criado_em, atualizado_em
+            ) VALUES (
+                :nome_unidade, :data_programacao, :turno,
+                'ADMINISTRATIVA', NULL,
+                :ocorr_ausencia, :ocorr_canc_emp,
+                :conduta_tipo, :conduta_label, :conduta_detalhe,
+                :registrado_por_id, :agora, :agora
+            )
+        """), {
+            'nome_unidade': nome_unidade,
+            'data_programacao': data_prog,
+            'turno': turno,
+            'ocorr_ausencia': ocorr_ausencia,
+            'ocorr_canc_emp': ocorr_canc_emp,
+            'conduta_tipo': conduta_obj.codigo,
+            'conduta_label': conduta_label,
+            'conduta_detalhe': conduta_detalhe,
+            'registrado_por_id': int(id_user),
+            'agora': agora_utc,
+        })
+        db.commit()
+
+        ocorrencias_lista = []
+        if ocorr_ausencia:
+            ocorrencias_lista.append('Ausência')
+        if ocorr_canc_emp:
+            ocorrencias_lista.append('Cancelamento de empréstimo')
+
+        resumo_texto = f"{conduta_label} ({conduta_detalhe})" if conduta_detalhe else conduta_label
+
+        return jsonify({
+            'sucesso': True,
+            'mensagem': 'Ocorrência administrativa e conduta registradas com sucesso!',
+            'registro': {
+                'categoria_ocorrencia': 'ADMINISTRATIVA',
+                'ocorrencia_ausencia': ocorr_ausencia,
+                'ocorrencia_cancelamento_emprestimo': ocorr_canc_emp,
+                'ocorrencias_lista': ocorrencias_lista,
+                'conduta_tipo': conduta_obj.codigo,
+                'conduta_label': conduta_label,
+                'conduta_detalhe': conduta_detalhe or '',
+                'resumo_completo': resumo_texto,
+                'registrado_por': autor_nome,
+                'atualizado_em': dt_fmt,
+            },
+        }), 201
+    except Exception as e:
+        db.rollback()
+        return jsonify({'sucesso': False, 'mensagem': f'Erro ao salvar ocorrência: {str(e)}'}), 500
+
+
+@api_bp.route('/root/historico-ocorrencias', methods=['GET'])
+def historico_ocorrencias_root():
+    id_user = session.get('usuario_id')
+    if not id_user or session.get('usuario_perfil') != 'ROOT':
+        return jsonify({'sucesso': False, 'mensagem': 'Acesso negado.'}), 403
+
+    db = get_db()
+    try:
+        _garantir_tabela_ocorrencia_conduta(db)
+        rows = db.execute(text("""
+            SELECT
+                oc.id,
+                oc.nome_unidade,
+                oc.data_programacao,
+                oc.turno,
+                COALESCE(oc.categoria_ocorrencia, 'ADMINISTRATIVA') AS categoria_ocorrencia,
+                oc.relato_assistencial,
+                oc.ocorrencia_ausencia,
+                oc.ocorrencia_cancelamento_emprestimo,
+                oc.conduta_tipo,
+                oc.conduta_label,
+                oc.conduta_detalhe,
+                oc.atualizado_em,
+                COALESCE(c.nome, 'Administrador') AS autor_nome
+            FROM ocorrencias_condutas_assistenciais oc
+            LEFT JOIN usuarios u ON u.id = oc.registrado_por_id
+            LEFT JOIN colaboradores c ON c.id = u.colaborador_id
+            ORDER BY oc.data_programacao DESC, oc.atualizado_em DESC, oc.id DESC
+            LIMIT 300
+        """)).fetchall()
+
+        registros = []
+        for row in rows:
+            cat = (row.categoria_ocorrencia or 'ADMINISTRATIVA').upper()
+            ocorr_lista = []
+            if cat == 'ASSISTENCIAL':
+                ocorr_lista.append('Ocorrência Assistencial')
+                resumo_txt = row.relato_assistencial or row.conduta_detalhe or row.conduta_label
+            else:
+                if row.ocorrencia_ausencia:
+                    ocorr_lista.append('Ausência')
+                if row.ocorrencia_cancelamento_emprestimo:
+                    ocorr_lista.append('Cancelamento de empréstimo')
+                resumo_txt = f"{row.conduta_label} ({row.conduta_detalhe})" if row.conduta_detalhe else row.conduta_label
+
+            dt_fmt = (row.atualizado_em - timedelta(hours=3)).strftime('%d/%m/%Y %H:%M') if row.atualizado_em else '--'
+            registros.append({
+                'id': row.id,
+                'nome_unidade': row.nome_unidade,
+                'data_iso': row.data_programacao.strftime('%Y-%m-%d') if row.data_programacao else '',
+                'data_br': row.data_programacao.strftime('%d/%m/%Y') if row.data_programacao else '--',
+                'turno': row.turno,
+                'categoria_ocorrencia': cat,
+                'categoria_label': 'Ocorrência Assistencial' if cat == 'ASSISTENCIAL' else 'Ocorrência Administrativa',
+                'ocorrencias_lista': ocorr_lista,
+                'resumo_completo': resumo_txt,
+                'conduta_label': row.conduta_label,
+                'conduta_detalhe': row.conduta_detalhe or '',
+                'registrado_por': row.autor_nome,
+                'atualizado_em': dt_fmt,
+            })
+
+        return jsonify({'sucesso': True, 'ocorrencias': registros}), 200
+    except Exception as e:
+        db.rollback()
+        return jsonify({'sucesso': False, 'mensagem': f'Erro ao carregar histórico de ocorrências: {str(e)}'}), 500
 ```
 
 ### Arquivo: `app/models/__init__.py`
@@ -7433,7 +7744,10 @@ body {
 /* SIDEBAR */
 .sidebar {
     width: var(--sidebar-width);
-    min-height: 100vh;
+    height: 100vh;
+    height: 100dvh;
+    max-height: 100dvh;
+    overflow: hidden;
     position: fixed;
     top: 0;
     left: 0;
@@ -7444,20 +7758,45 @@ body {
     display: flex;
     flex-direction: column;
     justify-content: space-between;
-    padding: 22px 16px;
+    padding: 20px 16px 16px 16px;
     transition: transform 0.25s ease;
 }
 
-.sidebar-top { display: flex; flex-direction: column; gap: 22px; }
+.sidebar-top {
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    overflow-x: hidden;
+    padding-right: 4px;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(255, 255, 255, 0.28) transparent;
+}
+
+.sidebar-top::-webkit-scrollbar {
+    width: 5px;
+}
+
+.sidebar-top::-webkit-scrollbar-track {
+    background: transparent;
+}
+
+.sidebar-top::-webkit-scrollbar-thumb {
+    background: rgba(255, 255, 255, 0.26);
+    border-radius: 999px;
+}
 
 .brand-box {
     display: flex;
     flex-direction: column;
     gap: 10px;
-    padding: 4px 8px 16px 8px;
+    padding: 4px 8px 14px 8px;
     border-bottom: 1px solid rgba(255, 255, 255, 0.14);
+    flex-shrink: 0;
 }
-.brand-box img { height: 60px; width: fit-content; object-fit: contain; filter: brightness(0) invert(1); }
+.brand-box img { height: 54px; width: fit-content; object-fit: contain; filter: brightness(0) invert(1); }
 .brand-title { font-size: 1rem; font-weight: 800; color: #ffffff; letter-spacing: -0.2px; }
 
 .nav-section-label {
@@ -7470,21 +7809,21 @@ body {
     margin-bottom: 8px;
 }
 
-.glass-menu { display: flex; flex-direction: column; gap: 8px; }
+.glass-menu { display: flex; flex-direction: column; gap: 8px; padding-bottom: 8px; }
 
 .glass-nav-btn {
     width: 100%;
     display: flex;
     align-items: center;
     gap: 12px;
-    padding: 11px 13px;
+    padding: 10px 13px;
     border-radius: 12px;
     border: 1px solid rgba(255, 255, 255, 0.12);
     background: rgba(255, 255, 255, 0.08);
     backdrop-filter: blur(10px);
     -webkit-backdrop-filter: blur(10px);
     color: #e2e8f0;
-    font-size: 0.86rem;
+    font-size: 0.85rem;
     font-weight: 600;
     text-align: left;
     cursor: pointer;
@@ -7519,8 +7858,8 @@ body {
 }
 
 .nav-icon-wrap {
-    width: 34px;
-    height: 34px;
+    width: 32px;
+    height: 32px;
     border-radius: 9px;
     display: flex;
     align-items: center;
@@ -7536,11 +7875,14 @@ body {
 .glass-nav-btn.active .nav-icon-wrap { background: var(--funfarme-blue); border-color: var(--funfarme-blue); color: #ffffff; }
 
 .sidebar-footer {
-    padding-top: 14px;
+    flex-shrink: 0;
+    padding-top: 12px;
     border-top: 1px solid rgba(255, 255, 255, 0.14);
+    background: linear-gradient(180deg, rgba(23, 37, 84, 0) 0%, #172554 18%);
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: 9px;
+    z-index: 2;
 }
 
 .user-glass-card {
@@ -7549,10 +7891,10 @@ body {
     -webkit-backdrop-filter: blur(10px);
     border: 1px solid rgba(255, 255, 255, 0.15);
     border-radius: 12px;
-    padding: 12px;
+    padding: 11px 12px;
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: 5px;
 }
 .user-name { font-size: 0.84rem; font-weight: 700; color: #ffffff; }
 .user-meta { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
@@ -7571,17 +7913,18 @@ body {
 
 .btn-logout {
     width: 100%;
+    min-height: 40px;
     display: flex;
     align-items: center;
     justify-content: center;
     gap: 8px;
-    background: rgba(239, 68, 68, 0.18);
+    background: rgba(239, 68, 68, 0.20);
     color: #fecaca;
-    border: 1px solid rgba(252, 165, 165, 0.35);
+    border: 1px solid rgba(252, 165, 165, 0.42);
     padding: 9px 14px;
     border-radius: 10px;
-    font-size: 0.82rem;
-    font-weight: 600;
+    font-size: 0.84rem;
+    font-weight: 700;
     cursor: pointer;
     text-decoration: none;
     transition: 0.2s;
@@ -7595,12 +7938,13 @@ body {
     display: none;
     background: var(--funfarme-blue);
     color: #ffffff;
-    padding: 12px 18px;
+    padding: 12px 16px;
     align-items: center;
     justify-content: space-between;
     position: sticky;
     top: 0;
     z-index: 45;
+    box-shadow: 0 4px 14px rgba(15, 23, 42, 0.18);
 }
 .btn-menu-mobile {
     background: rgba(255, 255, 255, 0.14);
@@ -7611,6 +7955,7 @@ body {
     cursor: pointer;
     display: flex;
     align-items: center;
+    flex-shrink: 0;
 }
 .sidebar-overlay { display: none; position: fixed; inset: 0; background: rgba(15, 23, 42, 0.45); z-index: 55; }
 
@@ -8108,6 +8453,248 @@ tr:hover td { background: #f8fafc; }
 .role-option-card.selected { border-color: var(--funfarme-blue); background: #eff6ff; }
 .role-option-title { font-size: 0.95rem; font-weight: 800; color: var(--funfarme-blue); display: flex; align-items: center; justify-content: space-between; }
 .role-option-desc { font-size: 0.78rem; color: var(--text-muted); line-height: 1.4; }
+```
+
+### Arquivo: `app/views/css/historico_ocorrencias.css`
+```css
+.hist-ocorr-panel {
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 18px;
+    padding: 22px 24px;
+    box-shadow: 0 6px 24px -8px rgba(15, 23, 42, 0.07);
+}
+
+.hist-ocorr-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 14px;
+    padding-bottom: 16px;
+    border-bottom: 1px solid #f1f5f9;
+    margin-bottom: 16px;
+}
+
+.hist-ocorr-title {
+    margin: 0;
+    font-size: 1.15rem;
+    font-weight: 800;
+    color: #0f172a;
+}
+
+.hist-ocorr-subtitle {
+    margin-top: 3px;
+    font-size: 0.8rem;
+    color: #64748b;
+}
+
+.hist-ocorr-filters {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
+}
+
+.hist-ocorr-folders {
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+    margin-top: 12px;
+}
+
+.hist-ocorr-folder {
+    position: relative;
+    padding-top: 14px;
+}
+
+.hist-ocorr-folder-tab {
+    position: absolute;
+    top: 0;
+    left: 14px;
+    height: 26px;
+    padding: 0 14px;
+    background: linear-gradient(180deg, #dbeafe 0%, #bfdbfe 100%);
+    border: 1.5px solid #93c5fd;
+    border-bottom: none;
+    border-radius: 10px 14px 0 0;
+    display: inline-flex;
+    align-items: center;
+    font-size: 0.72rem;
+    font-weight: 800;
+    color: #1e3a8a;
+    z-index: 2;
+}
+
+.hist-ocorr-folder.is-open .hist-ocorr-folder-tab {
+    background: linear-gradient(180deg, #2563eb 0%, #1d4ed8 100%);
+    border-color: #1d4ed8;
+    color: #ffffff;
+}
+
+.hist-ocorr-folder-body {
+    background: #ffffff;
+    border: 1.5px solid #cbd5e1;
+    border-radius: 16px;
+    overflow: hidden;
+    box-shadow: 0 8px 20px -10px rgba(15, 23, 42, 0.1);
+}
+
+.hist-ocorr-folder.is-open .hist-ocorr-folder-body {
+    border-color: #93c5fd;
+}
+
+.hist-ocorr-folder-header {
+    width: 100%;
+    border: none;
+    background: #f8fafc;
+    padding: 15px 18px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    cursor: pointer;
+    text-align: left;
+    min-height: 54px;
+}
+
+.hist-ocorr-folder-header:hover {
+    background: #eff6ff;
+}
+
+.hist-ocorr-folder-title {
+    font-size: 0.98rem;
+    font-weight: 800;
+    color: #0f172a;
+}
+
+.hist-ocorr-folder-meta {
+    font-size: 0.76rem;
+    font-weight: 600;
+    color: #64748b;
+    margin-top: 2px;
+}
+
+.hist-ocorr-folder-right {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.hist-ocorr-count-pill {
+    padding: 4px 11px;
+    border-radius: 999px;
+    background: #eff6ff;
+    border: 1px solid #bfdbfe;
+    color: #1e40af;
+    font-size: 0.74rem;
+    font-weight: 800;
+}
+
+.hist-ocorr-chevron {
+    color: #475569;
+    transition: transform 0.2s ease;
+}
+
+.hist-ocorr-folder.is-open .hist-ocorr-chevron {
+    transform: rotate(180deg);
+    color: #1d4ed8;
+}
+
+.hist-ocorr-folder-content {
+    padding: 16px 18px 18px;
+    border-top: 1px dashed #cbd5e1;
+    background: #f8fafc;
+}
+
+.hist-ocorr-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+    gap: 14px;
+}
+
+.hist-ocorr-card {
+    background: #ffffff;
+    border: 1.5px solid #e2e8f0;
+    border-radius: 14px;
+    padding: 15px 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    box-shadow: 0 3px 10px rgba(15, 23, 42, 0.04);
+}
+
+.hist-ocorr-card-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.hist-ocorr-card-date {
+    font-size: 0.95rem;
+    font-weight: 800;
+    color: #0f172a;
+}
+
+.hist-ocorr-turno {
+    padding: 3px 10px;
+    border-radius: 999px;
+    font-size: 0.7rem;
+    font-weight: 800;
+}
+
+.hist-ocorr-turno.is-diurno {
+    background: #fef3c7;
+    color: #b45309;
+}
+
+.hist-ocorr-turno.is-noturno {
+    background: #e0e7ff;
+    color: #3730a3;
+}
+
+.hist-ocorr-unidade {
+    font-size: 0.88rem;
+    font-weight: 800;
+    color: #1e3a8a;
+    line-height: 1.3;
+    word-break: break-word;
+}
+
+.hist-ocorr-relato {
+    font-size: 0.82rem;
+    color: #1e293b;
+    line-height: 1.45;
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 10px;
+    padding: 10px 12px;
+    word-break: break-word;
+}
+
+.hist-ocorr-autor {
+    font-size: 0.74rem;
+    color: #64748b;
+    line-height: 1.35;
+}
+
+@media (max-width: 768px) {
+    .hist-ocorr-panel {
+        padding: 16px 14px;
+    }
+
+    .hist-ocorr-filters,
+    .hist-ocorr-filters .input-control,
+    .hist-ocorr-filters .select-control,
+    .hist-ocorr-filters .btn {
+        width: 100%;
+    }
+
+    .hist-ocorr-grid {
+        grid-template-columns: 1fr;
+    }
+}
 ```
 
 ### Arquivo: `app/views/css/integracao_senior.css`
@@ -10499,6 +11086,291 @@ tr:hover td { background: #f8fafc; }
 }
 ```
 
+### Arquivo: `app/views/css/responsive_ui.css`
+```css
+html,
+body {
+    max-width: 100%;
+    overflow-x: hidden;
+    scroll-behavior: smooth;
+}
+
+.btn,
+.input-control,
+.select-control {
+    min-height: 40px;
+}
+
+.btn.btn-sm {
+    min-height: 36px;
+}
+
+.btn:focus-visible,
+.input-control:focus-visible,
+.select-control:focus-visible,
+.textarea-control:focus-visible,
+.glass-nav-btn:focus-visible,
+.cg-hub-card:focus-visible,
+.user-glass-card:focus-visible {
+    outline: 3px solid rgba(2, 132, 199, 0.45);
+    outline-offset: 2px;
+}
+
+.acoes-row {
+    gap: 8px;
+}
+
+.acoes-row .btn-danger,
+.modal-actions .btn-danger {
+    margin-left: 6px;
+}
+
+.mobile-topbar-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    flex-shrink: 0;
+}
+
+.btn-logout-mobile {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    min-height: 34px;
+    padding: 5px 11px;
+    border-radius: 8px;
+    background: rgba(239, 68, 68, 0.25);
+    border: 1px solid rgba(252, 165, 165, 0.6);
+    color: #ffffff;
+    font-size: 0.76rem;
+    font-weight: 700;
+    text-decoration: none;
+    transition: background 0.18s ease;
+}
+
+.btn-logout-mobile:hover,
+.btn-logout-mobile:active {
+    background: #dc2626;
+    border-color: #dc2626;
+}
+
+@media (max-width: 920px) {
+    .mobile-topbar {
+        gap: 10px;
+    }
+
+    .mobile-topbar-title {
+        flex: 1;
+        min-width: 0;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        text-align: center;
+    }
+
+    .panel {
+        padding: 16px 14px;
+        border-radius: 16px;
+    }
+
+    .panel-header {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 12px;
+    }
+
+    .filters-row,
+    .toolbar-group-filters,
+    .toolbar-group-actions {
+        width: 100%;
+        flex-direction: column;
+        align-items: stretch;
+    }
+
+    .filters-row .input-control,
+    .filters-row .select-control,
+    .filters-row .btn,
+    .toolbar-group-filters .input-control,
+    .toolbar-group-filters .select-control,
+    .toolbar-group-actions .btn {
+        width: 100% !important;
+        max-width: 100% !important;
+        min-width: 0 !important;
+    }
+
+    .kpi-grid-root {
+        grid-template-columns: 1fr !important;
+    }
+}
+
+@media (max-width: 768px) {
+    .table-wrapper,
+    .cg-table-wrap {
+        border: none !important;
+        background: transparent !important;
+        overflow: visible !important;
+    }
+
+    table.auto-responsive-table,
+    table.auto-responsive-table thead,
+    table.auto-responsive-table tbody,
+    table.auto-responsive-table th,
+    table.auto-responsive-table td,
+    table.auto-responsive-table tr {
+        display: block;
+        width: 100%;
+    }
+
+    table.auto-responsive-table thead {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip: rect(0, 0, 0, 0);
+        white-space: nowrap;
+    }
+
+    table.auto-responsive-table tbody {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+    }
+
+    table.auto-responsive-table tbody tr {
+        background: #ffffff;
+        border: 1.5px solid #e2e8f0;
+        border-radius: 14px;
+        padding: 12px 14px;
+        box-shadow: 0 3px 10px rgba(15, 23, 42, 0.04);
+    }
+
+    table.auto-responsive-table tbody td {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 8px 0;
+        border-bottom: 1px solid #f1f5f9;
+        text-align: right;
+        font-size: 0.82rem;
+        white-space: normal !important;
+        word-break: break-word;
+    }
+
+    table.auto-responsive-table tbody td:last-child {
+        border-bottom: none;
+        padding-bottom: 2px;
+    }
+
+    table.auto-responsive-table tbody td::before {
+        content: attr(data-label);
+        font-size: 0.7rem;
+        font-weight: 800;
+        text-transform: uppercase;
+        letter-spacing: 0.03em;
+        color: #64748b;
+        text-align: left;
+        flex-shrink: 0;
+        max-width: 44%;
+        padding-top: 2px;
+    }
+
+    table.auto-responsive-table tbody td[colspan] {
+        display: block;
+        text-align: center;
+        padding: 18px 8px;
+        border-bottom: none;
+    }
+
+    table.auto-responsive-table tbody td[colspan]::before {
+        content: none;
+        display: none;
+    }
+
+    table.auto-responsive-table tbody td.td-actions-cell {
+        align-items: center;
+        padding-top: 10px;
+    }
+
+    table.auto-responsive-table tbody td.td-actions-cell > * {
+        display: inline-flex;
+        flex-wrap: wrap;
+        justify-content: flex-end;
+        gap: 6px;
+    }
+
+    .modal-backdrop {
+        padding: 10px;
+    }
+
+    .modal-card,
+    .modal-card.modal-lg,
+    .modal-card.modal-md {
+        width: 100% !important;
+        max-width: 100% !important;
+        max-height: 92dvh !important;
+        padding: 18px 14px !important;
+        border-radius: 16px !important;
+    }
+
+    .modal-header {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 10px;
+    }
+
+    .modal-actions {
+        flex-direction: column-reverse;
+        align-items: stretch;
+        gap: 8px;
+    }
+
+    .acoes-row .btn-danger,
+    .modal-actions .btn-danger {
+        margin-left: 0;
+    }
+
+    .modal-actions .btn {
+        width: 100%;
+    }
+
+    .mp-senha-grid {
+        grid-template-columns: 1fr !important;
+    }
+}
+
+@media (max-width: 520px) {
+    .premium-kpi-panel {
+        padding: 16px 14px;
+        border-radius: 18px;
+    }
+
+    .premium-kpi-rings {
+        gap: 14px;
+    }
+
+    .premium-kpi-ring-card {
+        width: 112px;
+        height: 112px;
+        padding: 8px;
+    }
+
+    .premium-kpi-num {
+        font-size: 1.35rem !important;
+    }
+
+    .premium-kpi-lbl {
+        font-size: 0.66rem !important;
+    }
+
+    .choice-cards-grid,
+    .role-option-grid {
+        grid-template-columns: 1fr !important;
+    }
+}
+```
+
 ### Arquivo: `app/views/css/solicitacoes_he.css`
 ```css
 .sol-he-toolbar {
@@ -10709,7 +11581,7 @@ tr:hover td { background: #f8fafc; }
 .sol-he-item-info {
     display: flex;
     flex-direction: column;
-    gap: 2px;
+    gap: 3px;
     flex: 1;
     min-width: 190px;
 }
@@ -10725,6 +11597,21 @@ tr:hover td { background: #f8fafc; }
     color: #64748b;
 }
 
+.sol-he-item-conduta-tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    margin-top: 3px;
+    padding: 4px 9px;
+    border-radius: 8px;
+    background: #fee2e2;
+    border: 1px solid #fca5a5;
+    color: #991b1b;
+    font-size: 0.73rem;
+    font-weight: 800;
+    width: fit-content;
+}
+
 .sol-he-item-actions {
     display: inline-flex;
     align-items: center;
@@ -10733,10 +11620,10 @@ tr:hover td { background: #f8fafc; }
 }
 
 .sol-he-btn-mini {
-    height: 32px;
-    padding: 0 12px;
+    height: 34px;
+    padding: 0 13px;
     border-radius: 8px;
-    font-size: 0.75rem;
+    font-size: 0.76rem;
     font-weight: 700;
     border: 1px solid transparent;
     cursor: pointer;
@@ -10774,6 +11661,73 @@ tr:hover td { background: #f8fafc; }
     justify-content: flex-end;
     gap: 8px;
     flex-wrap: wrap;
+}
+
+.sol-he-recusa-options {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+}
+
+@media (max-width: 520px) {
+    .sol-he-recusa-options {
+        grid-template-columns: 1fr;
+    }
+}
+
+.sol-he-recusa-card {
+    position: relative;
+    cursor: pointer;
+    display: block;
+}
+
+.sol-he-recusa-card input[type="radio"] {
+    position: absolute;
+    opacity: 0;
+    pointer-events: none;
+}
+
+.sol-he-recusa-card-body {
+    border: 1.5px solid #e2e8f0;
+    border-radius: 12px;
+    padding: 12px;
+    background: #ffffff;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    transition: all 0.16s ease;
+}
+
+.sol-he-recusa-card:hover .sol-he-recusa-card-body {
+    border-color: #94a3b8;
+    background: #f8fafc;
+}
+
+.sol-he-recusa-card input[type="radio"]:checked + .sol-he-recusa-card-body {
+    border-color: #dc2626;
+    background: #fef2f2;
+    box-shadow: 0 4px 12px -2px rgba(220, 38, 38, 0.18);
+}
+
+.sol-he-recusa-card-body strong {
+    font-size: 0.84rem;
+    color: #0f172a;
+}
+
+.sol-he-recusa-card-body span {
+    font-size: 0.73rem;
+    color: #64748b;
+    line-height: 1.35;
+}
+
+.sol-he-cc-origin-box {
+    background: #fff1f2;
+    border: 1.5px solid #fecdd3;
+    border-radius: 12px;
+    padding: 12px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
 }
 ```
 
@@ -12890,6 +13844,225 @@ tr:hover td { background: #f8fafc; }
 </script>
 ```
 
+### Arquivo: `app/views/html/historico_ocorrencias.html`
+```html
+{% if perfil == 'ROOT' %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/historico_ocorrencias.css') }}">
+
+<section id="aba-historico-ocorrencias" class="tab-content">
+    <div class="hist-ocorr-panel">
+        <div class="hist-ocorr-header">
+            <div>
+                <h2 class="hist-ocorr-title">Histórico de Ocorrência</h2>
+                <div class="hist-ocorr-subtitle">
+                    Registros acumulados por data — Ocorrências Assistenciais e Administrativas
+                </div>
+            </div>
+
+            <div class="hist-ocorr-filters">
+                <select id="hist-ocorr-categoria" class="select-control" style="min-height: 40px;" onchange="filtrarHistoricoOcorrenciasMapa()">
+                    <option value="TODOS" selected>Todas ocorrências</option>
+                    <option value="ASSISTENCIAL">Ocorrência Assistencial</option>
+                    <option value="ADMINISTRATIVA">Ocorrência Administrativa</option>
+                </select>
+                <input
+                    type="text"
+                    id="hist-ocorr-busca"
+                    class="input-control"
+                    style="width: 230px; min-height: 40px;"
+                    placeholder="Buscar data, setor ou relato..."
+                    oninput="filtrarHistoricoOcorrenciasMapa()"
+                >
+                <button type="button" class="btn btn-outline btn-sm" style="min-height: 40px;" onclick="carregarHistoricoOcorrenciasMapa()">
+                    Atualizar
+                </button>
+            </div>
+        </div>
+
+        <div id="grid-historico-ocorrencias-bento">
+            <div style="text-align: center; padding: 28px; color: #64748b;">
+                Carregando histórico de ocorrências...
+            </div>
+        </div>
+    </div>
+</section>
+
+<script>
+    let _histOcorrListaCache = [];
+    let _histOcorrPastasAbertas = new Set();
+    let _histOcorrPrimeiraCarga = true;
+
+    function _escHistOcorr(texto) {
+        return String(texto ?? "")
+            .replace(/&/g, "&amp;")
+            .replace(/</g, "&lt;")
+            .replace(/>/g, "&gt;")
+            .replace(/"/g, "&quot;")
+            .replace(/'/g, "&#39;");
+    }
+
+    function _escJsHistOcorr(texto) {
+        return String(texto ?? "")
+            .replace(/\\/g, "\\\\")
+            .replace(/'/g, "\\'")
+            .replace(/"/g, "&quot;");
+    }
+
+    function abrirHistoricoOcorrenciasMapa() {
+        const secao = document.getElementById("aba-historico-ocorrencias");
+        if (!secao) return;
+
+        document.querySelectorAll(".tab-content").forEach(el => el.classList.remove("active"));
+        document.querySelectorAll(".glass-nav-btn").forEach(el => el.classList.remove("active"));
+        secao.classList.add("active");
+
+        const kpiGrid = document.getElementById("kpi-grid");
+        if (kpiGrid) kpiGrid.style.display = "none";
+
+        if (window.innerWidth <= 920) {
+            document.getElementById("sidebar")?.classList.remove("open");
+            document.getElementById("sidebar-overlay")?.classList.remove("open");
+        }
+
+        carregarHistoricoOcorrenciasMapa();
+    }
+
+    async function carregarHistoricoOcorrenciasMapa() {
+        const grid = document.getElementById("grid-historico-ocorrencias-bento");
+        if (!grid) return;
+
+        grid.innerHTML = '<div style="text-align: center; padding: 28px; color: #64748b;">Carregando histórico de ocorrências...</div>';
+        try {
+            const res = await fetch("/api/root/historico-ocorrencias", { cache: "no-store" });
+            const d = await res.json();
+            if (!d.sucesso) {
+                grid.innerHTML = `<div style="text-align: center; padding: 24px; color: #dc2626;">${_escHistOcorr(d.mensagem)}</div>`;
+                return;
+            }
+            _histOcorrListaCache = Array.isArray(d.ocorrencias) ? d.ocorrencias : [];
+            filtrarHistoricoOcorrenciasMapa();
+        } catch (err) {
+            grid.innerHTML = '<div style="text-align: center; padding: 24px; color: #dc2626;">Erro ao carregar histórico de ocorrências.</div>';
+        }
+    }
+
+    function togglePastaDataOcorr(dataChave) {
+        if (_histOcorrPastasAbertas.has(dataChave)) {
+            _histOcorrPastasAbertas.delete(dataChave);
+        } else {
+            _histOcorrPastasAbertas.add(dataChave);
+        }
+        filtrarHistoricoOcorrenciasMapa();
+    }
+
+    function filtrarHistoricoOcorrenciasMapa() {
+        const catFiltro = document.getElementById("hist-ocorr-categoria")?.value || "TODOS";
+        const termo = (document.getElementById("hist-ocorr-busca")?.value || "").toLowerCase().trim();
+
+        const filtrada = _histOcorrListaCache.filter(item => {
+            if (catFiltro !== "TODOS" && item.categoria_ocorrencia !== catFiltro) return false;
+            if (!termo) return true;
+            return (
+                String(item.data_br || "").toLowerCase().includes(termo) ||
+                String(item.nome_unidade || "").toLowerCase().includes(termo) ||
+                String(item.resumo_completo || "").toLowerCase().includes(termo) ||
+                String(item.registrado_por || "").toLowerCase().includes(termo)
+            );
+        });
+
+        renderizarHistoricoOcorrenciasBento(filtrada, Boolean(termo || catFiltro !== "TODOS"));
+    }
+
+    function renderizarHistoricoOcorrenciasBento(lista, temFiltro = false) {
+        const grid = document.getElementById("grid-historico-ocorrencias-bento");
+        if (!grid) return;
+
+        if (!lista.length) {
+            grid.innerHTML = '<div style="text-align: center; padding: 28px; color: #64748b;">Nenhuma ocorrência encontrada.</div>';
+            return;
+        }
+
+        const grupos = new Map();
+        lista.forEach(item => {
+            const chave = item.data_iso || item.data_br;
+            if (!grupos.has(chave)) {
+                grupos.set(chave, {
+                    data_chave: chave,
+                    data_br: item.data_br,
+                    itens: [],
+                });
+            }
+            grupos.get(chave).itens.push(item);
+        });
+
+        const pastas = Array.from(grupos.values());
+        if (_histOcorrPrimeiraCarga && pastas.length > 0) {
+            _histOcorrPastasAbertas.add(pastas[0].data_chave);
+            _histOcorrPrimeiraCarga = false;
+        }
+
+        grid.innerHTML = `
+            <div class="hist-ocorr-folders">
+                ${pastas.map(pasta => {
+                    const aberta = temFiltro || _histOcorrPastasAbertas.has(pasta.data_chave);
+                    const qtdAssist = pasta.itens.filter(i => i.categoria_ocorrencia === "ASSISTENCIAL").length;
+                    const qtdAdm = pasta.itens.filter(i => i.categoria_ocorrencia !== "ASSISTENCIAL").length;
+
+                    const cardsHtml = pasta.itens.map(item => {
+                        const isAssist = item.categoria_ocorrencia === "ASSISTENCIAL";
+                        const isNoturno = String(item.turno || "").toUpperCase() === "NOTURNO";
+                        return `
+                            <article class="hist-ocorr-card">
+                                <div class="hist-ocorr-card-top">
+                                    <span class="hist-ocorr-card-date">${_escHistOcorr(item.data_br)}</span>
+                                    <span class="hist-ocorr-turno ${isNoturno ? "is-noturno" : "is-diurno"}">${_escHistOcorr(item.turno || "DIURNO")}</span>
+                                </div>
+                                <div class="hist-ocorr-unidade">${_escHistOcorr(item.nome_unidade)}</div>
+                                <div>
+                                    <span class="status-pill ${isAssist ? "pill-analisada" : "pill-utilizado"}">
+                                        ${_escHistOcorr(item.categoria_label)}
+                                    </span>
+                                </div>
+                                <div class="hist-ocorr-relato">${_escHistOcorr(item.resumo_completo)}</div>
+                                <div class="hist-ocorr-autor">
+                                    Por <strong>${_escHistOcorr(item.registrado_por)}</strong> • ${_escHistOcorr(item.atualizado_em)}
+                                </div>
+                            </article>
+                        `;
+                    }).join("");
+
+                    return `
+                        <div class="hist-ocorr-folder ${aberta ? "is-open" : ""}">
+                            <div class="hist-ocorr-folder-tab">${_escHistOcorr(pasta.data_br)}</div>
+                            <div class="hist-ocorr-folder-body">
+                                <button type="button" class="hist-ocorr-folder-header" onclick="togglePastaDataOcorr('${_escJsHistOcorr(pasta.data_chave)}')">
+                                    <div>
+                                        <div class="hist-ocorr-folder-title">Ocorrências de ${_escHistOcorr(pasta.data_br)}</div>
+                                        <div class="hist-ocorr-folder-meta">${qtdAssist} Assistencial • ${qtdAdm} Administrativa</div>
+                                    </div>
+                                    <div class="hist-ocorr-folder-right">
+                                        <span class="hist-ocorr-count-pill">${pasta.itens.length} ${pasta.itens.length === 1 ? "registro" : "registros"}</span>
+                                        <svg class="hist-ocorr-chevron" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4">
+                                            <polyline points="6 9 12 15 18 9"></polyline>
+                                        </svg>
+                                    </div>
+                                </button>
+                                ${aberta ? `
+                                    <div class="hist-ocorr-folder-content">
+                                        <div class="hist-ocorr-grid">${cardsHtml}</div>
+                                    </div>
+                                ` : ""}
+                            </div>
+                        </div>
+                    `;
+                }).join("")}
+            </div>
+        `;
+    }
+</script>
+{% endif %}
+```
+
 ### Arquivo: `app/views/html/index.html`
 ```html
 <!DOCTYPE html>
@@ -12912,6 +14085,7 @@ tr:hover td { background: #f8fafc; }
     <link rel="stylesheet" href="{{ url_for('static', filename='css/dashboard_powerbi.css') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/solicitacoes_he.css') }}">
     {% endif %}
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/responsive_ui.css') }}">
     <style>
         .kpi-grid-root {
             display: grid;
@@ -13047,7 +14221,18 @@ tr:hover td { background: #f8fafc; }
                         <span>Mapa Assistencial</span>
                     </button>
 
-                    <!-- NOVO MENU: SOLICITAÇÕES DE HORA EXTRA (ROOT / COORDENAÇÃO / PLANTÃO ADM) -->
+                    <button type="button" class="glass-nav-btn" onclick="abrirHistoricoOcorrenciasMapa()">
+                        <span class="nav-icon-wrap">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+                                <polyline points="14 2 14 8 20 8"></polyline>
+                                <line x1="16" y1="13" x2="8" y2="13"></line>
+                                <line x1="16" y1="17" x2="8" y2="17"></line>
+                            </svg>
+                        </span>
+                        <span>Histórico de Ocorrência</span>
+                    </button>
+
                     <button type="button" id="btn-menu-solicitacoes-he" class="glass-nav-btn" onclick="trocarAba('aba-solicitacoes-he', this)">
                         <span class="nav-icon-wrap">
                             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -13099,7 +14284,7 @@ tr:hover td { background: #f8fafc; }
         </div>
 
         <div class="sidebar-footer">
-            <div class="user-glass-card" onclick="abrirModalMeuPerfil()" title="Clique para ver seus Centros de Custo e alterar sua senha" style="cursor: pointer; transition: transform 0.15s ease, border-color 0.15s ease;">
+            <div class="user-glass-card" tabindex="0" role="button" onclick="abrirModalMeuPerfil()" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();abrirModalMeuPerfil();}" title="Clique para ver seus Centros de Custo e alterar sua senha" style="cursor: pointer; transition: transform 0.15s ease, border-color 0.15s ease;">
                 <div style="display:flex; align-items:center; justify-content:space-between; gap:6px;">
                     <div class="user-name">{{ usuario }}</div>
                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" style="opacity:0.8; flex-shrink:0;">
@@ -13123,18 +14308,19 @@ tr:hover td { background: #f8fafc; }
 
     <div class="main-wrapper">
         <div class="mobile-topbar">
-            <button type="button" class="btn-menu-mobile" onclick="toggleSidebarMobile()">
+            <button type="button" class="btn-menu-mobile" onclick="toggleSidebarMobile()" aria-label="Abrir menu">
                 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="12" x2="21" y2="12"></line><line x1="3" y1="6" x2="21" y2="6"></line><line x1="3" y1="18" x2="21" y2="18"></line></svg>
             </button>
-            <span style="font-weight:700; font-size:0.95rem;">Análise de Hora Extra</span>
-            <span class="badge-role {{ 'badge-root' if perfil == 'ROOT' else 'badge-gestor' }}" onclick="abrirModalMeuPerfil()" style="cursor:pointer;">{{ perfil }}</span>
+            <span class="mobile-topbar-title" style="font-weight:700; font-size:0.95rem;">Análise de Hora Extra</span>
+            <div class="mobile-topbar-actions">
+                <span class="badge-role {{ 'badge-root' if perfil == 'ROOT' else 'badge-gestor' }}" onclick="abrirModalMeuPerfil()" style="cursor:pointer;">{{ 'ADMIN' if perfil == 'ROOT' else 'GESTOR' }}</span>
+                <a href="/logout" class="btn-logout-mobile" title="Encerrar sessão">Sair</a>
+            </div>
         </div>
 
         <main class="container">
-            <!-- PAINÉIS DE RESUMO NA VISÃO GLOBAL (SEPARADOS POR DOMÍNIO) -->
             <div id="kpi-grid" class="{{ 'kpi-grid-root' if perfil == 'ROOT' else 'kpi-grid-gestor' }}">
 
-                <!-- BLOCO 1: ANÁLISE DE FALTAS & HORA EXTRA -->
                 <section class="premium-kpi-panel" style="margin-bottom: 0; border-top: 4px solid #1e3a8a;">
                     <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:10px;">
                         <div class="premium-kpi-header" style="margin-bottom:0; color:#1e3a8a;">
@@ -13168,7 +14354,6 @@ tr:hover td { background: #f8fafc; }
                 </section>
 
                 {% if perfil == 'ROOT' %}
-                <!-- BLOCO 2: MAPA ASSISTENCIAL & CENSO HOSPITALAR (DOMÍNIO SEPARADO) -->
                 <section class="premium-kpi-panel" style="margin-bottom: 0; border-top: 4px solid #059669; background: linear-gradient(180deg, #f0fdf4 0%, #ffffff 36%);">
                     <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:10px;">
                         <div class="premium-kpi-header" style="margin-bottom:0; color:#065f46;">
@@ -13207,43 +14392,32 @@ tr:hover td { background: #f8fafc; }
                 {% endif %}
             </div>
 
-            <!-- TELA 1: VISÃO GLOBAL / ANÁLISE DE FALTAS -->
             {% include 'visao_global.html' %}
 
             {% if perfil == 'GESTOR' %}
-            <!-- TELA GESTOR: PROGRAMAÇÃO ASSISTENCIAL -->
             {% include 'programacao_assistencial.html' %}
 
-            <!-- TELA GESTOR: INTEGRADO (MAPA ASSISTENCIAL COM RÉGUA DO GESTOR) -->
             {% include 'mapa_assistencial.html' %}
             {% endif %}
 
             {% if perfil == 'ROOT' %}
-            <!-- TELA ROOT: MAPA ASSISTENCIAL (PRÉDIO POR ANDAR E BLOCO) -->
             {% include 'mapa_assistencial.html' %}
 
-            <!-- TELA ROOT: SOLICITAÇÕES DE HORA EXTRA -->
             {% include 'solicitacoes_he.html' %}
 
-            <!-- TELA 2: CONVITES DE ACESSO -->
             {% include 'convite.html' %}
 
-            <!-- TELA 3: GESTÃO DE PERFIS -->
             {% include 'gestao_perfis.html' %}
 
-            <!-- TELA 4: INTEGRAÇÃO SENIOR -->
             {% include 'integracao_senior.html' %}
 
-            <!-- TELA 5: DASHBOARD POWER BI -->
             {% include 'dashboard_powerbi.html' %}
 
-            <!-- TELA 6: CONFIGURAÇÃO GLOBAL -->
             {% include 'configuracao_global.html' %}
             {% endif %}
         </main>
     </div>
 
-    <!-- MODAL MEU PERFIL -->
     <div id="modal-meu-perfil" class="modal-backdrop">
         <div class="modal-card" style="max-width: 500px;" onclick="event.stopPropagation()">
             <div class="modal-header">
@@ -13295,7 +14469,7 @@ tr:hover td { background: #f8fafc; }
                         >
                     </div>
 
-                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+                    <div class="mp-senha-grid" style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
                         <div class="field-group" style="margin-bottom: 0;">
                             <label for="mp-nova-senha">Nova Senha *</label>
                             <input
@@ -13330,7 +14504,6 @@ tr:hover td { background: #f8fafc; }
         </div>
     </div>
 
-    <!-- MODAL DE CONFIRMAÇÃO GLOBAL -->
     <div id="modal-confirmacao" class="modal-backdrop modal-top">
         <div class="modal-card confirm-card">
             <h3 class="confirm-title" id="confirm-titulo">Confirmar</h3>
@@ -13344,7 +14517,6 @@ tr:hover td { background: #f8fafc; }
 
     <div id="toast-msg" class="toast"></div>
 
-    <!-- MODAL DE ALERTA DE SEGURANÇA -->
     <div id="modal-sessao-derrubada" style="display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(15, 23, 42, 0.90); backdrop-filter: blur(10px); z-index: 999999; align-items: center; justify-content: center;">
         <div style="background: #1e293b; border: 1px solid #ef4444; border-radius: 16px; padding: 32px 24px; max-width: 430px; width: 92%; text-align: center; box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.6);">
             <div style="background: rgba(239, 68, 68, 0.15); width: 64px; height: 64px; border-radius: 50%; display: flex; align-items: center; justify-content: center; margin: 0 auto 16px auto; border: 1px solid rgba(239, 68, 68, 0.3);">
@@ -13374,7 +14546,6 @@ tr:hover td { background: #f8fafc; }
         </div>
     </div>
 
-    <!-- NÚCLEO JAVASCRIPT COMPARTILHADO -->
     <script>
         let sessaoJaDerrubada = false;
         let intervaloContagem = null;
@@ -13647,6 +14818,11 @@ tr:hover td { background: #f8fafc; }
             if (typeof fecharTodosMenusPerfil === "function") fecharTodosMenusPerfil();
             if (idAba !== "aba-programacao") fecharSubmenuProgramacao();
 
+            const secHistOcorr = document.getElementById("aba-historico-ocorrencias");
+            if (secHistOcorr && idAba !== "aba-historico-ocorrencias") {
+                secHistOcorr.classList.remove("active");
+            }
+
             document.querySelectorAll(".tab-content").forEach(el => el.classList.remove("active"));
             document.querySelectorAll(".glass-nav-btn").forEach(el => el.classList.remove("active"));
             document.getElementById(idAba).classList.add("active");
@@ -13671,6 +14847,10 @@ tr:hover td { background: #f8fafc; }
             else if (idAba === "aba-etl" && typeof iniciarMonitoramentoETL === "function") iniciarMonitoramentoETL();
             else if (idAba === "aba-dashboard" && typeof inicializarAbaDashboard === "function") inicializarAbaDashboard();
             else if (idAba === "aba-configuracao-global" && typeof inicializarConfiguracaoGlobal === "function") inicializarConfiguracaoGlobal();
+
+            if (typeof window.atualizarTabelasResponsivas === "function") {
+                window.atualizarTabelasResponsivas();
+            }
         }
 
         function abrirHubConfigGlobal(btn) {
@@ -13798,6 +14978,98 @@ tr:hover td { background: #f8fafc; }
                 }
             } catch (_) {}
         }
+
+        (function iniciarCamadaResponsivaGlobal() {
+            const SELETOR_IGNORAR = ".sql-result-table, .no-mobile-cards";
+
+            function extrairCabecalhos(tabela) {
+                const ths = tabela.querySelectorAll("thead th");
+                if (!ths.length) return [];
+                return Array.from(ths).map(th =>
+                    (th.getAttribute("data-mobile-label") || th.innerText || "")
+                        .replace(/\s+/g, " ")
+                        .trim()
+                );
+            }
+
+            function aplicarDataLabelsTabela(tabela) {
+                if (!tabela || tabela.matches(SELETOR_IGNORAR)) return;
+
+                const headers = extrairCabecalhos(tabela);
+                if (!headers.length) return;
+
+                tabela.classList.add("auto-responsive-table");
+
+                const linhas = tabela.querySelectorAll("tbody tr");
+                linhas.forEach(tr => {
+                    const celulas = tr.querySelectorAll("td");
+                    celulas.forEach((td, idx) => {
+                        if (td.hasAttribute("colspan")) return;
+
+                        const label = headers[idx] || "";
+                        if (td.getAttribute("data-label") !== label) {
+                            td.setAttribute("data-label", label);
+                        }
+
+                        const labelNorm = label.toLowerCase();
+                        const temBotoes = td.querySelector("button, .btn, .perfil-action-menu, .cg-switch-label");
+                        if (labelNorm === "ações" || labelNorm === "acao" || temBotoes) {
+                            td.classList.add("td-actions-cell");
+                        }
+                    });
+                });
+            }
+
+            function processarTodasTabelas(raiz = document) {
+                if (raiz.nodeType !== 1 && raiz !== document) return;
+                if (raiz.tagName === "TABLE") {
+                    aplicarDataLabelsTabela(raiz);
+                    return;
+                }
+                raiz.querySelectorAll("table").forEach(aplicarDataLabelsTabela);
+            }
+
+            document.addEventListener("blur", (e) => {
+                const el = e.target;
+                if (!el || el.tagName !== "INPUT") return;
+                const tipo = (el.type || "text").toLowerCase();
+                if (["text", "search", "email"].includes(tipo) && !el.readOnly && !el.disabled) {
+                    const limpo = el.value.replace(/\s{2,}/g, " ").trim();
+                    if (el.value !== limpo) {
+                        el.value = limpo;
+                    }
+                }
+            }, true);
+
+            document.addEventListener("keydown", (e) => {
+                if (e.key !== "Escape") return;
+                const modaisAbertos = Array.from(document.querySelectorAll(".modal-backdrop"))
+                    .filter(m => m.style.display === "flex");
+                if (!modaisAbertos.length) return;
+                const topo = modaisAbertos[modaisAbertos.length - 1];
+                const btnFechar = topo.querySelector(".modal-header button, .modal-actions .btn-secondary");
+                if (btnFechar) btnFechar.click();
+            });
+
+            let timerDebounce = null;
+            const observador = new MutationObserver(() => {
+                if (timerDebounce) return;
+                timerDebounce = requestAnimationFrame(() => {
+                    timerDebounce = null;
+                    processarTodasTabelas(document);
+                });
+            });
+
+            document.addEventListener("DOMContentLoaded", () => {
+                processarTodasTabelas(document);
+                observador.observe(document.body, {
+                    childList: true,
+                    subtree: true
+                });
+            });
+
+            window.atualizarTabelasResponsivas = () => processarTodasTabelas(document);
+        })();
 
         document.addEventListener("DOMContentLoaded", () => {
             carregarDadosMeuPerfil();
@@ -14751,7 +16023,6 @@ tr:hover td { background: #f8fafc; }
 ```html
 <section id="aba-mapa-assistencial" class="tab-content">
     <div class="mapa-toolbar-premium">
-        <!-- LINHA SUPERIOR: TÍTULO + ALTERNADOR DE VISÃO (EXCLUSIVO ROOT) -->
         <div class="mapa-header-row">
             <div>
                 <h2 class="panel-title" style="margin-bottom: 3px;">
@@ -14763,33 +16034,37 @@ tr:hover td { background: #f8fafc; }
             </div>
 
             {% if perfil == 'ROOT' %}
-            <div class="mapa-view-switcher" role="group" aria-label="Modo de visualização">
-                <button type="button" class="mapa-view-btn active" data-view="PREDIO" onclick="alternarModoVisualizacaoMapa('PREDIO', this)">
-                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                        <rect x="4" y="2" width="16" height="20" rx="2"></rect>
-                        <line x1="9" y1="6" x2="9.01" y2="6"></line>
-                        <line x1="15" y1="6" x2="15.01" y2="6"></line>
-                        <line x1="9" y1="10" x2="9.01" y2="10"></line>
-                        <line x1="15" y1="10" x2="15.01" y2="10"></line>
-                        <line x1="9" y1="14" x2="9.01" y2="14"></line>
-                        <line x1="15" y1="14" x2="15.01" y2="14"></line>
-                    </svg>
-                    <span>Estrutura por Andar</span>
+            <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+                <button type="button" class="btn btn-outline btn-sm" onclick="abrirHistoricoOcorrenciasMapa()">
+                    Histórico de Ocorrência
                 </button>
-                <button type="button" class="mapa-view-btn" data-view="MATRIZ" onclick="alternarModoVisualizacaoMapa('MATRIZ', this)">
-                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                        <rect x="3" y="3" width="7" height="7" rx="1.5"></rect>
-                        <rect x="14" y="3" width="7" height="7" rx="1.5"></rect>
-                        <rect x="14" y="14" width="7" height="7" rx="1.5"></rect>
-                        <rect x="3" y="14" width="7" height="7" rx="1.5"></rect>
-                    </svg>
-                    <span>Matriz de Criticidade</span>
-                </button>
+                <div class="mapa-view-switcher" role="group" aria-label="Modo de visualização">
+                    <button type="button" class="mapa-view-btn active" data-view="PREDIO" onclick="alternarModoVisualizacaoMapa('PREDIO', this)">
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                            <rect x="4" y="2" width="16" height="20" rx="2"></rect>
+                            <line x1="9" y1="6" x2="9.01" y2="6"></line>
+                            <line x1="15" y1="6" x2="15.01" y2="6"></line>
+                            <line x1="9" y1="10" x2="9.01" y2="10"></line>
+                            <line x1="15" y1="10" x2="15.01" y2="10"></line>
+                            <line x1="9" y1="14" x2="9.01" y2="14"></line>
+                            <line x1="15" y1="14" x2="15.01" y2="14"></line>
+                        </svg>
+                        <span>Estrutura por Andar</span>
+                    </button>
+                    <button type="button" class="mapa-view-btn" data-view="MATRIZ" onclick="alternarModoVisualizacaoMapa('MATRIZ', this)">
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                            <rect x="3" y="3" width="7" height="7" rx="1.5"></rect>
+                            <rect x="14" y="3" width="7" height="7" rx="1.5"></rect>
+                            <rect x="14" y="14" width="7" height="7" rx="1.5"></rect>
+                            <rect x="3" y="14" width="7" height="7" rx="1.5"></rect>
+                        </svg>
+                        <span>Matriz de Criticidade</span>
+                    </button>
+                </div>
             </div>
             {% endif %}
         </div>
 
-        <!-- PÍLULAS INTERATIVAS DIFERENCIADAS POR PERFIL (ROOT = CRITICIDADE | GESTOR = LEITOS/COLAB) -->
         {% if perfil == 'ROOT' %}
         <div id="mapa-indice-pills-bar" style="display:flex; flex-wrap:wrap; align-items:center; gap:8px; padding:8px 12px; border-radius:12px; background:#f1f5f9; border:1px solid #dbe4f0; font-size:0.74rem; font-weight:700;">
             <span style="color:#475569; text-transform:uppercase; letter-spacing:0.04em; margin-right:4px;">Criticidade (Pac / Colab):</span>
@@ -14852,18 +16127,14 @@ tr:hover td { background: #f8fafc; }
         </div>
         {% endif %}
 
-        <!-- BARRA DE FILTROS ENXUTA E UNIFICADA -->
         <div class="mapa-filtros-premium-bar">
-            <!-- COMPLEXO HOSPITALAR -->
             <div class="mapa-filter-pill-group" role="group" aria-label="Complexo">
                 <button type="button" class="mapa-comp-btn active" data-comp="HB" onclick="selecionarComplexoMapa('HB', this)">Hospital de Base (HB)</button>
                 <button type="button" class="mapa-comp-btn" data-comp="HCM" onclick="selecionarComplexoMapa('HCM', this)">HCM</button>
                 <button type="button" class="mapa-comp-btn" data-comp="TODOS" onclick="selecionarComplexoMapa('TODOS', this)">Todos</button>
             </div>
 
-            <!-- CONTROLES LIMPOS E ALINHADOS -->
             <div class="mapa-filtros-controls">
-                <!-- SELECT ÚNICO PARA AGRUPAMENTOS DO KANBAN (UTI / ENFERMARIA SUS / ENFERMARIA COV / ETC.) -->
                 <select id="mapa-filtro-grupo-select" class="mapa-premium-select" onchange="aoMudarSelectGrupoKanban(this.value)" title="Filtrar por Agrupamento Assistencial (Kanban)">
                     <option value="TODOS" selected>Setores: Todos</option>
                 </select>
@@ -14907,13 +16178,49 @@ tr:hover td { background: #f8fafc; }
         </div>
     </div>
 
-    <!-- CONTAINER DINÂMICO (PRÉDIO OU MATRIZ DE CRITICIDADE) -->
     <div id="mapa-predios-container">
         <div style="text-align:center; padding: 40px; color:#64748b;">Carregando estrutura hospitalar...</div>
     </div>
 </section>
 
-<!-- MODAL DETALHE EXECUTIVO DA UNIDADE -->
+{% if perfil == 'ROOT' %}
+<section id="aba-historico-ocorrencias" class="tab-content">
+    <div class="panel">
+        <div class="panel-header">
+            <div>
+                <h2 class="panel-title" style="margin-bottom:4px;">Histórico de Ocorrência</h2>
+                <div style="font-size:0.8rem; color:#64748b;">
+                    Registros acumulados por data — Ocorrências Assistenciais e Administrativas
+                </div>
+            </div>
+
+            <div class="filters-row">
+                <select id="hist-ocorr-categoria" class="select-control" onchange="filtrarHistoricoOcorrenciasMapa()">
+                    <option value="TODOS" selected>Todas ocorrências</option>
+                    <option value="ASSISTENCIAL">Ocorrência Assistencial</option>
+                    <option value="ADMINISTRATIVA">Ocorrência Administrativa</option>
+                </select>
+                <input
+                    type="text"
+                    id="hist-ocorr-busca"
+                    class="input-control"
+                    style="width:220px;"
+                    placeholder="Buscar data, setor ou relato..."
+                    oninput="filtrarHistoricoOcorrenciasMapa()"
+                >
+                <button type="button" class="btn btn-outline btn-sm" onclick="carregarHistoricoOcorrenciasMapa()">
+                    Atualizar
+                </button>
+            </div>
+        </div>
+
+        <div id="grid-historico-ocorrencias-bento">
+            <div style="text-align:center; padding:28px; color:#64748b;">Carregando histórico de ocorrências...</div>
+        </div>
+    </div>
+</section>
+{% endif %}
+
 <div id="modal-detalhe-unidade-mapa" class="modal-backdrop">
     <div class="modal-card" style="max-width: 630px;" onclick="event.stopPropagation()">
         <div class="modal-header">
@@ -14940,9 +16247,8 @@ tr:hover td { background: #f8fafc; }
 </div>
 
 {% if perfil == 'ROOT' %}
-<!-- MODAL REGISTRO DE OCORRÊNCIA & CONDUTA APLICADA (EXCLUSIVO ROOT) -->
 <div id="modal-registro-ocorrencia-mapa" class="modal-backdrop modal-top">
-    <div class="modal-card" style="max-width: 560px;" onclick="event.stopPropagation()">
+    <div class="modal-card" style="max-width: 580px;" onclick="event.stopPropagation()">
         <div class="modal-header">
             <div>
                 <h3>Registro de Ocorrência</h3>
@@ -14953,35 +16259,68 @@ tr:hover td { background: #f8fafc; }
 
         <form id="form-registro-ocorrencia-mapa" onsubmit="salvarRegistroOcorrenciaMapa(event)" class="modal-body-scroll" style="display:flex; flex-direction:column; gap:16px;">
             <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:14px; padding:14px 16px;">
-                <div style="font-size:0.84rem; font-weight:800; color:#0f172a; margin-bottom:4px;">
-                    Ocorrências *
+                <div style="font-size:0.84rem; font-weight:800; color:#0f172a; margin-bottom:10px;">
+                    Tipo de Ocorrência *
                 </div>
-                <div style="font-size:0.74rem; color:#64748b; margin-bottom:10px;">
-                    Selecione uma ou ambas as opções caso a ocorrência se enquadre nos dois casos
-                </div>
-
                 <div style="display:grid; grid-template-columns: 1fr 1fr; gap:10px;">
-                    <label class="ro-check-card">
-                        <input type="checkbox" id="ro-chk-ausencia">
-                        <span>Ausência</span>
+                    <label class="ro-radio-row">
+                        <input type="radio" name="ro_categoria_tipo" id="ro-cat-assistencial" value="ASSISTENCIAL" onchange="aoMudarCategoriaOcorrenciaMapa()">
+                        <span>Ocorrência Assistencial</span>
                     </label>
-                    <label class="ro-check-card">
-                        <input type="checkbox" id="ro-chk-cancelamento">
-                        <span>Cancelamento de empréstimo</span>
+                    <label class="ro-radio-row">
+                        <input type="radio" name="ro_categoria_tipo" id="ro-cat-administrativa" value="ADMINISTRATIVA" onchange="aoMudarCategoriaOcorrenciaMapa()">
+                        <span>Ocorrência Administrativa</span>
                     </label>
                 </div>
             </div>
 
-            <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:14px; padding:14px 16px;">
-                <div style="font-size:0.84rem; font-weight:800; color:#0f172a; margin-bottom:10px;">
-                    Condutas *
+            <div id="ro-bloco-assistencial" style="display:none; background:#f0fdf4; border:1.5px solid #86efac; border-radius:14px; padding:14px 16px;">
+                <label for="ro-relato-assistencial" style="display:block; font-size:0.84rem; font-weight:800; color:#065f46; margin-bottom:4px;">
+                    Relato da Ocorrência Assistencial no Centro de Custo *
+                </label>
+                <div style="font-size:0.74rem; color:#047857; margin-bottom:10px;">
+                    Cada registro é salvo separadamente ao longo do dia sem sobrescrever ocorrências anteriores.
                 </div>
-                <div id="ro-lista-condutas-dinamica" style="display:flex; flex-direction:column; gap:8px;"></div>
+                <textarea
+                    id="ro-relato-assistencial"
+                    class="textarea-control"
+                    style="min-height:96px; background:#ffffff;"
+                    placeholder="Descreva o que ocorreu neste Centro de Custo..."
+                ></textarea>
+            </div>
+
+            <div id="ro-bloco-administrativa" style="display:none; flex-direction:column; gap:14px;">
+                <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:14px; padding:14px 16px;">
+                    <div style="font-size:0.84rem; font-weight:800; color:#0f172a; margin-bottom:4px;">
+                        Ocorrências *
+                    </div>
+                    <div style="font-size:0.74rem; color:#64748b; margin-bottom:10px;">
+                        Selecione uma ou ambas as opções caso a ocorrência se enquadre nos dois casos
+                    </div>
+
+                    <div style="display:grid; grid-template-columns: 1fr 1fr; gap:10px;">
+                        <label class="ro-check-card">
+                            <input type="checkbox" id="ro-chk-ausencia">
+                            <span>Ausência</span>
+                        </label>
+                        <label class="ro-check-card">
+                            <input type="checkbox" id="ro-chk-cancelamento">
+                            <span>Cancelamento de empréstimo</span>
+                        </label>
+                    </div>
+                </div>
+
+                <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:14px; padding:14px 16px;">
+                    <div style="font-size:0.84rem; font-weight:800; color:#0f172a; margin-bottom:10px;">
+                        Condutas *
+                    </div>
+                    <div id="ro-lista-condutas-dinamica" style="display:flex; flex-direction:column; gap:8px;"></div>
+                </div>
             </div>
 
             <div class="modal-actions" style="margin-top:4px;">
                 <button type="button" class="btn btn-secondary" onclick="fecharModalRegistroOcorrenciaMapa()">Cancelar</button>
-                <button type="submit" id="btn-salvar-ro-mapa" class="btn btn-success">Salvar Conduta</button>
+                <button type="submit" id="btn-salvar-ro-mapa" class="btn btn-success">Salvar Ocorrência</button>
             </div>
         </form>
     </div>
@@ -14998,6 +16337,9 @@ tr:hover td { background: #f8fafc; }
     let filtroPillAtivo = "TODOS";
     let unidadesMapaIndex = new Map();
     let unidadeModalAtual = null;
+    let historicoOcorrenciasCache = [];
+    let pastasOcorrenciasAbertas = new Set();
+    let primeiraCargaPastasOcorr = true;
 
     const PESO_ALERTA = {
         ALTO: 1,
@@ -15014,10 +16356,22 @@ tr:hover td { background: #f8fafc; }
         ALTO:     { bg: "#fee2e2", bgAtivo: "#dc2626", color: "#b91c1c", border: "#fca5a5" }
     };
 
-    /**
-     * Normalização robusta para comparar nomes de setores entre Kanban e Censo MV:
-     * ignora diferença entre º (\u00ba) e ° (\u00b0), acentos, pontos, traços e espaços duplos.
-     */
+    function _escaparHtmlMapa(texto) {
+        return String(texto ?? "")
+            .replace(/&/g, "&amp;")
+            .replace(/</g, "&lt;")
+            .replace(/>/g, "&gt;")
+            .replace(/"/g, "&quot;")
+            .replace(/'/g, "&#39;");
+    }
+
+    function _escaparJsMapa(texto) {
+        return String(texto ?? "")
+            .replace(/\\/g, "\\\\")
+            .replace(/'/g, "\\'")
+            .replace(/"/g, "&quot;");
+    }
+
     function _normalizarChaveCC(nome) {
         return String(nome || "")
             .normalize("NFD")
@@ -15042,9 +16396,12 @@ tr:hover td { background: #f8fafc; }
             const opcoesHtml = ['<option value="TODOS">Setores: Todos</option>'];
 
             d.grupos.forEach(g => {
+                const cod = String(g.codigo || "").trim();
+                const nomeGrp = String(g.nome || g.label || cod).trim();
+                if (!cod || !nomeGrp) return;
                 const listaUnidades = g.unidades || [];
-                GRUPOS_CC_MAPA[g.codigo] = new Set(listaUnidades.map(_normalizarChaveCC));
-                opcoesHtml.push(`<option value="${g.codigo}">Grupo: ${g.label} (${listaUnidades.length})</option>`);
+                GRUPOS_CC_MAPA[cod] = new Set(listaUnidades.map(_normalizarChaveCC));
+                opcoesHtml.push(`<option value="${_escaparHtmlMapa(cod)}">Grupo: ${_escaparHtmlMapa(nomeGrp)} (${listaUnidades.length})</option>`);
             });
 
             selGrupo.innerHTML = opcoesHtml.join("");
@@ -15090,7 +16447,6 @@ tr:hover td { background: #f8fafc; }
             };
         }
 
-        // Índice Leitos / Colaborador (usado no filtro clicável e nos cartões do GESTOR)
         const leitosCol = Number(u.leitos_por_colaborador || 0);
         const leitosColFmt = leitosCol.toLocaleString("pt-BR", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
         const pctAlturaLeitos = Math.min(100, Math.max(14, Math.round((leitosCol / 10) * 100)));
@@ -15106,7 +16462,6 @@ tr:hover td { background: #f8fafc; }
             indiceLeitos = { codigo: "BAIXO", label: "Sobra", cor: "#10b981", badgeCls: "ok", valorFmt: leitosColFmt, pctAltura: pctAlturaLeitos };
         }
 
-        // Score Criticidade Pac/Colab (usado no filtro clicável e nos cartões do ROOT)
         const score = Number(u.pacientes_por_colaborador || 0);
         const scoreFmt = score.toLocaleString("pt-BR", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
         const pctAlturaPac = Math.min(100, Math.max(14, Math.round((score / 10) * 100)));
@@ -15120,7 +16475,6 @@ tr:hover td { background: #f8fafc; }
             riscoPac = { codigo: "BAIXO", label: "Risco baixo", cor: "#10b981", badgeCls: "ok", scoreFmt, pctAltura: pctAlturaPac };
         }
 
-        // Taxa de Ocupação (ROOT)
         const taxa = Number(u.taxa_ocupacao || 0);
         const pctFmt = `${Math.round(taxa)}%`;
         const pctAlturaOcup = Math.min(100, Math.max(14, Math.round(taxa)));
@@ -15223,7 +16577,7 @@ tr:hover td { background: #f8fafc; }
             ]);
             const d = await res.json();
             if (!d.sucesso) {
-                container.innerHTML = `<div style="text-align:center; padding: 32px; color:#dc2626;">${d.mensagem}</div>`;
+                container.innerHTML = `<div style="text-align:center; padding: 32px; color:#dc2626;">${_escaparHtmlMapa(d.mensagem)}</div>`;
                 return;
             }
 
@@ -15298,7 +16652,7 @@ tr:hover td { background: #f8fafc; }
             const nomeGrp = sel?.options[sel.selectedIndex]?.text || grupoAssistencialAtivo;
             return `
                 <div style="text-align:center; padding: 32px; color:#64748b; line-height:1.6;">
-                    <strong>Nenhuma unidade visível para "${nomeGrp}" com os filtros atuais.</strong><br>
+                    <strong>Nenhuma unidade visível para "${_escaparHtmlMapa(nomeGrp)}" com os filtros atuais.</strong><br>
                     <span style="font-size:0.8rem;">Verifique se os setores deste grupo estão ativados em <em>Configuração Global → Mapeamento Centro Custo</em> ou organizados no <em>Agrupamento Kanban</em>.</span>
                 </div>
             `;
@@ -15306,9 +16660,21 @@ tr:hover td { background: #f8fafc; }
         return '<div style="text-align:center; padding: 32px; color:#64748b;">Nenhuma unidade encontrada com o filtro aplicado.</div>';
     }
 
-    /* =========================================================================
-       MODO 2: MATRIZ DE CRITICIDADE (EXCLUSIVO ROOT)
-       ========================================================================= */
+    function _obterContadoresOcorrenciasUnidade(u) {
+        const lista = Array.isArray(u?.ocorrencias_dia) ? u.ocorrencias_dia : [];
+        let assist = lista.filter(o => (o.categoria_ocorrencia || "ADMINISTRATIVA").toUpperCase() === "ASSISTENCIAL").length;
+        let adm = lista.filter(o => (o.categoria_ocorrencia || "ADMINISTRATIVA").toUpperCase() !== "ASSISTENCIAL").length;
+
+        if (!lista.length && u?.conduta_assistencial) {
+            if ((u.conduta_assistencial.categoria_ocorrencia || "ADMINISTRATIVA").toUpperCase() === "ASSISTENCIAL") {
+                assist = 1;
+            } else {
+                adm = 1;
+            }
+        }
+        return { assist, adm };
+    }
+
     function renderizarMatrizCriticidade(complexosFiltrados) {
         const container = document.getElementById("mapa-predios-container");
         const termo = (document.getElementById("mapa-filtro-busca")?.value || "").toLowerCase().trim();
@@ -15369,10 +16735,18 @@ tr:hover td { background: #f8fafc; }
             const oc = av.ocupacao;
             const nomeExibicao = _formatarNomeUnidadeMatriz(u.nome_unidade);
             const ca = u.conduta_assistencial;
+            const cntOcorr = _obterContadoresOcorrenciasUnidade(u);
 
             const condutaBadgeMatriz = ca
-                ? `<span class="matriz-conduta-pill" title="Conduta Aplicada: ${ca.resumo_completo}">✓ Conduta Aplicada</span>`
+                ? `<span class="matriz-conduta-pill" title="Conduta Aplicada: ${_escaparHtmlMapa(ca.resumo_completo)}">✓ Conduta Aplicada</span>`
                 : "";
+
+            const contadoresRodapeHtml = `
+                <div style="width:100%; margin-top:4px; padding-top:5px; border-top:1px solid rgba(148, 163, 184, 0.25); display:flex; flex-direction:column; gap:2px; font-size:0.62rem; font-weight:800; line-height:1.25; text-align:left;">
+                    <span style="color:#6ee7b7;">Ocorrência Assistencial: ${cntOcorr.assist}</span>
+                    <span style="color:#93c5fd;">Ocorrência Adm: ${cntOcorr.adm}</span>
+                </div>
+            `;
 
             let indicadorTopo = rp;
             if (focoMetricaMapa === "OCUPACAO") {
@@ -15385,10 +16759,11 @@ tr:hover td { background: #f8fafc; }
 
             const bordaCardCls = `risco-borda-${indicadorTopo.codigo}`;
             const esmaecido75 = (focoMetricaMapa === "CRITICIDADE_75" && u.programado && !av.acima75Ocup) ? "is-below-75" : "";
+            const unidadeAttr = _escaparJsMapa(u.nome_unidade);
 
             const tooltip = u.programado
-                ? `${u.nome_unidade} (${u.andar_label}) • Ocupação: ${u.taxa_ocupacao}% • Pac/Colab: ${u.pacientes_por_colaborador} (${rp.label})` + (ca ? ` • Conduta: ${ca.resumo_completo}` : "")
-                : `${u.nome_unidade} (${u.andar_label}) • Sem programação no turno` + (ca ? ` • Conduta: ${ca.resumo_completo}` : "");
+                ? `${u.nome_unidade} (${u.andar_label}) • Ocupação: ${u.taxa_ocupacao}% • Pac/Colab: ${u.pacientes_por_colaborador} • Assist: ${cntOcorr.assist} • Adm: ${cntOcorr.adm}`
+                : `${u.nome_unidade} (${u.andar_label}) • Sem programação no turno • Assist: ${cntOcorr.assist} • Adm: ${cntOcorr.adm}`;
 
             const colOcupHtml = `
                 <div class="dot-col-box">
@@ -15423,18 +16798,19 @@ tr:hover td { background: #f8fafc; }
                 <button
                     type="button"
                     class="matriz-dot-node ${bordaCardCls} ${esmaecido75}"
-                    title="${tooltip}"
-                    onclick="abrirDetalheUnidadeMapa('${u.nome_unidade.replace(/'/g, "\\'")}')"
+                    title="${_escaparHtmlMapa(tooltip)}"
+                    onclick="abrirDetalheUnidadeMapa('${unidadeAttr}')"
                 >
                     <div class="dot-node-top">
                         <span class="dot-circle-indicator" style="background:${indicadorTopo.cor};"></span>
-                        <span class="dot-risk-tag" style="color:${indicadorTopo.cor};">${indicadorTopo.label}</span>
+                        <span class="dot-risk-tag" style="color:${indicadorTopo.cor};">${_escaparHtmlMapa(indicadorTopo.label)}</span>
                     </div>
 
                     ${stageHtml}
 
-                    <span class="dot-node-label">${nomeExibicao}</span>
+                    <span class="dot-node-label">${_escaparHtmlMapa(nomeExibicao)}</span>
                     ${condutaBadgeMatriz}
+                    ${contadoresRodapeHtml}
                 </button>
             `;
         }).join("");
@@ -15454,7 +16830,7 @@ tr:hover td { background: #f8fafc; }
             <div class="matriz-board-card">
                 <div class="matriz-board-header">
                     <div>
-                        <span class="matriz-board-kicker">${escopoLbl} • ${mapSubModos[focoMetricaMapa] || mapSubModos.AMBOS}</span>
+                        <span class="matriz-board-kicker">${_escaparHtmlMapa(escopoLbl)} • ${mapSubModos[focoMetricaMapa] || mapSubModos.AMBOS}</span>
                         <h3 class="matriz-board-title">Matriz de Criticidade Assistencial (${todasUnidades.length} centros de custo)</h3>
                     </div>
                 </div>
@@ -15466,9 +16842,6 @@ tr:hover td { background: #f8fafc; }
         `;
     }
 
-    /* =========================================================================
-       MODO 1: ESTRUTURA POR ANDAR E BLOCO
-       ========================================================================= */
     function renderizarPredioMapa(complexosFiltrados) {
         const container = document.getElementById("mapa-predios-container");
         if (!container || !mapaAssistencialData) return;
@@ -15499,8 +16872,9 @@ tr:hover td { background: #f8fafc; }
                         unidadesMapaIndex.set(u.nome_unidade, { ...u, avaliacao });
 
                         const ca = u.conduta_assistencial;
+                        const unidadeAttr = _escaparJsMapa(u.nome_unidade);
                         const condutaStrip = ca
-                            ? `<div class="room-conduta-badge" title="${ca.resumo_completo}">✓ Conduta Aplicada: <strong>${ca.conduta_label}</strong></div>`
+                            ? `<div class="room-conduta-badge" title="${_escaparHtmlMapa(ca.resumo_completo)}">✓ Conduta Aplicada: <strong>${_escaparHtmlMapa(ca.conduta_label)}</strong></div>`
                             : "";
 
                         if (isGestor) {
@@ -15512,10 +16886,10 @@ tr:hover td { background: #f8fafc; }
                             const leitosColTxt = u.programado ? `${il.valorFmt}` : "--";
 
                             return `
-                                <div class="unidade-room-card risco-${il.codigo}" onclick="abrirDetalheUnidadeMapa('${u.nome_unidade.replace(/'/g, "\\'")}')">
+                                <div class="unidade-room-card risco-${il.codigo}" onclick="abrirDetalheUnidadeMapa('${unidadeAttr}')">
                                     <div class="room-top-line">
-                                        <div class="room-name">${u.nome_unidade}</div>
-                                        <span class="room-badge ${il.badgeCls}">${badgeGestor}</span>
+                                        <div class="room-name">${_escaparHtmlMapa(u.nome_unidade)}</div>
+                                        <span class="room-badge ${il.badgeCls}">${_escaparHtmlMapa(badgeGestor)}</span>
                                     </div>
                                     ${condutaStrip}
                                     <div class="room-metrics-grid">
@@ -15560,10 +16934,10 @@ tr:hover td { background: #f8fafc; }
                         const ratioTxt = u.programado ? `${u.pacientes_por_colaborador}` : "--";
 
                         return `
-                            <div class="unidade-room-card risco-${indicadorAtivo.codigo}" onclick="abrirDetalheUnidadeMapa('${u.nome_unidade.replace(/'/g, "\\'")}')">
+                            <div class="unidade-room-card risco-${indicadorAtivo.codigo}" onclick="abrirDetalheUnidadeMapa('${unidadeAttr}')">
                                 <div class="room-top-line">
-                                    <div class="room-name">${u.nome_unidade}</div>
-                                    <span class="room-badge ${indicadorAtivo.badgeCls}">${badgeTxt}</span>
+                                    <div class="room-name">${_escaparHtmlMapa(u.nome_unidade)}</div>
+                                    <span class="room-badge ${indicadorAtivo.badgeCls}">${_escaparHtmlMapa(badgeTxt)}</span>
                                 </div>
                                 ${condutaStrip}
                                 <div class="room-metrics-grid">
@@ -15587,7 +16961,7 @@ tr:hover td { background: #f8fafc; }
 
                     return `
                         <div class="predio-bloco-box">
-                            <div class="bloco-header-bar bl-${bloco.bloco_cod}">${bloco.bloco_label}</div>
+                            <div class="bloco-header-bar bl-${bloco.bloco_cod}">${_escaparHtmlMapa(bloco.bloco_label)}</div>
                             <div class="bloco-unidades-list">${cardsHtml}</div>
                         </div>
                     `;
@@ -15606,8 +16980,8 @@ tr:hover td { background: #f8fafc; }
                 return `
                     <div class="predio-andar-row">
                         <div class="andar-badge-col ${andarExtraCls}">
-                            <div class="andar-badge-num">${andar.andar_label}</div>
-                            <div class="andar-badge-sub">${totalSubAndar}</div>
+                            <div class="andar-badge-num">${_escaparHtmlMapa(andar.andar_label)}</div>
+                            <div class="andar-badge-sub">${_escaparHtmlMapa(totalSubAndar)}</div>
                         </div>
                         <div class="andar-blocos-grid">${blocosHtml}</div>
                     </div>
@@ -15621,8 +16995,8 @@ tr:hover td { background: #f8fafc; }
                     <div class="predio-roof-banner">
                         <div class="predio-roof-cross">+</div>
                         <div>
-                            <div class="predio-roof-title">${comp.complexo_label}</div>
-                            <div class="predio-roof-sub">Programação Assistencial • ${mapaAssistencialData.data_br} (${mapaAssistencialData.turno})</div>
+                            <div class="predio-roof-title">${_escaparHtmlMapa(comp.complexo_label)}</div>
+                            <div class="predio-roof-sub">Programação Assistencial • ${_escaparHtmlMapa(mapaAssistencialData.data_br)} (${_escaparHtmlMapa(mapaAssistencialData.turno)})</div>
                         </div>
                     </div>
                     <div class="predio-andares-stack">${andaresHtml}</div>
@@ -15643,21 +17017,43 @@ tr:hover td { background: #f8fafc; }
         const il = av.indiceLeitos;
         const rp = av.riscoPac;
         const ca = u.conduta_assistencial;
+        const listaOcorr = Array.isArray(u.ocorrencias_dia) ? u.ocorrencias_dia : [];
 
         document.getElementById("mu-titulo").innerText = u.nome_unidade;
         document.getElementById("mu-subtitulo").innerText =
             `${u.bloco_label} • ${mapaAssistencialData.data_br} (${mapaAssistencialData.turno})`;
 
-        const condutaBoxHtml = ca
-            ? `<div style="margin-top:12px; background:#eff6ff; border:1.5px solid #93c5fd; border-radius:12px; padding:12px 14px; font-size:0.83rem; color:#1e3a8a; line-height:1.5;">
-                   <div style="font-size:0.72rem; font-weight:800; text-transform:uppercase; letter-spacing:0.04em; color:#1d4ed8; margin-bottom:4px;">
-                       ✓ Conduta Aplicada
+        const listaRegistrosHtml = listaOcorr.length
+            ? `<div style="margin-top:12px; display:flex; flex-direction:column; gap:8px;">
+                   <div style="font-size:0.74rem; font-weight:800; text-transform:uppercase; color:#1e40af;">
+                       Ocorrências Registradas no Dia (${listaOcorr.length})
                    </div>
-                   <div><strong>Ocorrência:</strong> ${(ca.ocorrencias_lista || []).join(" + ")}</div>
-                   <div><strong>Conduta:</strong> ${ca.resumo_completo}</div>
-                   <div style="font-size:0.74rem; color:#475569; margin-top:4px;">Registrado por ${ca.registrado_por} em ${ca.atualizado_em}</div>
+                   ${listaOcorr.map(item => {
+                       const isAssist = (item.categoria_ocorrencia || "ADMINISTRATIVA").toUpperCase() === "ASSISTENCIAL";
+                       const corBg = isAssist ? "#f0fdf4" : "#eff6ff";
+                       const corBorda = isAssist ? "#86efac" : "#93c5fd";
+                       const corTitulo = isAssist ? "#065f46" : "#1d4ed8";
+                       return `
+                           <div style="padding:11px 14px; border-radius:12px; background:${corBg}; border:1.5px solid ${corBorda}; font-size:0.82rem; color:#0f172a; line-height:1.45;">
+                               <div style="font-size:0.7rem; font-weight:800; text-transform:uppercase; color:${corTitulo}; margin-bottom:3px;">
+                                   ${_escaparHtmlMapa(isAssist ? "Ocorrência Assistencial" : "Conduta Aplicada • Administrativa")}
+                               </div>
+                               <div>${_escaparHtmlMapa(item.resumo_completo || "")}</div>
+                               <div style="font-size:0.72rem; color:#475569; margin-top:4px;">Por ${_escaparHtmlMapa(item.registrado_por || "")} em ${_escaparHtmlMapa(item.atualizado_em || "")}</div>
+                           </div>
+                       `;
+                   }).join("")}
                </div>`
-            : "";
+            : (ca
+                ? `<div style="margin-top:12px; background:#eff6ff; border:1.5px solid #93c5fd; border-radius:12px; padding:12px 14px; font-size:0.83rem; color:#1e3a8a; line-height:1.5;">
+                       <div style="font-size:0.72rem; font-weight:800; text-transform:uppercase; letter-spacing:0.04em; color:#1d4ed8; margin-bottom:4px;">
+                           ✓ Conduta Aplicada
+                       </div>
+                       <div><strong>Ocorrência:</strong> ${_escaparHtmlMapa((ca.ocorrencias_lista || []).join(" + "))}</div>
+                       <div><strong>Conduta:</strong> ${_escaparHtmlMapa(ca.resumo_completo)}</div>
+                       <div style="font-size:0.74rem; color:#475569; margin-top:4px;">Registrado por ${_escaparHtmlMapa(ca.registrado_por)} em ${_escaparHtmlMapa(ca.atualizado_em)}</div>
+                   </div>`
+                : "");
 
         const body = document.getElementById("mu-conteudo");
         if (!u.programado) {
@@ -15666,21 +17062,21 @@ tr:hover td { background: #f8fafc; }
                     <strong>Programação Assistencial ainda não lançada para este turno.</strong>
                     ${isGestor ? "" : `<br>Pacientes internados no Censo MV atual: <strong>${u.internados_censo_atual}</strong>.`}
                 </div>
-                ${condutaBoxHtml}
+                ${listaRegistrosHtml}
             `;
         } else {
             const remsHtml = (u.remanejamentos && u.remanejamentos.length)
                 ? u.remanejamentos.map(r => `
                     <div style="display:flex; justify-content:space-between; align-items:center; padding:7px 10px; border-radius:8px; background:#f8fafc; border:1px solid #e2e8f0; font-size:0.8rem;">
-                        <span><strong>${r.tipo === "EMPRESTIMO" ? "Emprestou para" : "Recebeu de"}:</strong> ${r.unidade_contraparte}</span>
+                        <span><strong>${r.tipo === "EMPRESTIMO" ? "Emprestou para" : "Recebeu de"}:</strong> ${_escaparHtmlMapa(r.unidade_contraparte)}</span>
                         <span class="status-pill ${r.tipo === "EMPRESTIMO" ? "pill-pendente" : "pill-analisada"}">${r.quantidade} colab.</span>
                     </div>
                 `).join("")
                 : '<div style="font-size:0.8rem; color:#64748b;">Sem remanejamentos registrados neste turno.</div>';
 
             const badgeTopoModal = isGestor
-                ? `<span class="room-badge ${il.badgeCls}" style="font-size:0.74rem; padding:4px 10px;">${il.label.toUpperCase()} (${il.valorFmt} leitos/colab)</span>`
-                : `<span class="room-badge ${rp.badgeCls}" style="font-size:0.74rem; padding:4px 10px;">${rp.label.toUpperCase()} (${u.pacientes_por_colaborador} pac/colab)</span>`;
+                ? `<span class="room-badge ${il.badgeCls}" style="font-size:0.74rem; padding:4px 10px;">${_escaparHtmlMapa(il.label.toUpperCase())} (${il.valorFmt} leitos/colab)</span>`
+                : `<span class="room-badge ${rp.badgeCls}" style="font-size:0.74rem; padding:4px 10px;">${_escaparHtmlMapa(rp.label.toUpperCase())} (${u.pacientes_por_colaborador} pac/colab)</span>`;
 
             const gridMetricasModal = isGestor
                 ? `
@@ -15688,7 +17084,7 @@ tr:hover td { background: #f8fafc; }
                         <div class="detalhe-item"><div class="detalhe-item-label">Leitos Físicos / Bloq.</div><div class="detalhe-item-val">${u.leitos_fisicos} / ${u.leitos_bloqueados}</div></div>
                         <div class="detalhe-item"><div class="detalhe-item-label">Leitos Operac. / Vagos</div><div class="detalhe-item-val">${u.leitos_operacionais} / ${u.leitos_vagos}</div></div>
                         <div class="detalhe-item"><div class="detalhe-item-label">Equipe Prog. → Efetiva</div><div class="detalhe-item-val">${u.qtd_programados} → ${u.qtd_efetivos}</div></div>
-                        <div class="detalhe-item"><div class="detalhe-item-label">Índice Leitos / Colab</div><div class="detalhe-item-val">${il.valorFmt} (${il.label})</div></div>
+                        <div class="detalhe-item"><div class="detalhe-item-label">Índice Leitos / Colab</div><div class="detalhe-item-val">${il.valorFmt} (${_escaparHtmlMapa(il.label)})</div></div>
                     </div>
                 `
                 : `
@@ -15698,13 +17094,13 @@ tr:hover td { background: #f8fafc; }
                         <div class="detalhe-item"><div class="detalhe-item-label">Leitos Físicos / Bloq.</div><div class="detalhe-item-val">${u.leitos_fisicos} / ${u.leitos_bloqueados}</div></div>
                         <div class="detalhe-item"><div class="detalhe-item-label">Leitos Operac. / Vagos</div><div class="detalhe-item-val">${u.leitos_operacionais} / ${u.leitos_vagos}</div></div>
                         <div class="detalhe-item"><div class="detalhe-item-label">Equipe Prog. → Efetiva</div><div class="detalhe-item-val">${u.qtd_programados} → ${u.qtd_efetivos}</div></div>
-                        <div class="detalhe-item"><div class="detalhe-item-label">Pac/Colab • Leitos/Colab</div><div class="detalhe-item-val">${u.pacientes_por_colaborador} • ${il.valorFmt} (${il.label})</div></div>
+                        <div class="detalhe-item"><div class="detalhe-item-label">Pac/Colab • Leitos/Colab</div><div class="detalhe-item-val">${u.pacientes_por_colaborador} • ${il.valorFmt} (${_escaparHtmlMapa(il.label)})</div></div>
                     </div>
                 `;
 
             body.innerHTML = `
                 <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px; margin-bottom:12px;">
-                    <span style="font-size:0.8rem; color:#475569;">Lançado por <strong>${u.gestor_nome}</strong> em ${u.atualizado_em}</span>
+                    <span style="font-size:0.8rem; color:#475569;">Lançado por <strong>${_escaparHtmlMapa(u.gestor_nome)}</strong> em ${_escaparHtmlMapa(u.atualizado_em)}</span>
                     ${badgeTopoModal}
                 </div>
 
@@ -15715,9 +17111,9 @@ tr:hover td { background: #f8fafc; }
                     <div style="display:flex; flex-direction:column; gap:6px;">${remsHtml}</div>
                 </div>
 
-                ${u.observacao ? `<div style="background:#f8fafc; border:1px solid #cbd5e1; border-radius:10px; padding:10px 12px; font-size:0.82rem; color:#334155;"><strong>Observação do Gestor:</strong> ${u.observacao}</div>` : ""}
+                ${u.observacao ? `<div style="background:#f8fafc; border:1px solid #cbd5e1; border-radius:10px; padding:10px 12px; font-size:0.82rem; color:#334155;"><strong>Observação do Gestor:</strong> ${_escaparHtmlMapa(u.observacao)}</div>` : ""}
 
-                ${condutaBoxHtml}
+                ${listaRegistrosHtml}
             `;
         }
 
@@ -15728,9 +17124,14 @@ tr:hover td { background: #f8fafc; }
         document.getElementById("modal-detalhe-unidade-mapa").style.display = "none";
     }
 
-    /* =========================================================================
-       MODAL REGISTRO DE OCORRÊNCIA & CONDUTA APLICADA (CATÁLOGO DO BANCO - ROOT)
-       ========================================================================= */
+    function aoMudarCategoriaOcorrenciaMapa() {
+        const cat = document.querySelector('input[name="ro_categoria_tipo"]:checked')?.value || "";
+        const blAssist = document.getElementById("ro-bloco-assistencial");
+        const blAdm = document.getElementById("ro-bloco-administrativa");
+        if (blAssist) blAssist.style.display = (cat === "ASSISTENCIAL") ? "block" : "none";
+        if (blAdm) blAdm.style.display = (cat === "ADMINISTRATIVA") ? "flex" : "none";
+    }
+
     async function abrirModalRegistroOcorrenciaMapa() {
         if (PERFIL_LOGADO !== "ROOT" || !unidadeModalAtual || !mapaAssistencialData) return;
 
@@ -15748,23 +17149,8 @@ tr:hover td { background: #f8fafc; }
             } catch (_) {}
         }
 
-        const ca = unidadeModalAtual.conduta_assistencial;
-        let setoresPreSelecionados = [];
-        let textoOutrosPrevio = "";
-
-        if (ca) {
-            document.getElementById("ro-chk-ausencia").checked = Boolean(ca.ocorrencia_ausencia);
-            document.getElementById("ro-chk-cancelamento").checked = Boolean(ca.ocorrencia_cancelamento_emprestimo);
-
-            if (ca.conduta_detalhe && ca.conduta_detalhe.startsWith("Origem:")) {
-                const limpo = ca.conduta_detalhe.replace(/^Origem:\s*/i, "");
-                setoresPreSelecionados = limpo.split(",").map(s => s.trim()).filter(Boolean);
-            } else if (ca.conduta_detalhe) {
-                textoOutrosPrevio = ca.conduta_detalhe;
-            }
-        }
-
-        renderizarOpcoesCondutasRO(ca?.conduta_tipo || "", setoresPreSelecionados, textoOutrosPrevio);
+        renderizarOpcoesCondutasRO("", [], "");
+        aoMudarCategoriaOcorrenciaMapa();
         document.getElementById("modal-registro-ocorrencia-mapa").style.display = "flex";
     }
 
@@ -15812,15 +17198,15 @@ tr:hover td { background: #f8fafc; }
                             class="textarea-control"
                             style="min-height:74px;"
                             placeholder="Descreva a conduta aplicada..."
-                        >${textoOutrosPrevio}</textarea>
+                        >${_escaparHtmlMapa(textoOutrosPrevio)}</textarea>
                     </div>
                 `;
             }
 
             return `
                 <label class="ro-radio-row">
-                    <input type="radio" name="ro_conduta" value="${item.codigo}" data-complemento="${item.tipo_complemento}" ${checked} onchange="aoMudarCondutaMapa()">
-                    <span>${item.nome}</span>
+                    <input type="radio" name="ro_conduta" value="${_escaparHtmlMapa(item.codigo)}" data-complemento="${_escaparHtmlMapa(item.tipo_complemento)}" ${checked} onchange="aoMudarCondutaMapa()">
+                    <span>${_escaparHtmlMapa(item.nome)}</span>
                 </label>
                 ${extraHtml}
             `;
@@ -15840,9 +17226,9 @@ tr:hover td { background: #f8fafc; }
 
         const setSel = new Set(selecionados);
         container.innerHTML = nomesTodos.map(nome => `
-            <label class="ro-setor-item" data-texto="${nome.toLowerCase()}" style="display:flex; align-items:center; gap:8px; padding:5px 7px; border-radius:7px; font-size:0.79rem; font-weight:600; color:#1e293b; cursor:pointer;">
-                <input type="checkbox" name="ro_setores_origem" value="${nome}" ${setSel.has(nome) ? "checked" : ""}>
-                <span>${nome}</span>
+            <label class="ro-setor-item" data-texto="${_escaparHtmlMapa(nome.toLowerCase())}" style="display:flex; align-items:center; gap:8px; padding:5px 7px; border-radius:7px; font-size:0.79rem; font-weight:600; color:#1e293b; cursor:pointer;">
+                <input type="checkbox" name="ro_setores_origem" value="${_escaparHtmlMapa(nome)}" ${setSel.has(nome) ? "checked" : ""}>
+                <span>${_escaparHtmlMapa(nome)}</span>
             </label>
         `).join("");
     }
@@ -15868,32 +17254,63 @@ tr:hover td { background: #f8fafc; }
         e.preventDefault();
         if (PERFIL_LOGADO !== "ROOT" || !unidadeModalAtual || !mapaAssistencialData) return;
 
-        const ocorrAusencia = document.getElementById("ro-chk-ausencia").checked;
-        const ocorrCancelamento = document.getElementById("ro-chk-cancelamento").checked;
-        const radioMarcado = document.querySelector('input[name="ro_conduta"]:checked');
-        const condutaTipo = radioMarcado?.value || "";
-        const tipoComp = radioMarcado?.getAttribute("data-complemento") || "NENHUM";
-
-        if (!ocorrAusencia && !ocorrCancelamento) {
-            mostrarToast("Marque pelo menos uma ocorrência (Ausência ou Cancelamento de empréstimo).", true);
-            return;
-        }
-        if (!condutaTipo) {
-            mostrarToast("Selecione uma conduta antes de salvar.", true);
+        const categoria = document.querySelector('input[name="ro_categoria_tipo"]:checked')?.value || "";
+        if (!categoria) {
+            mostrarToast("Selecione Ocorrência Assistencial ou Ocorrência Administrativa.", true);
             return;
         }
 
-        const setoresOrigem = Array.from(document.querySelectorAll('input[name="ro_setores_origem"]:checked'))
-            .map(cb => cb.value);
-        const outrosTexto = (document.getElementById("ro-txt-outros")?.value || "").trim();
+        let payload = {
+            nome_unidade: unidadeModalAtual.nome_unidade,
+            data_programacao: mapaAssistencialData.data_iso,
+            turno: mapaAssistencialData.turno,
+            categoria_ocorrencia: categoria,
+        };
 
-        if (tipoComp === "SETORES_ORIGEM" && !setoresOrigem.length) {
-            mostrarToast("Selecione pelo menos um setor de origem.", true);
-            return;
-        }
-        if (tipoComp === "TEXTO_LIVRE" && outrosTexto.length < 3) {
-            mostrarToast("Descreva a conduta aplicada no campo aberto.", true);
-            return;
+        if (categoria === "ASSISTENCIAL") {
+            const relato = (document.getElementById("ro-relato-assistencial")?.value || "").trim();
+            if (relato.length < 3) {
+                mostrarToast("Descreva a ocorrência assistencial antes de salvar.", true);
+                return;
+            }
+            payload.relato_assistencial = relato;
+        } else {
+            const ocorrAusencia = document.getElementById("ro-chk-ausencia").checked;
+            const ocorrCancelamento = document.getElementById("ro-chk-cancelamento").checked;
+            const radioMarcado = document.querySelector('input[name="ro_conduta"]:checked');
+            const condutaTipo = radioMarcado?.value || "";
+            const tipoComp = radioMarcado?.getAttribute("data-complemento") || "NENHUM";
+
+            if (!ocorrAusencia && !ocorrCancelamento) {
+                mostrarToast("Marque pelo menos uma ocorrência (Ausência ou Cancelamento de empréstimo).", true);
+                return;
+            }
+            if (!condutaTipo) {
+                mostrarToast("Selecione uma conduta antes de salvar.", true);
+                return;
+            }
+
+            const setoresOrigem = Array.from(document.querySelectorAll('input[name="ro_setores_origem"]:checked'))
+                .map(cb => cb.value);
+            const outrosTexto = (document.getElementById("ro-txt-outros")?.value || "").trim();
+
+            if (tipoComp === "SETORES_ORIGEM" && !setoresOrigem.length) {
+                mostrarToast("Selecione pelo menos um setor de origem.", true);
+                return;
+            }
+            if (tipoComp === "TEXTO_LIVRE" && outrosTexto.length < 3) {
+                mostrarToast("Descreva a conduta aplicada no campo aberto.", true);
+                return;
+            }
+
+            payload = {
+                ...payload,
+                ocorrencia_ausencia: ocorrAusencia,
+                ocorrencia_cancelamento_emprestimo: ocorrCancelamento,
+                conduta_tipo: condutaTipo,
+                setores_origem: setoresOrigem,
+                outros_texto: outrosTexto,
+            };
         }
 
         const btn = document.getElementById("btn-salvar-ro-mapa");
@@ -15904,16 +17321,7 @@ tr:hover td { background: #f8fafc; }
             const res = await fetch("/api/root/mapa-assistencial/ocorrencia-conduta", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({
-                    nome_unidade: unidadeModalAtual.nome_unidade,
-                    data_programacao: mapaAssistencialData.data_iso,
-                    turno: mapaAssistencialData.turno,
-                    ocorrencia_ausencia: ocorrAusencia,
-                    ocorrencia_cancelamento_emprestimo: ocorrCancelamento,
-                    conduta_tipo: condutaTipo,
-                    setores_origem: setoresOrigem,
-                    outros_texto: outrosTexto,
-                }),
+                body: JSON.stringify(payload),
             });
             const d = await res.json();
             mostrarToast(d.mensagem, !d.sucesso);
@@ -15927,8 +17335,168 @@ tr:hover td { background: #f8fafc; }
             mostrarToast("Erro ao salvar registro de ocorrência.", true);
         } finally {
             btn.disabled = false;
-            btn.innerText = "Salvar Conduta";
+            btn.innerText = "Salvar Ocorrência";
         }
+    }
+
+    function abrirHistoricoOcorrenciasMapa() {
+        const secao = document.getElementById("aba-historico-ocorrencias");
+        if (!secao) return;
+
+        document.querySelectorAll(".tab-content").forEach(el => el.classList.remove("active"));
+        document.querySelectorAll(".glass-nav-btn").forEach(el => el.classList.remove("active"));
+        secao.classList.add("active");
+
+        const kpiGrid = document.getElementById("kpi-grid");
+        if (kpiGrid) kpiGrid.style.display = "none";
+
+        if (window.innerWidth <= 920) {
+            document.getElementById("sidebar")?.classList.remove("open");
+            document.getElementById("sidebar-overlay")?.classList.remove("open");
+        }
+
+        carregarHistoricoOcorrenciasMapa();
+    }
+
+    async function carregarHistoricoOcorrenciasMapa() {
+        const grid = document.getElementById("grid-historico-ocorrencias-bento");
+        if (!grid) return;
+
+        grid.innerHTML = '<div style="text-align:center; padding:28px; color:#64748b;">Carregando histórico de ocorrências...</div>';
+        try {
+            const res = await fetch("/api/root/historico-ocorrencias", { cache: "no-store" });
+            const d = await res.json();
+            if (!d.sucesso) {
+                grid.innerHTML = `<div style="text-align:center; padding:24px; color:#dc2626;">${_escaparHtmlMapa(d.mensagem)}</div>`;
+                return;
+            }
+            historicoOcorrenciasCache = d.ocorrencias || [];
+            filtrarHistoricoOcorrenciasMapa();
+        } catch (err) {
+            grid.innerHTML = '<div style="text-align:center; padding:24px; color:#dc2626;">Erro ao carregar histórico de ocorrências.</div>';
+        }
+    }
+
+    function togglePastaDataOcorr(dataChave) {
+        if (pastasOcorrenciasAbertas.has(dataChave)) {
+            pastasOcorrenciasAbertas.delete(dataChave);
+        } else {
+            pastasOcorrenciasAbertas.add(dataChave);
+        }
+        filtrarHistoricoOcorrenciasMapa();
+    }
+
+    function filtrarHistoricoOcorrenciasMapa() {
+        const catFiltro = document.getElementById("hist-ocorr-categoria")?.value || "TODOS";
+        const termo = (document.getElementById("hist-ocorr-busca")?.value || "").toLowerCase().trim();
+
+        const filtrada = historicoOcorrenciasCache.filter(item => {
+            if (catFiltro !== "TODOS" && item.categoria_ocorrencia !== catFiltro) return false;
+            if (!termo) return true;
+            return (
+                String(item.data_br || "").toLowerCase().includes(termo) ||
+                String(item.nome_unidade || "").toLowerCase().includes(termo) ||
+                String(item.resumo_completo || "").toLowerCase().includes(termo) ||
+                String(item.registrado_por || "").toLowerCase().includes(termo)
+            );
+        });
+
+        renderizarHistoricoOcorrenciasBento(filtrada, Boolean(termo || catFiltro !== "TODOS"));
+    }
+
+    function renderizarHistoricoOcorrenciasBento(lista, temFiltro = false) {
+        const grid = document.getElementById("grid-historico-ocorrencias-bento");
+        if (!grid) return;
+
+        if (!lista.length) {
+            grid.innerHTML = '<div style="text-align:center; padding:28px; color:#64748b;">Nenhuma ocorrência encontrada.</div>';
+            return;
+        }
+
+        const grupos = new Map();
+        lista.forEach(item => {
+            const chave = item.data_iso || item.data_br;
+            if (!grupos.has(chave)) {
+                grupos.set(chave, {
+                    data_chave: chave,
+                    data_br: item.data_br,
+                    itens: [],
+                });
+            }
+            grupos.get(chave).itens.push(item);
+        });
+
+        const pastas = Array.from(grupos.values());
+        if (primeiraCargaPastasOcorr && pastas.length > 0) {
+            pastasOcorrenciasAbertas.add(pastas[0].data_chave);
+            primeiraCargaPastasOcorr = false;
+        }
+
+        grid.innerHTML = `
+            <div class="pastas-datas-stack">
+                ${pastas.map(pasta => {
+                    const aberta = temFiltro || pastasOcorrenciasAbertas.has(pasta.data_chave);
+                    const qtdAssist = pasta.itens.filter(i => i.categoria_ocorrencia === "ASSISTENCIAL").length;
+                    const qtdAdm = pasta.itens.filter(i => i.categoria_ocorrencia !== "ASSISTENCIAL").length;
+
+                    const cardsHtml = pasta.itens.map(item => {
+                        const isAssist = item.categoria_ocorrencia === "ASSISTENCIAL";
+                        return `
+                            <div class="prog-bento-card" style="cursor:default;">
+                                <div class="prog-bento-top">
+                                    <span class="prog-bento-date">${_escaparHtmlMapa(item.data_br)}</span>
+                                    <span class="prog-bento-turno ${item.turno === "NOTURNO" ? "turno-noturno" : "turno-diurno"}">${_escaparHtmlMapa(item.turno)}</span>
+                                </div>
+                                <div class="prog-bento-unidade">${_escaparHtmlMapa(item.nome_unidade)}</div>
+                                <span class="status-pill ${isAssist ? "pill-analisada" : "pill-utilizado"}">
+                                    ${_escaparHtmlMapa(item.categoria_label)}
+                                </span>
+                                <div style="font-size:0.82rem; color:#1e293b; line-height:1.45; background:#f8fafc; border:1px solid #e2e8f0; border-radius:10px; padding:10px;">
+                                    ${_escaparHtmlMapa(item.resumo_completo)}
+                                </div>
+                                <div style="font-size:0.72rem; color:#64748b;">
+                                    Por <strong>${_escaparHtmlMapa(item.registrado_por)}</strong> • ${_escaparHtmlMapa(item.atualizado_em)}
+                                </div>
+                            </div>
+                        `;
+                    }).join("");
+
+                    return `
+                        <div class="pasta-data-wrapper ${aberta ? "is-open" : ""}">
+                            <div class="pasta-data-tab">
+                                <span>${_escaparHtmlMapa(pasta.data_br)}</span>
+                            </div>
+                            <div class="pasta-data-body">
+                                <button type="button" class="pasta-data-header" onclick="togglePastaDataOcorr('${_escaparJsMapa(pasta.data_chave)}')">
+                                    <div class="pasta-header-left">
+                                        <div class="pasta-folder-icon">
+                                            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+                                                <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path>
+                                            </svg>
+                                        </div>
+                                        <div>
+                                            <div class="pasta-data-titulo">Ocorrências de ${_escaparHtmlMapa(pasta.data_br)}</div>
+                                            <div class="pasta-data-sub">${qtdAssist} Assistencial • ${qtdAdm} Administrativa</div>
+                                        </div>
+                                    </div>
+                                    <div class="pasta-header-right">
+                                        <span class="pasta-qtd-pill">${pasta.itens.length} ${pasta.itens.length === 1 ? "registro" : "registros"}</span>
+                                        <svg class="pasta-chevron" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4">
+                                            <polyline points="6 9 12 15 18 9"></polyline>
+                                        </svg>
+                                    </div>
+                                </button>
+                                ${aberta ? `
+                                    <div class="pasta-data-content">
+                                        <div class="pasta-cards-grid">${cardsHtml}</div>
+                                    </div>
+                                ` : ""}
+                            </div>
+                        </div>
+                    `;
+                }).join("")}
+            </div>
+        `;
     }
 </script>
 ```
@@ -16588,7 +18156,7 @@ tr:hover td { background: #f8fafc; }
 
                     <div id="prog-substep-3-1">
                         <div id="banner-mov-integrada-previa" style="display:none; margin-bottom:14px; padding:12px 15px; border-radius:12px; background:#eff6ff; border:1.5px solid #93c5fd; color:#1e3a8a; font-size:0.82rem; line-height:1.45;">
-                            <strong>⇄ Movimentação Integrada detectada para este turno:</strong>
+                            <strong>⇄ Movimentação Integrada / Remanejamento pré-vinculado para este turno:</strong>
                             <div id="lista-mov-integrada-previa" style="margin-top:6px; display:flex; flex-direction:column; gap:5px;"></div>
                         </div>
 
@@ -16760,7 +18328,7 @@ tr:hover td { background: #f8fafc; }
                         <div id="prog-box-hora-extra" class="prog-remanejamento-box mode-he" style="display:none;">
                             <div class="prog-rem-box-header">
                                 <span class="prog-mode-badge badge-he">
-                                    🕒 SOLICITAÇÃO DE HORA EXTRA
+                                    SOLICITAÇÃO DE HORA EXTRA
                                 </span>
                                 <span class="prog-rem-hint">Informe a quantidade, o gestor aprovador e as justificativas</span>
                             </div>
@@ -17168,6 +18736,41 @@ tr:hover td { background: #f8fafc; }
         return res;
     }
 
+    function _formatarCondutaRecusaCurta(item) {
+        const cond = String(item?.conduta_recusa || "").trim().toUpperCase();
+        const orig = String(item?.unidade_origem_remanejamento || "").trim();
+        const parecer = String(item?.motivo_resposta || "").trim();
+
+        if (cond === "REDIVIDIR_SETOR" || parecer.includes("Redividir")) {
+            return "Redividir setor";
+        }
+        if (cond === "REMANEJAMENTO_SETORES" || orig || parecer.includes("Remanejar")) {
+            const setor = orig || parecer.replace(/^.*Remanejar colaborador de:\s*/i, "").split("•")[0].trim();
+            return setor ? `Remanejar de ${setor}` : "Remanejar entre setores";
+        }
+        return parecer ? parecer.slice(0, 34) : "Recusada";
+    }
+
+    function _formatarCondutaRecusaDetalhada(item) {
+        const cond = String(item?.conduta_recusa || "").trim().toUpperCase();
+        const orig = String(item?.unidade_origem_remanejamento || "").trim();
+        const parecer = String(item?.motivo_resposta || "").trim();
+
+        if (cond === "REDIVIDIR_SETOR" || parecer.includes("Redividir")) {
+            return "Hora Extra Recusada • Redividir equipe no setor";
+        }
+        if (cond === "REMANEJAMENTO_SETORES" || orig || parecer.includes("Remanejar")) {
+            const setor = orig || parecer.replace(/^.*Remanejar colaborador de:\s*/i, "").split("•")[0].trim();
+            return setor
+                ? `Hora Extra Recusada • Remanejar colaborador do CC/Unidade de saída: ${setor}`
+                : "Hora Extra Recusada • Remanejar colaborador entre setores";
+        }
+        if (parecer) {
+            return `Hora Extra Recusada • Orientação: ${parecer}`;
+        }
+        return "Hora Extra Recusada";
+    }
+
     function atualizarPreviewObservacaoResumo() {
         const txt = (document.getElementById("prog-observacao")?.value || "").trim();
         _setTextSafe("lbl-preview-obs-resumo", txt || "Nenhuma observação adicional digitada.");
@@ -17266,8 +18869,8 @@ tr:hover td { background: #f8fafc; }
         listaEl.innerHTML = integradas.map(r => {
             const isEmp = r.tipo === "EMPRESTIMO";
             const acaoTxt = isEmp
-                ? `Saída (Empréstimo de -${r.quantidade} colab.) para`
-                : `Entrada (Recebimento de +${r.quantidade} colab.) vinda de`;
+                ? `Débito automático (Empréstimo de -${r.quantidade} colab.) para`
+                : `Crédito automático (Recebimento de +${r.quantidade} colab.) vindo de`;
             return `
                 <div style="background:#ffffff; border:1px solid #bfdbfe; border-radius:8px; padding:6px 10px; font-size:0.79rem;">
                     • ${acaoTxt} <strong>${_escaparHtmlProg(r.unidade_contraparte)}</strong>
@@ -17363,10 +18966,10 @@ tr:hover td { background: #f8fafc; }
         if (badgeTipo) {
             if (tipoMov === "EMPRESTIMO") {
                 badgeTipo.className = "status-pill pill-expirado";
-                badgeTipo.innerText = "↗ Empréstimo de Colaboradores (Débito aqui • Crédito no destino)";
+                badgeTipo.innerText = "Empréstimo de Colaboradores (Débito aqui • Crédito no destino)";
             } else {
                 badgeTipo.className = "status-pill pill-analisada";
-                badgeTipo.innerText = "↙ Recebimento de Colaboradores (Crédito aqui • Débito na origem)";
+                badgeTipo.innerText = "Recebimento de Colaboradores (Crédito aqui • Débito na origem)";
             }
         }
 
@@ -17957,7 +19560,7 @@ tr:hover td { background: #f8fafc; }
                     progRemanejamentosLista
                         .map(r => {
                             const tipoLbl = r.tipo === "EMPRESTIMO" ? "Empréstimo (-)" : "Recebimento (+)";
-                            const tagInt = r.origem_integrada ? " • [Pré-acordado na Integrada]" : "";
+                            const tagInt = r.origem_integrada ? " • [Automático / Integrada]" : "";
                             return `<div><strong>${tipoLbl} (${r.quantidade} colab.):</strong> ${_escaparHtmlProg(r.unidade_contraparte)}${tagInt} ${r.justificativa ? `— <em>${_escaparHtmlProg(r.justificativa)}</em>` : ""}</div>`;
                         })
                         .join("")
@@ -18236,9 +19839,13 @@ tr:hover td { background: #f8fafc; }
                 if (bannerEdicao) {
                     bannerEdicao.style.display = "block";
                     if (pe.eh_rascunho) {
+                        const totalDeb = progRemanejamentosLista
+                            .filter(x => x.tipo === "EMPRESTIMO")
+                            .reduce((a, b) => a + b.quantidade, 0);
+                        const infoDeb = totalDeb > 0 ? ` • Débito automático de -${totalDeb} colab. já aplicado` : "";
                         _setTextSafe(
                             "lbl-prog-banner-edicao",
-                            `Rascunho pré-preenchido via movimentação integrada (${progRemanejamentosLista.length} registro(s) já vinculado(s)). Complete sua equipe e salve.`
+                            `Rascunho pré-preenchido via movimentação/remanejamento (${progRemanejamentosLista.length} registro(s)${infoDeb}). Complete sua equipe e salve.`
                         );
                     } else {
                         _setTextSafe(
@@ -18271,7 +19878,7 @@ tr:hover td { background: #f8fafc; }
         const item = progRemanejamentosLista[idx];
         if (!item) return;
         if (item.origem_integrada) {
-            mostrarToast("Este remanejamento foi lançado pela unidade contraparte e só pode ser alterado por ela.", true);
+            mostrarToast("Este remanejamento foi lançado pela unidade contraparte ou pela coordenação e é descontado automaticamente.", true);
             return;
         }
         progRemanejamentosLista.splice(idx, 1);
@@ -18294,10 +19901,10 @@ tr:hover td { background: #f8fafc; }
         listEl.innerHTML = progRemanejamentosLista.map((r, idx) => {
             const isEmp = r.tipo === "EMPRESTIMO";
             const badgeOrigem = r.origem_integrada
-                ? `<span style="display:inline-block; margin-left:6px; padding:2px 7px; border-radius:999px; background:#dbeafe; color:#1e40af; font-size:0.68rem; font-weight:800;">Integrada</span>`
+                ? `<span style="display:inline-block; margin-left:6px; padding:2px 7px; border-radius:999px; background:#dbeafe; color:#1e40af; font-size:0.68rem; font-weight:800;">Automático</span>`
                 : "";
             const btnDelHtml = r.origem_integrada
-                ? `<span style="font-size:0.7rem; font-weight:700; color:#64748b; padding:0 6px;">Automático</span>`
+                ? `<span style="font-size:0.7rem; font-weight:700; color:#64748b; padding:0 6px;">Vinculado</span>`
                 : `<button type="button" class="prog-btn-del" onclick="removerRemanejamentoLista(${idx})" title="Remover movimentação">
                         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1">
                             <polyline points="3 6 5 6 21 6"></polyline>
@@ -18309,7 +19916,7 @@ tr:hover td { background: #f8fafc; }
                 <div class="prog-rem-row ${isEmp ? "row-out" : "row-in"}">
                     <div class="prog-rem-row-left">
                         <span class="prog-rem-tag ${isEmp ? "tag-out" : "tag-in"}">
-                            ${isEmp ? `↗ EMPRÉSTIMO (-${r.quantidade})` : `↙ RECEBIMENTO (+${r.quantidade})`}
+                            ${isEmp ? `EMPRÉSTIMO (-${r.quantidade})` : `RECEBIMENTO (+${r.quantidade})`}
                         </span>
                         <div class="prog-rem-dest">
                             <strong>${isEmp ? "Destino" : "Origem"}:</strong> ${_escaparHtmlProg(r.unidade_contraparte)} ${badgeOrigem}
@@ -18546,7 +20153,8 @@ tr:hover td { background: #f8fafc; }
                 return `<span class="status-pill pill-analisada" style="justify-content:space-between; width:100%;"><span>Solicitação 01</span><strong>Aprovada</strong></span>`;
             }
             if (st === "RECUSADA") {
-                return `<span class="status-pill pill-expirado" style="justify-content:space-between; width:100%;"><span>Solicitação 01</span><strong>Recusada</strong></span>`;
+                const condCurta = _formatarCondutaRecusaCurta(solHe);
+                return `<span class="status-pill pill-expirado" style="justify-content:space-between; width:100%;"><span>Solicitação 01 • Recusada</span><strong>${_escaparHtmlProg(condCurta || "Recusada")}</strong></span>`;
             }
             return `<span class="status-pill pill-pendente" style="justify-content:space-between; width:100%;"><span>Solicitação 01</span><strong>Em Análise</strong></span>`;
         }
@@ -18560,7 +20168,8 @@ tr:hover td { background: #f8fafc; }
                         return `<span class="status-pill pill-analisada" style="justify-content:space-between; width:100%;"><span>Solicitação ${_escaparHtmlProg(num)}</span><strong>Aprovada</strong></span>`;
                     }
                     if (stItem === "RECUSADA") {
-                        return `<span class="status-pill pill-expirado" style="justify-content:space-between; width:100%;"><span>Solicitação ${_escaparHtmlProg(num)}</span><strong>Recusada</strong></span>`;
+                        const condCurta = _formatarCondutaRecusaCurta(it);
+                        return `<span class="status-pill pill-expirado" style="justify-content:space-between; width:100%; gap:6px; text-align:right;"><span>Sol. ${_escaparHtmlProg(num)} • Recusada</span><strong>${_escaparHtmlProg(condCurta || "Recusada")}</strong></span>`;
                     }
                     return `<span class="status-pill pill-pendente" style="justify-content:space-between; width:100%;"><span>Solicitação ${_escaparHtmlProg(num)}</span><strong>Em Análise</strong></span>`;
                 }).join("")}
@@ -18614,6 +20223,16 @@ tr:hover td { background: #f8fafc; }
                         const isNoturno = turnoNorm === "NOTURNO";
                         const seloHeHtml = _renderizarSeloStatusSolHE(r.solicitacao_hora_extra);
 
+                        const remPendentesAuto = (r.remanejamentos || []).filter(rem => rem.origem_integrada);
+                        const seloRemAutoHtml = remPendentesAuto.length
+                            ? remPendentesAuto.map(rem => {
+                                const isEmp = rem.tipo === "EMPRESTIMO";
+                                return `<div style="padding:5px 9px; border-radius:8px; background:${isEmp ? "#fff1f2" : "#eff6ff"}; border:1px solid ${isEmp ? "#fecdd3" : "#bfdbfe"}; color:${isEmp ? "#9f1239" : "#1e40af"}; font-size:0.72rem; font-weight:700;">
+                                    ${isEmp ? `Débito (-${rem.quantidade} colab.) p/ ${_escaparHtmlProg(rem.unidade_contraparte)}` : `Crédito (+${rem.quantidade} colab.) de ${_escaparHtmlProg(rem.unidade_contraparte)}`}
+                                </div>`;
+                            }).join("")
+                            : "";
+
                         return `
                             <div class="prog-bento-card" onclick="abrirModalDetalheRelatorioProg(${idxReal})">
                                 <div class="prog-bento-top">
@@ -18624,6 +20243,7 @@ tr:hover td { background: #f8fafc; }
                                 <div class="prog-bento-unidade">${_escaparHtmlProg(r.nome_unidade)}</div>
 
                                 ${seloHeHtml ? `<div>${seloHeHtml}</div>` : ""}
+                                ${seloRemAutoHtml ? `<div style="display:flex; flex-direction:column; gap:4px;">${seloRemAutoHtml}</div>` : ""}
 
                                 <div class="prog-bento-metrics">
                                     <div>
@@ -18714,13 +20334,13 @@ tr:hover td { background: #f8fafc; }
             ? r.remanejamentos.map((rem) => {
                 const isEmp = rem.tipo === "EMPRESTIMO";
                 const tagInt = rem.origem_integrada
-                    ? `<span style="margin-left:6px; padding:2px 7px; border-radius:999px; background:#dbeafe; color:#1e40af; font-size:0.68rem; font-weight:800;">Integrada</span>`
+                    ? `<span style="margin-left:6px; padding:2px 7px; border-radius:999px; background:#dbeafe; color:#1e40af; font-size:0.68rem; font-weight:800;">Automático</span>`
                     : "";
                 return `
                     <div class="prog-rem-row ${isEmp ? "row-out" : "row-in"}">
                         <div class="prog-rem-row-left">
                             <span class="prog-rem-tag ${isEmp ? "tag-out" : "tag-in"}">
-                                ${isEmp ? `↗ EMPRÉSTIMO (-${rem.quantidade})` : `↙ RECEBIMENTO (+${rem.quantidade})`}
+                                ${isEmp ? `EMPRÉSTIMO (-${rem.quantidade})` : `RECEBIMENTO (+${rem.quantidade})`}
                             </span>
                             <div class="prog-rem-dest">
                                 <strong>${isEmp ? "Destino" : "Origem"}:</strong> ${_escaparHtmlProg(rem.unidade_contraparte)} ${tagInt}
@@ -18771,11 +20391,20 @@ tr:hover td { background: #f8fafc; }
                     : (stJ === "RECUSADA"
                         ? '<span class="status-pill pill-expirado">Recusada</span>'
                         : '<span class="status-pill pill-pendente">Em Análise</span>');
+
+                const condutaDetalhe = stJ === "RECUSADA" ? _formatarCondutaRecusaDetalhada(j) : "";
+                const condutaBoxHtml = condutaDetalhe
+                    ? `<div style="margin-top:5px; padding:6px 10px; border-radius:8px; background:#fee2e2; border:1px solid #fca5a5; color:#991b1b; font-size:0.76rem; font-weight:800;">
+                           ${_escaparHtmlProg(condutaDetalhe)}
+                       </div>`
+                    : "";
+
                 return `
-                    <div style="background:#ffffff; border:1px solid #cbd5e1; border-radius:10px; padding:8px 12px; margin-top:6px; display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px; font-size:0.8rem;">
-                        <div>
+                    <div style="background:#ffffff; border:1px solid ${stJ === "RECUSADA" ? "#fca5a5" : "#cbd5e1"}; border-radius:10px; padding:9px 12px; margin-top:6px; display:flex; align-items:flex-start; justify-content:space-between; flex-wrap:wrap; gap:8px; font-size:0.8rem;">
+                        <div style="flex:1; min-width:210px;">
                             <strong>Solicitação ${_escaparHtmlProg(numItem)} • ${_escaparHtmlProg(j.justificativa)}</strong>
-                            ${j.motivo_resposta ? `<div style="font-size:0.73rem; color:#64748b; margin-top:2px;">Parecer: <em>${_escaparHtmlProg(j.motivo_resposta)}</em></div>` : ""}
+                            ${condutaBoxHtml}
+                            ${j.motivo_resposta ? `<div style="font-size:0.73rem; color:#475569; margin-top:4px;">Parecer completo: <em>${_escaparHtmlProg(j.motivo_resposta)}</em></div>` : ""}
                         </div>
                         ${badgeJ}
                     </div>
@@ -18976,7 +20605,7 @@ tr:hover td { background: #f8fafc; }
     <section class="premium-kpi-panel" style="border-top: 4px solid #1e3a8a;">
         <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:10px;">
             <div class="premium-kpi-header" style="margin-bottom:0; color:#1e3a8a;">
-                Solicitações de Hora Extra • Quantidade de Horas
+                Minhas Solicitações de Hora Extra • Quantidade de Horas
             </div>
             <span class="sol-he-live-pill">
                 <span class="sol-he-live-dot"></span>
@@ -18989,10 +20618,6 @@ tr:hover td { background: #f8fafc; }
                 <span class="premium-kpi-num" id="sol-he-kpi-pend">0</span>
                 <span class="premium-kpi-lbl">HE em Análise</span>
             </div>
-            <div class="premium-kpi-ring-card ring-info">
-                <span class="premium-kpi-num" id="sol-he-kpi-minhas">0</span>
-                <span class="premium-kpi-lbl">Pendentes p/ Mim</span>
-            </div>
             <div class="premium-kpi-ring-card ring-analisada">
                 <span class="premium-kpi-num" id="sol-he-kpi-aprov">0</span>
                 <span class="premium-kpi-lbl">HE Aprovadas</span>
@@ -19002,7 +20627,7 @@ tr:hover td { background: #f8fafc; }
                 <span class="premium-kpi-lbl">HE Recusadas</span>
             </div>
         </div>
-        <div class="premium-kpi-footer-pill">Controle Individual de Horas Extras • FUNFARME</div>
+        <div class="premium-kpi-footer-pill">Solicitações Direcionadas ao Meu Perfil • FUNFARME</div>
     </section>
 
     <div class="sol-he-toolbar">
@@ -19011,15 +20636,19 @@ tr:hover td { background: #f8fafc; }
                 <h2 class="panel-title" style="margin-bottom:0;">Fila de Aprovação</h2>
             </div>
             <div class="sol-he-subtitle">
-                Aprove ou recuse cada solicitação individualmente por turno e centro de custo
+                Aprove ou recuse cada solicitação direcionada a você por turno e centro de custo
             </div>
         </div>
 
         <div class="sol-he-filters">
-            <label class="sol-he-check-pill">
-                <input type="checkbox" id="chk-sol-he-minhas" onchange="carregarSolicitacoesHoraExtraRoot()">
-                <span>Direcionadas a mim</span>
-            </label>
+            <input
+                type="text"
+                id="inp-busca-sol-he"
+                class="input-control"
+                style="width:220px; min-height:38px; padding:7px 12px; font-size:0.82rem;"
+                placeholder="Filtrar unidade ou solicitante..."
+                oninput="filtrarCardsSolicitacoesHE()"
+            >
 
             <select id="sel-sol-he-status" class="select-control" style="width:175px;" onchange="carregarSolicitacoesHoraExtraRoot()">
                 <option value="PENDENTE" selected>Em Análise</option>
@@ -19040,7 +20669,7 @@ tr:hover td { background: #f8fafc; }
 </section>
 
 <div id="modal-responder-sol-he" class="modal-backdrop modal-top">
-    <div class="modal-card" style="max-width:460px;" onclick="event.stopPropagation()">
+    <div class="modal-card" style="max-width:520px;" onclick="event.stopPropagation()">
         <div class="modal-header">
             <div>
                 <h3 id="resp-sol-he-titulo">Responder Solicitação</h3>
@@ -19053,13 +20682,58 @@ tr:hover td { background: #f8fafc; }
             <input type="hidden" id="resp-sol-he-id">
             <input type="hidden" id="resp-sol-he-decisao">
             <input type="hidden" id="resp-sol-he-item-numero">
+            <input type="hidden" id="resp-sol-he-unidade-alvo">
+
+            <div id="box-opcoes-recusa-sol-he" style="display:none; flex-direction:column; gap:12px;">
+                <div style="font-size:0.82rem; font-weight:800; color:#991b1b;">
+                    Selecione a conduta obrigatória para cobertura do turno: *
+                </div>
+
+                <div class="sol-he-recusa-options">
+                    <label class="sol-he-recusa-card">
+                        <input type="radio" name="resp_conduta_recusa" value="REDIVIDIR_SETOR" onchange="aoMudarCondutaRecusaSolHE()">
+                        <div class="sol-he-recusa-card-body">
+                            <strong>1. Redivisão de setor</strong>
+                            <span>A própria unidade reorganiza a equipe interna sem hora extra.</span>
+                        </div>
+                    </label>
+
+                    <label class="sol-he-recusa-card">
+                        <input type="radio" name="resp_conduta_recusa" value="REMANEJAMENTO_SETORES" onchange="aoMudarCondutaRecusaSolHE()">
+                        <div class="sol-he-recusa-card-body">
+                            <strong>2. Remanejamento entre setores</strong>
+                            <span>Transferir colaborador de outro Centro de Custo (debita do setor de origem).</span>
+                        </div>
+                    </label>
+                </div>
+
+                <div id="box-cc-origem-recusa-sol-he" class="sol-he-cc-origin-box" style="display:none;">
+                    <label for="inp-filtro-cc-origem-recusa" style="font-size:0.78rem; font-weight:800; color:#881337;">
+                        De qual Centro de Custo / Unidade o colaborador será remanejado? *
+                    </label>
+                    <input
+                        type="text"
+                        id="inp-filtro-cc-origem-recusa"
+                        class="input-control"
+                        style="padding:8px 12px; font-size:0.82rem;"
+                        placeholder="Filtrar Centro de Custo / Unidade de origem..."
+                        oninput="filtrarSelectCCOrigemRecusaSolHE()"
+                    >
+                    <select id="sel-cc-origem-recusa-sol-he" class="select-control">
+                        <option value="">Carregando Centros de Custo...</option>
+                    </select>
+                    <div style="font-size:0.73rem; color:#9f1239; font-weight:600; line-height:1.4;">
+                        O sistema debitará automaticamente o colaborador do setor selecionado (mesmo que o gestor ainda não tenha programado o turno) e creditará nesta unidade.
+                    </div>
+                </div>
+            </div>
 
             <div class="field-group" style="margin-bottom:0;">
                 <label for="resp-sol-he-motivo">Parecer / Observação (opcional)</label>
                 <textarea
                     id="resp-sol-he-motivo"
                     class="textarea-control"
-                    style="min-height:80px;"
+                    style="min-height:76px;"
                     placeholder="Informe um parecer opcional para o gestor..."
                 ></textarea>
             </div>
@@ -19075,6 +20749,8 @@ tr:hover td { background: #f8fafc; }
 <script>
     let _timerRealtimeSolHE = null;
     let _ultimoHashSolHE = "";
+    let _unidadesCCOrigemCache = [];
+    let _solicitacoesHECache = [];
 
     function _escaparHtmlSolHE(texto) {
         return String(texto ?? "")
@@ -19092,12 +20768,214 @@ tr:hover td { background: #f8fafc; }
             .replace(/"/g, "&quot;");
     }
 
+    async function _garantirUnidadesCCOrigemSolHE() {
+        if (_unidadesCCOrigemCache.length > 0) return _unidadesCCOrigemCache;
+        try {
+            const res = await fetch("/api/root/mapa-assistencial", { cache: "no-store" });
+            if (res.ok) {
+                const d = await res.json();
+                if (d.sucesso && Array.isArray(d.unidades) && d.unidades.length) {
+                    _unidadesCCOrigemCache = d.unidades
+                        .map(u => String(u.nome_unidade || "").trim())
+                        .filter(Boolean)
+                        .sort((a, b) => a.localeCompare(b, "pt-BR"));
+                    return _unidadesCCOrigemCache;
+                }
+            }
+        } catch (_) {}
+
+        try {
+            const ccs = await garantirCCsCarregados();
+            if (Array.isArray(ccs) && ccs.length) {
+                _unidadesCCOrigemCache = ccs
+                    .map(c => String(c.nome || "").trim())
+                    .filter(Boolean)
+                    .sort((a, b) => a.localeCompare(b, "pt-BR"));
+            }
+        } catch (_) {}
+
+        return _unidadesCCOrigemCache;
+    }
+
+    function filtrarSelectCCOrigemRecusaSolHE() {
+        const sel = document.getElementById("sel-cc-origem-recusa-sol-he");
+        if (!sel) return;
+        const unidadeAlvo = (document.getElementById("resp-sol-he-unidade-alvo")?.value || "").trim();
+        const termo = (document.getElementById("inp-filtro-cc-origem-recusa")?.value || "").toLowerCase().trim();
+        const valorAtual = sel.value;
+
+        const filtradas = _unidadesCCOrigemCache.filter(nome => {
+            if (nome === unidadeAlvo) return false;
+            if (!termo) return true;
+            return nome.toLowerCase().includes(termo);
+        });
+
+        sel.innerHTML = '<option value="">Selecione o Centro de Custo / Unidade de saída...</option>' +
+            filtradas.map(nome => `<option value="${_escaparHtmlSolHE(nome)}">${_escaparHtmlSolHE(nome)}</option>`).join("");
+
+        if (valorAtual && filtradas.includes(valorAtual)) {
+            sel.value = valorAtual;
+        }
+    }
+
+    async function aoMudarCondutaRecusaSolHE() {
+        const conduta = document.querySelector('input[name="resp_conduta_recusa"]:checked')?.value || "";
+        const boxCC = document.getElementById("box-cc-origem-recusa-sol-he");
+        if (!boxCC) return;
+
+        if (conduta === "REMANEJAMENTO_SETORES") {
+            boxCC.style.display = "flex";
+            const sel = document.getElementById("sel-cc-origem-recusa-sol-he");
+            if (sel) sel.innerHTML = '<option value="">Carregando Centros de Custo...</option>';
+            await _garantirUnidadesCCOrigemSolHE();
+            filtrarSelectCCOrigemRecusaSolHE();
+        } else {
+            boxCC.style.display = "none";
+        }
+    }
+
+    function filtrarCardsSolicitacoesHE() {
+        const termo = (document.getElementById("inp-busca-sol-he")?.value || "").toLowerCase().trim();
+        const filtrada = termo
+            ? _solicitacoesHECache.filter(s =>
+                String(s.nome_unidade || "").toLowerCase().includes(termo) ||
+                String(s.solicitante_nome || "").toLowerCase().includes(termo) ||
+                String(s.solicitante_cracha || "").toLowerCase().includes(termo) ||
+                String(s.turno || "").toLowerCase().includes(termo)
+            )
+            : _solicitacoesHECache;
+
+        renderizarCardsSolicitacoesHE(filtrada);
+    }
+
+    function renderizarCardsSolicitacoesHE(lista) {
+        const container = document.getElementById("lista-solicitacoes-he-container");
+        if (!container) return;
+
+        if (!lista.length) {
+            container.innerHTML = '<div style="grid-column:1/-1; text-align:center; padding:36px; color:#64748b; background:#ffffff; border:1px solid #e2e8f0; border-radius:16px;">Nenhuma solicitação de hora extra direcionada ao seu perfil para este filtro.</div>';
+            return;
+        }
+
+        container.innerHTML = lista.map(s => {
+            const qtdPend = Number(s.qtd_pendentes_item || 0);
+            const qtdAprov = Number(s.qtd_aprovadas_item || 0);
+            const qtdRec = Number(s.qtd_recusadas_item || 0);
+
+            let badgeSt = '<span class="status-pill pill-pendente">Em Análise</span>';
+            if (qtdPend === 0 && qtdAprov > 0 && qtdRec > 0) {
+                badgeSt = `<span class="status-pill" style="background:#dbeafe; color:#1e40af; border:1px solid #93c5fd;">${qtdAprov} Aprov • ${qtdRec} Rec</span>`;
+            } else if (qtdPend === 0 && qtdAprov > 0) {
+                badgeSt = '<span class="status-pill pill-analisada">Aprovada</span>';
+            } else if (qtdPend === 0 && qtdRec > 0) {
+                badgeSt = '<span class="status-pill pill-expirado">Recusada</span>';
+            } else if (qtdPend > 0 && (qtdAprov > 0 || qtdRec > 0)) {
+                badgeSt = `<span class="status-pill pill-pendente">${qtdAprov} Aprov • ${qtdPend} Análise</span>`;
+            }
+
+            const unidadeAttr = _escaparAtributoJsSolHE(s.nome_unidade);
+            const unidadeHtml = _escaparHtmlSolHE(s.nome_unidade);
+            const dataBrHtml = _escaparHtmlSolHE(s.data_br);
+            const turnoHtml = _escaparHtmlSolHE(s.turno);
+            const solicitanteHtml = `${_escaparHtmlSolHE(s.solicitante_cracha)} - ${_escaparHtmlSolHE(s.solicitante_nome)}`;
+            const aprovadorHtml = _escaparHtmlSolHE(s.aprovador_nome);
+
+            const justsHtml = (s.justificativas || []).map(j => {
+                const stItem = (j.status || "PENDENTE").toUpperCase();
+                const numItem = String(j.numero || "01").padStart(2, "0");
+                const numItemAttr = _escaparAtributoJsSolHE(numItem);
+                let controleItemHtml = "";
+
+                if (stItem === "PENDENTE") {
+                    controleItemHtml = `
+                        <div class="sol-he-item-actions">
+                            <button type="button" class="sol-he-btn-mini aprovar" onclick="abrirModalResponderSolHE(${Number(s.id)}, 'APROVADA', '${unidadeAttr}', 1, '${numItemAttr}')">
+                                Aprovar
+                            </button>
+                            <button type="button" class="sol-he-btn-mini recusar" onclick="abrirModalResponderSolHE(${Number(s.id)}, 'RECUSADA', '${unidadeAttr}', 1, '${numItemAttr}')">
+                                Recusar
+                            </button>
+                        </div>
+                    `;
+                } else if (stItem === "APROVADA") {
+                    controleItemHtml = `<span class="status-pill pill-analisada">Aprovada</span>`;
+                } else {
+                    controleItemHtml = `<span class="status-pill pill-expirado">Recusada</span>`;
+                }
+
+                let condutaBadgeHtml = "";
+                if (stItem === "RECUSADA") {
+                    const cond = String(j.conduta_recusa || "").toUpperCase();
+                    const orig = String(j.unidade_origem_remanejamento || "").trim();
+                    if (cond === "REDIVIDIR_SETOR") {
+                        condutaBadgeHtml = `<div class="sol-he-item-conduta-tag">Conduta: Redividir setor</div>`;
+                    } else if (cond === "REMANEJAMENTO_SETORES") {
+                        condutaBadgeHtml = `<div class="sol-he-item-conduta-tag">Conduta: Remanejar de ${_escaparHtmlSolHE(orig || "outro setor")}</div>`;
+                    }
+                }
+
+                const detalheResp = stItem !== "PENDENTE" && j.respondido_por
+                    ? `<div class="sol-he-item-sub">Por ${_escaparHtmlSolHE(j.respondido_por)} em ${_escaparHtmlSolHE(j.respondido_em || "")}${j.motivo_resposta ? ` • "${_escaparHtmlSolHE(j.motivo_resposta)}"` : ""}</div>`
+                    : "";
+
+                return `
+                    <div class="sol-he-item-row st-${stItem}">
+                        <div class="sol-he-item-info">
+                            <div class="sol-he-item-title">Solicitação ${_escaparHtmlSolHE(numItem)} • ${_escaparHtmlSolHE(j.justificativa)}</div>
+                            ${condutaBadgeHtml}
+                            ${detalheResp}
+                        </div>
+                        ${controleItemHtml}
+                    </div>
+                `;
+            }).join("");
+
+            const acoesLoteHtml = qtdPend > 1
+                ? `
+                    <div class="sol-he-batch-bar">
+                        <button type="button" class="sol-he-btn-mini aprovar" onclick="abrirModalResponderSolHE(${Number(s.id)}, 'APROVADA', '${unidadeAttr}', ${qtdPend}, '')">
+                            Aprovar Todas (${qtdPend})
+                        </button>
+                        <button type="button" class="sol-he-btn-mini recusar" onclick="abrirModalResponderSolHE(${Number(s.id)}, 'RECUSADA', '${unidadeAttr}', ${qtdPend}, '')">
+                            Recusar Todas (${qtdPend})
+                        </button>
+                    </div>
+                `
+                : "";
+
+            return `
+                <article class="sol-he-card is-mine">
+                    <div class="sol-he-card-top">
+                        <div>
+                            <div class="sol-he-unit-name">${unidadeHtml}</div>
+                            <div class="sol-he-meta-line">${dataBrHtml} • ${turnoHtml} • Solicitante: ${solicitanteHtml}</div>
+                        </div>
+                        <div class="sol-he-badges">
+                            <span class="sol-he-qty-pill">${Number(s.qtd_horas_extras)} ${Number(s.qtd_horas_extras) === 1 ? "Hora Extra" : "Horas Extras"}</span>
+                            ${badgeSt}
+                        </div>
+                    </div>
+
+                    <div class="sol-he-dest-box">
+                        <span><strong>Aprovador:</strong> ${aprovadorHtml}</span>
+                        <span class="sol-he-mine-tag">Direcionada a você</span>
+                    </div>
+
+                    <div class="sol-he-items-list">
+                        ${justsHtml}
+                    </div>
+
+                    ${acoesLoteHtml}
+                </article>
+            `;
+        }).join("");
+    }
+
     async function carregarSolicitacoesHoraExtraRoot(silencioso = false) {
         const container = document.getElementById("lista-solicitacoes-he-container");
         if (!container) return;
 
         const status = document.getElementById("sel-sol-he-status")?.value || "PENDENTE";
-        const minhas = document.getElementById("chk-sol-he-minhas")?.checked ? "1" : "0";
 
         if (!silencioso) {
             container.innerHTML = '<div style="grid-column:1/-1; text-align:center; padding:32px; color:#64748b;">Carregando solicitações...</div>';
@@ -19105,7 +20983,7 @@ tr:hover td { background: #f8fafc; }
 
         try {
             const res = await fetch(
-                `/api/root/solicitacoes-hora-extra?status=${encodeURIComponent(status)}&minhas=${minhas}`,
+                `/api/root/solicitacoes-hora-extra?status=${encodeURIComponent(status)}`,
                 { cache: "no-store" }
             );
             if (!res.ok) {
@@ -19124,12 +21002,10 @@ tr:hover td { background: #f8fafc; }
 
             const r = d.resumo || {};
             const elPend = document.getElementById("sol-he-kpi-pend");
-            const elMinhas = document.getElementById("sol-he-kpi-minhas");
             const elAprov = document.getElementById("sol-he-kpi-aprov");
             const elRec = document.getElementById("sol-he-kpi-rec");
 
             if (elPend) elPend.innerText = r.pendentes ?? 0;
-            if (elMinhas) elMinhas.innerText = r.minhas_pendentes ?? 0;
             if (elAprov) elAprov.innerText = r.aprovadas ?? 0;
             if (elRec) elRec.innerText = r.recusadas ?? 0;
 
@@ -19138,117 +21014,14 @@ tr:hover td { background: #f8fafc; }
             }
 
             const lista = d.solicitacoes || [];
-            const novoHash = JSON.stringify({ status, minhas, lista });
+            const novoHash = JSON.stringify({ status, lista });
             if (silencioso && novoHash === _ultimoHashSolHE) {
                 return;
             }
             _ultimoHashSolHE = novoHash;
+            _solicitacoesHECache = lista;
 
-            if (!lista.length) {
-                container.innerHTML = '<div style="grid-column:1/-1; text-align:center; padding:36px; color:#64748b; background:#ffffff; border:1px solid #e2e8f0; border-radius:16px;">Nenhuma solicitação de hora extra encontrada para este filtro.</div>';
-                return;
-            }
-
-            container.innerHTML = lista.map(s => {
-                const qtdPend = Number(s.qtd_pendentes_item || 0);
-                const qtdAprov = Number(s.qtd_aprovadas_item || 0);
-                const qtdRec = Number(s.qtd_recusadas_item || 0);
-
-                let badgeSt = '<span class="status-pill pill-pendente">Em Análise</span>';
-                if (qtdPend === 0 && qtdAprov > 0 && qtdRec > 0) {
-                    badgeSt = `<span class="status-pill" style="background:#dbeafe; color:#1e40af; border:1px solid #93c5fd;">${qtdAprov} Aprov • ${qtdRec} Rec</span>`;
-                } else if (qtdPend === 0 && qtdAprov > 0) {
-                    badgeSt = '<span class="status-pill pill-analisada">Aprovada</span>';
-                } else if (qtdPend === 0 && qtdRec > 0) {
-                    badgeSt = '<span class="status-pill pill-expirado">Recusada</span>';
-                } else if (qtdPend > 0 && (qtdAprov > 0 || qtdRec > 0)) {
-                    badgeSt = `<span class="status-pill pill-pendente">${qtdAprov} Aprov • ${qtdPend} Análise</span>`;
-                }
-
-                const unidadeAttr = _escaparAtributoJsSolHE(s.nome_unidade);
-                const unidadeHtml = _escaparHtmlSolHE(s.nome_unidade);
-                const dataBrHtml = _escaparHtmlSolHE(s.data_br);
-                const turnoHtml = _escaparHtmlSolHE(s.turno);
-                const solicitanteHtml = `${_escaparHtmlSolHE(s.solicitante_cracha)} - ${_escaparHtmlSolHE(s.solicitante_nome)}`;
-                const aprovadorHtml = _escaparHtmlSolHE(s.aprovador_nome);
-
-                const justsHtml = (s.justificativas || []).map(j => {
-                    const stItem = (j.status || "PENDENTE").toUpperCase();
-                    const numItem = String(j.numero || "01").padStart(2, "0");
-                    const numItemAttr = _escaparAtributoJsSolHE(numItem);
-                    let controleItemHtml = "";
-
-                    if (stItem === "PENDENTE") {
-                        controleItemHtml = `
-                            <div class="sol-he-item-actions">
-                                <button type="button" class="sol-he-btn-mini aprovar" onclick="abrirModalResponderSolHE(${Number(s.id)}, 'APROVADA', '${unidadeAttr}', 1, '${numItemAttr}')">
-                                    Aprovar
-                                </button>
-                                <button type="button" class="sol-he-btn-mini recusar" onclick="abrirModalResponderSolHE(${Number(s.id)}, 'RECUSADA', '${unidadeAttr}', 1, '${numItemAttr}')">
-                                    Recusar
-                                </button>
-                            </div>
-                        `;
-                    } else if (stItem === "APROVADA") {
-                        controleItemHtml = `<span class="status-pill pill-analisada">Aprovada</span>`;
-                    } else {
-                        controleItemHtml = `<span class="status-pill pill-expirado">Recusada</span>`;
-                    }
-
-                    const detalheResp = stItem !== "PENDENTE" && j.respondido_por
-                        ? `<div class="sol-he-item-sub">Por ${_escaparHtmlSolHE(j.respondido_por)} em ${_escaparHtmlSolHE(j.respondido_em || "")}${j.motivo_resposta ? ` • "${_escaparHtmlSolHE(j.motivo_resposta)}"` : ""}</div>`
-                        : "";
-
-                    return `
-                        <div class="sol-he-item-row st-${stItem}">
-                            <div class="sol-he-item-info">
-                                <div class="sol-he-item-title">Solicitação ${_escaparHtmlSolHE(numItem)} • ${_escaparHtmlSolHE(j.justificativa)}</div>
-                                ${detalheResp}
-                            </div>
-                            ${controleItemHtml}
-                        </div>
-                    `;
-                }).join("");
-
-                const acoesLoteHtml = qtdPend > 1
-                    ? `
-                        <div class="sol-he-batch-bar">
-                            <button type="button" class="sol-he-btn-mini aprovar" onclick="abrirModalResponderSolHE(${Number(s.id)}, 'APROVADA', '${unidadeAttr}', ${qtdPend}, '')">
-                                Aprovar Todas (${qtdPend})
-                            </button>
-                            <button type="button" class="sol-he-btn-mini recusar" onclick="abrirModalResponderSolHE(${Number(s.id)}, 'RECUSADA', '${unidadeAttr}', ${qtdPend}, '')">
-                                Recusar Todas (${qtdPend})
-                            </button>
-                        </div>
-                    `
-                    : "";
-
-                return `
-                    <article class="sol-he-card ${s.direcionada_a_mim ? "is-mine" : ""}">
-                        <div class="sol-he-card-top">
-                            <div>
-                                <div class="sol-he-unit-name">${unidadeHtml}</div>
-                                <div class="sol-he-meta-line">${dataBrHtml} • ${turnoHtml} • Solicitante: ${solicitanteHtml}</div>
-                            </div>
-                            <div class="sol-he-badges">
-                                <span class="sol-he-qty-pill">${Number(s.qtd_horas_extras)} ${Number(s.qtd_horas_extras) === 1 ? "Hora Extra" : "Horas Extras"}</span>
-                                ${badgeSt}
-                            </div>
-                        </div>
-
-                        <div class="sol-he-dest-box">
-                            <span><strong>Aprovador:</strong> ${aprovadorHtml}</span>
-                            ${s.direcionada_a_mim ? '<span class="sol-he-mine-tag">Direcionada a você</span>' : ""}
-                        </div>
-
-                        <div class="sol-he-items-list">
-                            ${justsHtml}
-                        </div>
-
-                        ${acoesLoteHtml}
-                    </article>
-                `;
-            }).join("");
+            filtrarCardsSolicitacoesHE();
         } catch (err) {
             if (!silencioso) {
                 container.innerHTML = '<div style="grid-column:1/-1; text-align:center; padding:24px; color:#dc2626;">Erro ao carregar solicitações.</div>';
@@ -19260,9 +21033,21 @@ tr:hover td { background: #f8fafc; }
         document.getElementById("resp-sol-he-id").value = solId;
         document.getElementById("resp-sol-he-decisao").value = decisao;
         document.getElementById("resp-sol-he-item-numero").value = itemNumero || "";
+        document.getElementById("resp-sol-he-unidade-alvo").value = unidade || "";
         document.getElementById("resp-sol-he-motivo").value = "";
 
+        document.querySelectorAll('input[name="resp_conduta_recusa"]').forEach(r => { r.checked = false; });
+        const inpFiltroCC = document.getElementById("inp-filtro-cc-origem-recusa");
+        if (inpFiltroCC) inpFiltroCC.value = "";
+        const boxCC = document.getElementById("box-cc-origem-recusa-sol-he");
+        if (boxCC) boxCC.style.display = "none";
+
         const isAprov = decisao === "APROVADA";
+        const boxOpcoesRecusa = document.getElementById("box-opcoes-recusa-sol-he");
+        if (boxOpcoesRecusa) {
+            boxOpcoesRecusa.style.display = isAprov ? "none" : "flex";
+        }
+
         const alvoTitulo = itemNumero ? `Solicitação ${itemNumero}` : `${qtd} ${qtd === 1 ? "Hora Extra" : "Horas Extras"}`;
         document.getElementById("resp-sol-he-titulo").innerText = isAprov ? `Aprovar ${alvoTitulo}` : `Recusar ${alvoTitulo}`;
         document.getElementById("resp-sol-he-subtitulo").innerText = `${unidade} • ${alvoTitulo}`;
@@ -19285,6 +21070,24 @@ tr:hover td { background: #f8fafc; }
         const motivo = document.getElementById("resp-sol-he-motivo").value.trim();
         const itemNumero = document.getElementById("resp-sol-he-item-numero").value.trim();
 
+        let condutaRecusa = "";
+        let unidadeOrigemRem = "";
+
+        if (decisao === "RECUSADA") {
+            condutaRecusa = document.querySelector('input[name="resp_conduta_recusa"]:checked')?.value || "";
+            if (!condutaRecusa) {
+                mostrarToast("Selecione: Redivisão de setor ou Remanejamento entre setores.", true);
+                return;
+            }
+            if (condutaRecusa === "REMANEJAMENTO_SETORES") {
+                unidadeOrigemRem = (document.getElementById("sel-cc-origem-recusa-sol-he")?.value || "").trim();
+                if (!unidadeOrigemRem) {
+                    mostrarToast("Selecione de qual Centro de Custo / Unidade o colaborador será remanejado.", true);
+                    return;
+                }
+            }
+        }
+
         const btn = document.getElementById("btn-confirmar-resp-sol-he");
         btn.disabled = true;
         btn.innerText = "Salvando...";
@@ -19297,6 +21100,8 @@ tr:hover td { background: #f8fafc; }
                     decisao,
                     motivo,
                     item_numero: itemNumero !== "" ? itemNumero : null,
+                    conduta_recusa: condutaRecusa || null,
+                    unidade_origem_remanejamento: unidadeOrigemRem || null,
                 }),
             });
             const d = await res.json();

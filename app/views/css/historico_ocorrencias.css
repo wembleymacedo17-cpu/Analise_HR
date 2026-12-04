@@ -1,0 +1,503 @@
+.hist-ocorr-panel {
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 20px;
+    padding: 24px 26px;
+    box-shadow: 0 10px 30px -12px rgba(15, 23, 42, 0.08);
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+}
+
+.hist-ocorr-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 16px;
+    padding-bottom: 18px;
+    border-bottom: 1px solid #f1f5f9;
+}
+
+.hist-ocorr-title-wrap {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+
+.hist-ocorr-title-icon {
+    width: 44px;
+    height: 44px;
+    border-radius: 13px;
+    background: linear-gradient(135deg, #1e3a8a 0%, #1d4ed8 100%);
+    color: #ffffff;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    box-shadow: 0 6px 14px -4px rgba(30, 58, 138, 0.35);
+}
+
+.hist-ocorr-title {
+    margin: 0;
+    font-size: 1.2rem;
+    font-weight: 800;
+    color: #0f172a;
+    letter-spacing: -0.02em;
+}
+
+.hist-ocorr-subtitle {
+    margin-top: 3px;
+    font-size: 0.82rem;
+    color: #64748b;
+}
+
+.hist-ocorr-filters {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
+}
+
+.hist-ocorr-filters .input-control,
+.hist-ocorr-filters .select-control,
+.hist-ocorr-filters .btn {
+    min-height: 42px;
+}
+
+.hist-ocorr-bento-summary {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 14px;
+}
+
+.hist-ocorr-kpi-tile {
+    appearance: none;
+    -webkit-appearance: none;
+    width: 100%;
+    text-align: left;
+    background: #f8fafc;
+    border: 1.5px solid #e2e8f0;
+    border-radius: 16px;
+    padding: 16px 18px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    cursor: pointer;
+    transition: transform 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease, background-color 0.16s ease;
+}
+
+.hist-ocorr-kpi-tile:hover {
+    transform: translateY(-2px);
+    border-color: #93c5fd;
+    box-shadow: 0 8px 20px -10px rgba(30, 58, 138, 0.2);
+}
+
+.hist-ocorr-kpi-tile:focus-visible {
+    outline: 3px solid rgba(37, 99, 235, 0.35);
+    outline-offset: 2px;
+}
+
+.hist-ocorr-kpi-tile.is-active {
+    background: linear-gradient(135deg, #eff6ff 0%, #ffffff 100%);
+    border-color: #2563eb;
+    box-shadow: 0 8px 22px -10px rgba(37, 99, 235, 0.28);
+}
+
+.hist-ocorr-kpi-tile.kpi-assist.is-active {
+    background: linear-gradient(135deg, #ecfdf5 0%, #ffffff 100%);
+    border-color: #10b981;
+}
+
+.hist-ocorr-kpi-tile.kpi-adm.is-active {
+    background: linear-gradient(135deg, #eff6ff 0%, #ffffff 100%);
+    border-color: #1d4ed8;
+}
+
+.hist-ocorr-kpi-label {
+    font-size: 0.74rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: #64748b;
+}
+
+.hist-ocorr-kpi-value {
+    margin-top: 4px;
+    font-size: 1.65rem;
+    font-weight: 800;
+    color: #0f172a;
+    line-height: 1.1;
+    font-variant-numeric: tabular-nums;
+}
+
+.hist-ocorr-kpi-tile.kpi-assist .hist-ocorr-kpi-value {
+    color: #059669;
+}
+
+.hist-ocorr-kpi-tile.kpi-adm .hist-ocorr-kpi-value {
+    color: #1d4ed8;
+}
+
+.hist-ocorr-kpi-badge {
+    width: 40px;
+    height: 40px;
+    border-radius: 12px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: #e2e8f0;
+    color: #1e3a8a;
+    flex-shrink: 0;
+}
+
+.hist-ocorr-kpi-tile.kpi-assist .hist-ocorr-kpi-badge {
+    background: #d1fae5;
+    color: #059669;
+}
+
+.hist-ocorr-kpi-tile.kpi-adm .hist-ocorr-kpi-badge {
+    background: #dbeafe;
+    color: #1d4ed8;
+}
+
+.hist-ocorr-bento-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 10px;
+    font-size: 0.8rem;
+    color: #64748b;
+}
+
+.hist-ocorr-folders {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+    gap: 16px;
+    align-items: start;
+}
+
+.hist-ocorr-folder {
+    background: #ffffff;
+    border: 1.5px solid #dbe4f0;
+    border-radius: 18px;
+    overflow: hidden;
+    box-shadow: 0 6px 18px -10px rgba(15, 23, 42, 0.12);
+    transition: border-color 0.18s ease, box-shadow 0.18s ease, transform 0.18s ease;
+    display: flex;
+    flex-direction: column;
+}
+
+.hist-ocorr-folder:hover {
+    border-color: #93c5fd;
+    box-shadow: 0 12px 24px -12px rgba(30, 58, 138, 0.18);
+}
+
+.hist-ocorr-folder.is-open {
+    grid-column: 1 / -1;
+    border-color: #2563eb;
+    box-shadow: 0 14px 30px -14px rgba(30, 58, 138, 0.22);
+}
+
+.hist-ocorr-folder-header {
+    appearance: none;
+    -webkit-appearance: none;
+    width: 100%;
+    border: none;
+    background: linear-gradient(180deg, #f8fafc 0%, #ffffff 100%);
+    padding: 16px 18px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    cursor: pointer;
+    text-align: left;
+    min-height: 74px;
+    transition: background-color 0.16s ease;
+}
+
+.hist-ocorr-folder-header:hover {
+    background: #eff6ff;
+}
+
+.hist-ocorr-folder-header:focus-visible {
+    outline: 3px solid rgba(37, 99, 235, 0.35);
+    outline-offset: -3px;
+}
+
+.hist-ocorr-folder.is-open .hist-ocorr-folder-header {
+    background: linear-gradient(135deg, #1e3a8a 0%, #1d4ed8 100%);
+    color: #ffffff;
+}
+
+.hist-ocorr-folder-left {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-width: 0;
+}
+
+.hist-ocorr-date-chip {
+    padding: 8px 12px;
+    border-radius: 12px;
+    background: #dbeafe;
+    color: #1e3a8a;
+    font-size: 0.8rem;
+    font-weight: 800;
+    white-space: nowrap;
+    flex-shrink: 0;
+    font-variant-numeric: tabular-nums;
+}
+
+.hist-ocorr-folder.is-open .hist-ocorr-date-chip {
+    background: rgba(255, 255, 255, 0.18);
+    color: #ffffff;
+    border: 1px solid rgba(255, 255, 255, 0.26);
+}
+
+.hist-ocorr-folder-title {
+    font-size: 0.95rem;
+    font-weight: 800;
+    color: #0f172a;
+    line-height: 1.25;
+}
+
+.hist-ocorr-folder.is-open .hist-ocorr-folder-title {
+    color: #ffffff;
+}
+
+.hist-ocorr-folder-meta {
+    font-size: 0.76rem;
+    font-weight: 600;
+    color: #64748b;
+    margin-top: 3px;
+}
+
+.hist-ocorr-folder.is-open .hist-ocorr-folder-meta {
+    color: #dbeafe;
+}
+
+.hist-ocorr-folder-right {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-shrink: 0;
+}
+
+.hist-ocorr-count-pill {
+    padding: 5px 12px;
+    border-radius: 999px;
+    background: #eff6ff;
+    border: 1px solid #bfdbfe;
+    color: #1e40af;
+    font-size: 0.74rem;
+    font-weight: 800;
+    white-space: nowrap;
+}
+
+.hist-ocorr-folder.is-open .hist-ocorr-count-pill {
+    background: rgba(255, 255, 255, 0.16);
+    border-color: rgba(255, 255, 255, 0.3);
+    color: #ffffff;
+}
+
+.hist-ocorr-chevron {
+    color: #475569;
+    transition: transform 0.2s ease;
+    flex-shrink: 0;
+}
+
+.hist-ocorr-folder.is-open .hist-ocorr-chevron {
+    transform: rotate(180deg);
+    color: #ffffff;
+}
+
+.hist-ocorr-folder-content {
+    padding: 18px;
+    border-top: 1px solid #e2e8f0;
+    background: #f8fafc;
+}
+
+.hist-ocorr-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+    grid-auto-flow: dense;
+    gap: 14px;
+}
+
+.hist-ocorr-card {
+    background: #ffffff;
+    border: 1.5px solid #e2e8f0;
+    border-top: 4px solid #1d4ed8;
+    border-radius: 16px;
+    padding: 16px 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 11px;
+    box-shadow: 0 4px 14px -8px rgba(15, 23, 42, 0.12);
+    transition: transform 0.16s ease, box-shadow 0.16s ease;
+}
+
+.hist-ocorr-card:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 10px 22px -10px rgba(15, 23, 42, 0.18);
+}
+
+.hist-ocorr-card.is-assistencial {
+    border-top-color: #10b981;
+}
+
+.hist-ocorr-card.is-wide {
+    grid-column: span 2;
+}
+
+.hist-ocorr-card-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.hist-ocorr-card-date {
+    font-size: 0.78rem;
+    font-weight: 700;
+    color: #64748b;
+}
+
+.hist-ocorr-turno {
+    padding: 4px 10px;
+    border-radius: 999px;
+    font-size: 0.7rem;
+    font-weight: 800;
+    letter-spacing: 0.03em;
+}
+
+.hist-ocorr-turno.is-diurno {
+    background: #fef3c7;
+    color: #b45309;
+    border: 1px solid #fde68a;
+}
+
+.hist-ocorr-turno.is-noturno {
+    background: #e0e7ff;
+    color: #3730a3;
+    border: 1px solid #c7d2fe;
+}
+
+.hist-ocorr-unidade {
+    font-size: 0.96rem;
+    font-weight: 800;
+    color: #0f172a;
+    line-height: 1.3;
+    word-break: break-word;
+}
+
+.hist-ocorr-tags-row {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.hist-ocorr-subtag {
+    padding: 3px 9px;
+    border-radius: 999px;
+    font-size: 0.7rem;
+    font-weight: 700;
+    background: #f1f5f9;
+    color: #334155;
+    border: 1px solid #e2e8f0;
+}
+
+.hist-ocorr-relato {
+    font-size: 0.84rem;
+    color: #1e293b;
+    line-height: 1.5;
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 12px;
+    padding: 12px 14px;
+    word-break: break-word;
+    flex: 1;
+}
+
+.hist-ocorr-autor {
+    font-size: 0.75rem;
+    color: #64748b;
+    line-height: 1.35;
+    padding-top: 6px;
+    border-top: 1px dashed #e2e8f0;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.hist-ocorr-empty,
+.hist-ocorr-loading {
+    background: #f8fafc;
+    border: 1.5px dashed #cbd5e1;
+    border-radius: 16px;
+    padding: 36px 20px;
+    text-align: center;
+    color: #64748b;
+    font-size: 0.88rem;
+    font-weight: 600;
+}
+
+.hist-ocorr-error {
+    background: #fef2f2;
+    border: 1.5px solid #fecaca;
+    border-radius: 16px;
+    padding: 24px 20px;
+    text-align: center;
+    color: #b91c1c;
+    font-size: 0.88rem;
+    font-weight: 600;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 12px;
+}
+
+@media (max-width: 960px) {
+    .hist-ocorr-bento-summary {
+        grid-template-columns: 1fr;
+    }
+
+    .hist-ocorr-card.is-wide {
+        grid-column: span 1;
+    }
+}
+
+@media (max-width: 768px) {
+    .hist-ocorr-panel {
+        padding: 16px 14px;
+    }
+
+    .hist-ocorr-filters,
+    .hist-ocorr-filters .input-control,
+    .hist-ocorr-filters .select-control,
+    .hist-ocorr-filters .btn {
+        width: 100%;
+    }
+
+    .hist-ocorr-folders,
+    .hist-ocorr-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .hist-ocorr-folder-header {
+        flex-direction: column;
+        align-items: flex-start;
+    }
+
+    .hist-ocorr-folder-right {
+        width: 100%;
+        justify-content: space-between;
+    }
+}

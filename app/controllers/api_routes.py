@@ -4351,129 +4351,7 @@ def gerenciar_conduta_catalogo_item_root(conduta_id):
         db.rollback()
         return jsonify({'sucesso': False, 'mensagem': f'Erro ao atualizar conduta: {str(e)}'}), 500
 
-
-@api_bp.route('/root/mapa-assistencial/ocorrencia-conduta', methods=['POST'])
-def salvar_ocorrencia_conduta_mapa():
-    """Salva ou atualiza o Registro de Ocorrência e Conduta Aplicada pelo ROOT via UPSERT direto no PostgreSQL."""
-    id_user = session.get('usuario_id')
-    if not id_user or session.get('usuario_perfil') != 'ROOT':
-        return jsonify({'sucesso': False, 'mensagem': 'Acesso negado.'}), 403
-
-    data = request.json or {}
-    nome_unidade = str(data.get('nome_unidade') or '').strip()
-    data_str = str(data.get('data_programacao') or '').strip()
-    turno = str(data.get('turno') or '').strip().upper()
-
-    ocorr_ausencia = bool(data.get('ocorrencia_ausencia'))
-    ocorr_canc_emp = bool(data.get('ocorrencia_cancelamento_emprestimo'))
-    conduta_tipo = str(data.get('conduta_tipo') or '').strip().upper()
-    setores_origem = data.get('setores_origem') or []
-    outros_texto = str(data.get('outros_texto') or '').strip()
-
-    if not nome_unidade or not data_str or turno not in ('DIURNO', 'NOTURNO'):
-        return jsonify({'sucesso': False, 'mensagem': 'Unidade, data e turno são obrigatórios.'}), 400
-
-    if not ocorr_ausencia and not ocorr_canc_emp:
-        return jsonify({'sucesso': False, 'mensagem': 'Marque pelo menos uma ocorrência.'}), 400
-
-    db = get_db()
-    try:
-        _garantir_tabela_ocorrencia_conduta(db)
-        catalogo_map = {c.codigo: c for c in _garantir_e_listar_condutas_ativas(db)}
-    except Exception as e:
-        db.rollback()
-        return jsonify({'sucesso': False, 'mensagem': f'Erro no banco: {str(e)}'}), 500
-
-    conduta_obj = catalogo_map.get(conduta_tipo)
-    if not conduta_obj:
-        return jsonify({'sucesso': False, 'mensagem': 'Selecione uma conduta válida.'}), 400
-
-    try:
-        data_prog = datetime.strptime(data_str, '%Y-%m-%d').date()
-    except ValueError:
-        return jsonify({'sucesso': False, 'mensagem': 'Data inválida.'}), 400
-
-    conduta_label = conduta_obj.nome
-    conduta_detalhe = None
-
-    if conduta_obj.tipo_complemento == 'SETORES_ORIGEM':
-        setores_limpos = [str(s).strip() for s in setores_origem if str(s).strip()]
-        if not setores_limpos:
-            return jsonify({'sucesso': False, 'mensagem': 'Selecione pelo menos um setor de origem.'}), 400
-        conduta_detalhe = f"Origem: {', '.join(setores_limpos)}"
-    elif conduta_obj.tipo_complemento == 'TEXTO_LIVRE':
-        if len(outros_texto) < 3:
-            return jsonify({'sucesso': False, 'mensagem': 'Descreva a conduta aplicada.'}), 400
-        conduta_detalhe = outros_texto
-
-    try:
-        agora_utc = datetime.now(timezone.utc)
-        db.execute(text("""
-            INSERT INTO ocorrencias_condutas_assistenciais (
-                nome_unidade, data_programacao, turno,
-                ocorrencia_ausencia, ocorrencia_cancelamento_emprestimo,
-                conduta_tipo, conduta_label, conduta_detalhe,
-                registrado_por_id, criado_em, atualizado_em
-            ) VALUES (
-                :nome_unidade, :data_programacao, :turno,
-                :ocorr_ausencia, :ocorr_canc_emp,
-                :conduta_tipo, :conduta_label, :conduta_detalhe,
-                :registrado_por_id, :agora, :agora
-            )
-            ON CONFLICT (nome_unidade, data_programacao, turno)
-            DO UPDATE SET
-                ocorrencia_ausencia = EXCLUDED.ocorrencia_ausencia,
-                ocorrencia_cancelamento_emprestimo = EXCLUDED.ocorrencia_cancelamento_emprestimo,
-                conduta_tipo = EXCLUDED.conduta_tipo,
-                conduta_label = EXCLUDED.conduta_label,
-                conduta_detalhe = EXCLUDED.conduta_detalhe,
-                registrado_por_id = EXCLUDED.registrado_por_id,
-                atualizado_em = EXCLUDED.atualizado_em
-        """), {
-            'nome_unidade': nome_unidade,
-            'data_programacao': data_prog,
-            'turno': turno,
-            'ocorr_ausencia': ocorr_ausencia,
-            'ocorr_canc_emp': ocorr_canc_emp,
-            'conduta_tipo': conduta_obj.codigo,
-            'conduta_label': conduta_label,
-            'conduta_detalhe': conduta_detalhe,
-            'registrado_por_id': int(id_user),
-            'agora': agora_utc,
-        })
-        db.commit()
-
-        ocorrencias_lista = []
-        if ocorr_ausencia:
-            ocorrencias_lista.append('Ausência')
-        if ocorr_canc_emp:
-            ocorrencias_lista.append('Cancelamento de empréstimo')
-
-        resumo_texto = f"{conduta_label} ({conduta_detalhe})" if conduta_detalhe else conduta_label
-        dt_fmt = (agora_utc - timedelta(hours=3)).strftime('%d/%m/%Y %H:%M')
-
-        return jsonify({
-            'sucesso': True,
-            'mensagem': 'Registro de ocorrência e conduta salvo com sucesso!',
-            'conduta_assistencial': {
-                'ocorrencia_ausencia': ocorr_ausencia,
-                'ocorrencia_cancelamento_emprestimo': ocorr_canc_emp,
-                'ocorrencias_lista': ocorrencias_lista,
-                'conduta_tipo': conduta_obj.codigo,
-                'conduta_label': conduta_label,
-                'conduta_detalhe': conduta_detalhe or '',
-                'resumo_completo': resumo_texto,
-                'registrado_por': session.get('usuario_nome', 'Administrador'),
-                'atualizado_em': dt_fmt,
-            },
-        }), 200
-    except Exception as e:
-        db.rollback()
-        return jsonify({'sucesso': False, 'mensagem': f'Erro ao salvar conduta: {str(e)}'}), 500
-
-
 AGRUPAMENTOS_SEED_INICIAL = [
-    # UTI
     ('UTI', 'UTI', 'HB-7º UTI GERAL I', 1),
     ('UTI', 'UTI', 'HB-7º UTI GERAL II', 2),
     ('UTI', 'UTI', 'HB-7º UTI NEURO BL B', 3),
@@ -4482,7 +4360,6 @@ AGRUPAMENTOS_SEED_INICIAL = [
     ('UTI', 'UTI', 'HB-4º UNIDADE INTENSIVA', 6),
     ('UTI', 'UTI', 'HB-7º CARDIOINTENSIVISMO', 7),
     ('UTI', 'UTI', 'HB-1º UTI CIRURGICA BLOCO D', 8),
-    # Enfermaria SUS
     ('ENFERMARIA_SUS', 'Enfermaria SUS', 'HB-2º ENFERMARIA DIP SUS', 1),
     ('ENFERMARIA_SUS', 'Enfermaria SUS', 'HB-3º BLOCO D - TRANSPLANTE', 2),
     ('ENFERMARIA_SUS', 'Enfermaria SUS', 'HB-3º ENFERMARIA SUS BL A', 3),
@@ -4499,7 +4376,6 @@ AGRUPAMENTOS_SEED_INICIAL = [
     ('ENFERMARIA_SUS', 'Enfermaria SUS', 'HB-SS-EMERG. ENFERMARIA SUS', 14),
     ('ENFERMARIA_SUS', 'Enfermaria SUS', 'HB-8º BLOCO A-ONCO CIRURGICA', 15),
     ('ENFERMARIA_SUS', 'Enfermaria SUS', 'HB-8º BLOCO A - ONCO CLINICA', 16),
-    # Enfermaria COV
     ('ENFERMARIA_COV', 'Enfermaria COV', 'HB-3º ENFERMARIA BL C', 1),
     ('ENFERMARIA_COV', 'Enfermaria COV', 'HB-5º ENFERMARIA BL C', 2),
     ('ENFERMARIA_COV', 'Enfermaria COV', 'HB-4º ENFERMARIA BL D', 3),
@@ -4507,6 +4383,7 @@ AGRUPAMENTOS_SEED_INICIAL = [
     ('ENFERMARIA_COV', 'Enfermaria COV', 'HB-8º ENFERMARIA BL C', 5),
     ('ENFERMARIA_COV', 'Enfermaria COV', 'HB-8º ENFERMARIA BL D', 6),
 ]
+
 
 
 def _garantir_e_listar_agrupamentos_mapa(db) -> list[AgrupamentoAssistencialUnidade]:
@@ -4943,4 +4820,242 @@ def listar_aprovadores_hora_extra():
             for r in rows
         ],
     }), 200        
+    
+@api_bp.route('/root/mapa-assistencial/ocorrencia-conduta', methods=['POST'])
+def salvar_ocorrencia_conduta_mapa():
+    id_user = session.get('usuario_id')
+    if not id_user or session.get('usuario_perfil') != 'ROOT':
+        return jsonify({'sucesso': False, 'mensagem': 'Acesso negado.'}), 403
+
+    data = request.json or {}
+    nome_unidade = str(data.get('nome_unidade') or '').strip()
+    data_str = str(data.get('data_programacao') or '').strip()
+    turno = str(data.get('turno') or '').strip().upper()
+    categoria = str(data.get('categoria_ocorrencia') or 'ADMINISTRATIVA').strip().upper()
+
+    if not nome_unidade or not data_str or turno not in ('DIURNO', 'NOTURNO'):
+        return jsonify({'sucesso': False, 'mensagem': 'Unidade, data e turno são obrigatórios.'}), 400
+
+    try:
+        data_prog = datetime.strptime(data_str, '%Y-%m-%d').date()
+    except ValueError:
+        return jsonify({'sucesso': False, 'mensagem': 'Data inválida.'}), 400
+
+    db = get_db()
+    try:
+        _garantir_tabela_ocorrencia_conduta(db)
+        db.execute(text("""
+            ALTER TABLE ocorrencias_condutas_assistenciais
+            DROP CONSTRAINT IF EXISTS uq_ocorr_conduta_unidade_data_turno
+        """))
+        db.execute(text("""
+            ALTER TABLE ocorrencias_condutas_assistenciais
+            ADD COLUMN IF NOT EXISTS categoria_ocorrencia VARCHAR(20) NOT NULL DEFAULT 'ADMINISTRATIVA'
+        """))
+        db.execute(text("""
+            ALTER TABLE ocorrencias_condutas_assistenciais
+            ADD COLUMN IF NOT EXISTS relato_assistencial TEXT NULL
+        """))
+
+        agora_utc = datetime.now(timezone.utc)
+        dt_fmt = (agora_utc - timedelta(hours=3)).strftime('%d/%m/%Y %H:%M')
+        autor_nome = session.get('usuario_nome') or 'Administrador'
+
+        if categoria == 'ASSISTENCIAL':
+            relato = str(data.get('relato_assistencial') or '').strip()
+            if len(relato) < 3:
+                db.rollback()
+                return jsonify({'sucesso': False, 'mensagem': 'Descreva a ocorrência assistencial do Centro de Custo.'}), 400
+
+            db.execute(text("""
+                INSERT INTO ocorrencias_condutas_assistenciais (
+                    nome_unidade, data_programacao, turno,
+                    categoria_ocorrencia, relato_assistencial,
+                    ocorrencia_ausencia, ocorrencia_cancelamento_emprestimo,
+                    conduta_tipo, conduta_label, conduta_detalhe,
+                    registrado_por_id, criado_em, atualizado_em
+                ) VALUES (
+                    :nome_unidade, :data_programacao, :turno,
+                    'ASSISTENCIAL', :relato,
+                    FALSE, FALSE,
+                    'OCORRENCIA_ASSISTENCIAL', 'Ocorrência Assistencial', :relato,
+                    :registrado_por_id, :agora, :agora
+                )
+            """), {
+                'nome_unidade': nome_unidade,
+                'data_programacao': data_prog,
+                'turno': turno,
+                'relato': relato,
+                'registrado_por_id': int(id_user),
+                'agora': agora_utc,
+            })
+            db.commit()
+
+            return jsonify({
+                'sucesso': True,
+                'mensagem': 'Ocorrência assistencial registrada com sucesso!',
+                'registro': {
+                    'categoria_ocorrencia': 'ASSISTENCIAL',
+                    'relato_assistencial': relato,
+                    'resumo_completo': f"Ocorrência Assistencial: {relato}",
+                    'registrado_por': autor_nome,
+                    'atualizado_em': dt_fmt,
+                },
+            }), 201
+
+        ocorr_ausencia = bool(data.get('ocorrencia_ausencia'))
+        ocorr_canc_emp = bool(data.get('ocorrencia_cancelamento_emprestimo'))
+        conduta_tipo = str(data.get('conduta_tipo') or '').strip().upper()
+        setores_origem = data.get('setores_origem') or []
+        outros_texto = str(data.get('outros_texto') or '').strip()
+
+        if not ocorr_ausencia and not ocorr_canc_emp:
+            db.rollback()
+            return jsonify({'sucesso': False, 'mensagem': 'Marque pelo menos uma ocorrência.'}), 400
+
+        catalogo_map = {c.codigo: c for c in _garantir_e_listar_condutas_ativas(db)}
+        conduta_obj = catalogo_map.get(conduta_tipo)
+        if not conduta_obj:
+            db.rollback()
+            return jsonify({'sucesso': False, 'mensagem': 'Selecione uma conduta válida.'}), 400
+
+        conduta_label = conduta_obj.nome
+        conduta_detalhe = None
+
+        if conduta_obj.tipo_complemento == 'SETORES_ORIGEM':
+            setores_limpos = [str(s).strip() for s in setores_origem if str(s).strip()]
+            if not setores_limpos:
+                db.rollback()
+                return jsonify({'sucesso': False, 'mensagem': 'Selecione pelo menos um setor de origem.'}), 400
+            conduta_detalhe = f"Origem: {', '.join(setores_limpos)}"
+        elif conduta_obj.tipo_complemento == 'TEXTO_LIVRE':
+            if len(outros_texto) < 3:
+                db.rollback()
+                return jsonify({'sucesso': False, 'mensagem': 'Descreva a conduta aplicada.'}), 400
+            conduta_detalhe = outros_texto
+
+        db.execute(text("""
+            INSERT INTO ocorrencias_condutas_assistenciais (
+                nome_unidade, data_programacao, turno,
+                categoria_ocorrencia, relato_assistencial,
+                ocorrencia_ausencia, ocorrencia_cancelamento_emprestimo,
+                conduta_tipo, conduta_label, conduta_detalhe,
+                registrado_por_id, criado_em, atualizado_em
+            ) VALUES (
+                :nome_unidade, :data_programacao, :turno,
+                'ADMINISTRATIVA', NULL,
+                :ocorr_ausencia, :ocorr_canc_emp,
+                :conduta_tipo, :conduta_label, :conduta_detalhe,
+                :registrado_por_id, :agora, :agora
+            )
+        """), {
+            'nome_unidade': nome_unidade,
+            'data_programacao': data_prog,
+            'turno': turno,
+            'ocorr_ausencia': ocorr_ausencia,
+            'ocorr_canc_emp': ocorr_canc_emp,
+            'conduta_tipo': conduta_obj.codigo,
+            'conduta_label': conduta_label,
+            'conduta_detalhe': conduta_detalhe,
+            'registrado_por_id': int(id_user),
+            'agora': agora_utc,
+        })
+        db.commit()
+
+        ocorrencias_lista = []
+        if ocorr_ausencia:
+            ocorrencias_lista.append('Ausência')
+        if ocorr_canc_emp:
+            ocorrencias_lista.append('Cancelamento de empréstimo')
+
+        resumo_texto = f"{conduta_label} ({conduta_detalhe})" if conduta_detalhe else conduta_label
+
+        return jsonify({
+            'sucesso': True,
+            'mensagem': 'Ocorrência administrativa e conduta registradas com sucesso!',
+            'registro': {
+                'categoria_ocorrencia': 'ADMINISTRATIVA',
+                'ocorrencia_ausencia': ocorr_ausencia,
+                'ocorrencia_cancelamento_emprestimo': ocorr_canc_emp,
+                'ocorrencias_lista': ocorrencias_lista,
+                'conduta_tipo': conduta_obj.codigo,
+                'conduta_label': conduta_label,
+                'conduta_detalhe': conduta_detalhe or '',
+                'resumo_completo': resumo_texto,
+                'registrado_por': autor_nome,
+                'atualizado_em': dt_fmt,
+            },
+        }), 201
+    except Exception as e:
+        db.rollback()
+        return jsonify({'sucesso': False, 'mensagem': f'Erro ao salvar ocorrência: {str(e)}'}), 500
+
+
+@api_bp.route('/root/historico-ocorrencias', methods=['GET'])
+def historico_ocorrencias_root():
+    id_user = session.get('usuario_id')
+    if not id_user or session.get('usuario_perfil') != 'ROOT':
+        return jsonify({'sucesso': False, 'mensagem': 'Acesso negado.'}), 403
+
+    db = get_db()
+    try:
+        _garantir_tabela_ocorrencia_conduta(db)
+        rows = db.execute(text("""
+            SELECT
+                oc.id,
+                oc.nome_unidade,
+                oc.data_programacao,
+                oc.turno,
+                COALESCE(oc.categoria_ocorrencia, 'ADMINISTRATIVA') AS categoria_ocorrencia,
+                oc.relato_assistencial,
+                oc.ocorrencia_ausencia,
+                oc.ocorrencia_cancelamento_emprestimo,
+                oc.conduta_tipo,
+                oc.conduta_label,
+                oc.conduta_detalhe,
+                oc.atualizado_em,
+                COALESCE(c.nome, 'Administrador') AS autor_nome
+            FROM ocorrencias_condutas_assistenciais oc
+            LEFT JOIN usuarios u ON u.id = oc.registrado_por_id
+            LEFT JOIN colaboradores c ON c.id = u.colaborador_id
+            ORDER BY oc.data_programacao DESC, oc.atualizado_em DESC, oc.id DESC
+            LIMIT 300
+        """)).fetchall()
+
+        registros = []
+        for row in rows:
+            cat = (row.categoria_ocorrencia or 'ADMINISTRATIVA').upper()
+            ocorr_lista = []
+            if cat == 'ASSISTENCIAL':
+                ocorr_lista.append('Ocorrência Assistencial')
+                resumo_txt = row.relato_assistencial or row.conduta_detalhe or row.conduta_label
+            else:
+                if row.ocorrencia_ausencia:
+                    ocorr_lista.append('Ausência')
+                if row.ocorrencia_cancelamento_emprestimo:
+                    ocorr_lista.append('Cancelamento de empréstimo')
+                resumo_txt = f"{row.conduta_label} ({row.conduta_detalhe})" if row.conduta_detalhe else row.conduta_label
+
+            dt_fmt = (row.atualizado_em - timedelta(hours=3)).strftime('%d/%m/%Y %H:%M') if row.atualizado_em else '--'
+            registros.append({
+                'id': row.id,
+                'nome_unidade': row.nome_unidade,
+                'data_iso': row.data_programacao.strftime('%Y-%m-%d') if row.data_programacao else '',
+                'data_br': row.data_programacao.strftime('%d/%m/%Y') if row.data_programacao else '--',
+                'turno': row.turno,
+                'categoria_ocorrencia': cat,
+                'categoria_label': 'Ocorrência Assistencial' if cat == 'ASSISTENCIAL' else 'Ocorrência Administrativa',
+                'ocorrencias_lista': ocorr_lista,
+                'resumo_completo': resumo_txt,
+                'conduta_label': row.conduta_label,
+                'conduta_detalhe': row.conduta_detalhe or '',
+                'registrado_por': row.autor_nome,
+                'atualizado_em': dt_fmt,
+            })
+
+        return jsonify({'sucesso': True, 'ocorrencias': registros}), 200
+    except Exception as e:
+        db.rollback()
+        return jsonify({'sucesso': False, 'mensagem': f'Erro ao carregar histórico de ocorrências: {str(e)}'}), 500    
+
     
