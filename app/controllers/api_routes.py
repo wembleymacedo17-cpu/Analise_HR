@@ -2806,36 +2806,48 @@ def salvar_programacao_assistencial():
         return jsonify({'sucesso': False, 'mensagem': f'Erro ao salvar programação: {str(e)}'}), 500
 
 
-def _normalizar_itens_solicitacao_he(sol: SolicitacaoHoraExtra) -> list[dict]:
-    """Garante que cada item de Hora Extra tenha status individual (PENDENTE, APROVADA ou RECUSADA)."""
-    justs = []
+def _normalizar_itens_solicitacao_he(sol):
+    itens = []
     if sol.justificativas_json:
         try:
-            justs = json.loads(sol.justificativas_json)
+            raw = json.loads(sol.justificativas_json)
+            if isinstance(raw, list):
+                for idx, item in enumerate(raw):
+                    if isinstance(item, dict):
+                        st = str(item.get('status') or sol.status or 'PENDENTE').strip().upper()
+                        if st not in ('PENDENTE', 'APROVADA', 'RECUSADA'):
+                            st = 'PENDENTE'
+                        itens.append({
+                            'numero': str(item.get('numero') or f"{idx + 1:02d}").strip(),
+                            'justificativa': str(item.get('justificativa') or '').strip(),
+                            'status': st,
+                            'motivo_resposta': str(item.get('motivo_resposta') or '').strip(),
+                            'conduta_recusa': str(item.get('conduta_recusa') or '').strip().upper(),
+                            'unidade_origem_remanejamento': str(item.get('unidade_origem_remanejamento') or '').strip(),
+                            'respondido_por': str(item.get('respondido_por') or '').strip(),
+                            'respondido_em': str(item.get('respondido_em') or '').strip(),
+                        })
         except Exception:
-            justs = []
+            itens = []
 
-    if not justs:
+    if not itens:
         qtd = max(1, int(sol.qtd_horas_extras or 1))
-        justs = [{'numero': f"{i:02d}", 'justificativa': 'Solicitação de cobertura'} for i in range(1, qtd + 1)]
-
-    status_pai = (sol.status or 'PENDENTE').upper()
-    itens_norm = []
-    for idx, it in enumerate(justs, start=1):
-        st_item = str(it.get('status') or '').strip().upper()
-        if st_item not in ('PENDENTE', 'APROVADA', 'RECUSADA'):
-            st_item = status_pai if status_pai in ('APROVADA', 'RECUSADA') else 'PENDENTE'
-        itens_norm.append({
-            'numero': str(it.get('numero') or f"{idx:02d}"),
-            'justificativa': str(it.get('justificativa') or '').strip(),
-            'status': st_item,
-            'motivo_resposta': str(it.get('motivo_resposta') or '').strip(),
-            'respondido_por': it.get('respondido_por'),
-            'respondido_em': it.get('respondido_em'),
-        })
-    return itens_norm
-
-
+        st_geral = str(sol.status or 'PENDENTE').strip().upper()
+        if st_geral not in ('PENDENTE', 'APROVADA', 'RECUSADA'):
+            st_geral = 'PENDENTE'
+        just_base = str(sol.justificativa or '').strip()
+        for i in range(qtd):
+            itens.append({
+                'numero': f"{i + 1:02d}",
+                'justificativa': just_base,
+                'status': st_geral,
+                'motivo_resposta': str(sol.motivo_resposta or '').strip(),
+                'conduta_recusa': '',
+                'unidade_origem_remanejamento': '',
+                'respondido_por': '',
+                'respondido_em': '',
+            })
+    return itens
 @api_bp.route('/programacao-assistencial/historico', methods=['GET'])
 def historico_programacao_assistencial():
     id_user = session.get('usuario_id')
@@ -2844,127 +2856,192 @@ def historico_programacao_assistencial():
         return jsonify({'sucesso': False, 'mensagem': 'Não autenticado.'}), 401
 
     db = get_db()
-    q = (
+    query = (
         db.query(ProgramacaoAssistencial)
         .options(
+            joinedload(ProgramacaoAssistencial.remanejamentos),
             joinedload(ProgramacaoAssistencial.gestor).joinedload(Usuario.colaborador),
-            selectinload(ProgramacaoAssistencial.remanejamentos),
+        )
+        .order_by(
+            ProgramacaoAssistencial.data_programacao.desc(),
+            ProgramacaoAssistencial.atualizado_em.desc(),
         )
     )
 
     if perfil != 'ROOT':
-        q = q.filter(ProgramacaoAssistencial.gestor_id == id_user)
-
-    rows = (
-        q.order_by(
-            ProgramacaoAssistencial.atualizado_em.desc(),
-            ProgramacaoAssistencial.data_programacao.desc(),
-            ProgramacaoAssistencial.id.desc(),
+        cc_rows = (
+            db.query(CentroCusto.nome)
+            .join(UsuarioCentroCusto, UsuarioCentroCusto.centro_custo_id == CentroCusto.id)
+            .filter(UsuarioCentroCusto.usuario_id == int(id_user), CentroCusto.ativo.is_(True))
+            .all()
         )
-        .limit(80)
-        .all()
-    )
+        if cc_rows:
+            unidades_censo = [u[0] for u in db.query(CensoInternacaoUnidade.nome_unidade).all() if u[0]]
+            permitidas = set()
+            for (nome_cc,) in cc_rows:
+                permitidas.add(nome_cc)
+                nome_norm = _normalizar_texto_setor(nome_cc)
+                for u_nome in unidades_censo:
+                    u_norm = _normalizar_texto_setor(u_nome)
+                    if nome_norm and (nome_norm == u_norm or nome_norm in u_norm or u_norm in nome_norm):
+                        permitidas.add(u_nome)
+            query = query.filter(ProgramacaoAssistencial.nome_unidade.in_(list(permitidas)))
+        else:
+            query = query.filter(ProgramacaoAssistencial.gestor_id == int(id_user))
 
-    prog_ids = [p.id for p in rows]
-    sols_map = {}
+    registros = query.limit(120).all()
+    prog_ids = [r.id for r in registros]
+
+    sols_por_prog = {}
     if prog_ids:
-        sols_rows = (
+        sols = (
             db.query(SolicitacaoHoraExtra)
             .options(joinedload(SolicitacaoHoraExtra.respondido_por).joinedload(Usuario.colaborador))
             .filter(SolicitacaoHoraExtra.programacao_id.in_(prog_ids))
+            .order_by(SolicitacaoHoraExtra.id.desc())
             .all()
         )
-        for s in sols_rows:
-            justs = _normalizar_itens_solicitacao_he(s)
-            resp_nome = (
-                s.respondido_por.colaborador.nome
-                if s.respondido_por and s.respondido_por.colaborador else None
-            )
-            sols_map[s.programacao_id] = {
-                'id': s.id,
-                'grupo_aprovador': s.grupo_aprovador,
-                'aprovador_nome': s.aprovador_nome,
-                'qtd_horas_extras': len(justs),
-                'qtd_pendentes_item': sum(1 for j in justs if j['status'] == 'PENDENTE'),
-                'qtd_aprovadas_item': sum(1 for j in justs if j['status'] == 'APROVADA'),
-                'qtd_recusadas_item': sum(1 for j in justs if j['status'] == 'RECUSADA'),
-                'justificativas': justs,
-                'status': s.status,
-                'motivo_resposta': s.motivo_resposta or '',
-                'respondido_por': resp_nome,
-                'respondido_em': (s.respondido_em - timedelta(hours=3)).strftime('%d/%m/%Y %H:%M') if s.respondido_em else None,
-            }
-
-    condutas_hist_map = {}
-    if rows:
-        try:
-            cond_rows = (
-                db.query(OcorrenciaCondutaAssistencial)
-                .options(joinedload(OcorrenciaCondutaAssistencial.registrado_por).joinedload(Usuario.colaborador))
-                .filter(
-                    OcorrenciaCondutaAssistencial.nome_unidade.in_({p.nome_unidade for p in rows}),
-                    OcorrenciaCondutaAssistencial.data_programacao.in_({p.data_programacao for p in rows}),
+        for s in sols:
+            if s.programacao_id not in sols_por_prog:
+                resp_nome = ''
+                if s.respondido_por:
+                    resp_nome = (
+                        s.respondido_por.colaborador.nome
+                        if s.respondido_por.colaborador
+                        else f"Usuário #{s.respondido_por.id}"
+                    )
+                resp_em_br = (
+                    (s.respondido_em - timedelta(hours=3)).strftime('%d/%m/%Y %H:%M')
+                    if s.respondido_em
+                    else ''
                 )
-                .all()
-            )
-            for c in cond_rows:
-                condutas_hist_map[(c.nome_unidade, c.data_programacao, (c.turno or '').upper())] = _serializar_conduta_assistencial(c)
+                sols_por_prog[s.programacao_id] = {
+                    'id': s.id,
+                    'status': s.status,
+                    'qtd_horas_extras': s.qtd_horas_extras,
+                    'aprovador_nome': s.aprovador_nome,
+                    'motivo_resposta': s.motivo_resposta or '',
+                    'respondido_por': resp_nome,
+                    'respondido_em': resp_em_br,
+                    'justificativas': _normalizar_itens_solicitacao_he(s),
+                }
+
+    condutas_map = {}
+    if registros:
+        try:
+            unidades_set = list({r.nome_unidade for r in registros if r.nome_unidade})
+            datas_set = list({r.data_programacao for r in registros if r.data_programacao})
+            condutas_sql = db.execute(text("""
+                SELECT
+                    oc.id,
+                    oc.nome_unidade,
+                    oc.data_programacao,
+                    oc.turno,
+                    oc.ocorrencia_ausencia,
+                    oc.ocorrencia_cancelamento_emprestimo,
+                    oc.conduta_tipo,
+                    oc.conduta_label,
+                    oc.conduta_detalhe,
+                    oc.atualizado_em,
+                    COALESCE(c.nome, 'Administrador') AS autor_nome
+                FROM ocorrencias_condutas_assistenciais oc
+                LEFT JOIN usuarios u ON u.id = oc.registrado_por_id
+                LEFT JOIN colaboradores c ON c.id = u.colaborador_id
+                WHERE oc.nome_unidade = ANY(:unidades)
+                  AND oc.data_programacao = ANY(:datas)
+            """), {'unidades': unidades_set, 'datas': datas_set}).fetchall()
+
+            for row in condutas_sql:
+                ocorr_lista = []
+                if row.ocorrencia_ausencia:
+                    ocorr_lista.append('Ausência')
+                if row.ocorrencia_cancelamento_emprestimo:
+                    ocorr_lista.append('Cancelamento de empréstimo')
+                resumo_txt = f"{row.conduta_label} ({row.conduta_detalhe})" if row.conduta_detalhe else row.conduta_label
+                dt_fmt = (row.atualizado_em - timedelta(hours=3)).strftime('%d/%m/%Y %H:%M') if row.atualizado_em else '--'
+                chave = (row.nome_unidade, row.data_programacao, (row.turno or '').strip().upper())
+                condutas_map[chave] = {
+                    'id': row.id,
+                    'ocorrencia_ausencia': bool(row.ocorrencia_ausencia),
+                    'ocorrencia_cancelamento_emprestimo': bool(row.ocorrencia_cancelamento_emprestimo),
+                    'ocorrencias_lista': ocorr_lista,
+                    'conduta_tipo': row.conduta_tipo,
+                    'conduta_label': row.conduta_label,
+                    'conduta_detalhe': row.conduta_detalhe or '',
+                    'resumo_completo': resumo_txt,
+                    'registrado_por': row.autor_nome,
+                    'atualizado_em': dt_fmt,
+                }
         except Exception:
             db.rollback()
+            condutas_map = {}
 
-    relatorios = []
-    for p in rows:
-        detalhes_novos = []
-        if p.detalhe_colaboradores_novos:
+    payload = []
+    for r in registros:
+        gestor_nome = (
+            r.gestor.colaborador.nome
+            if (r.gestor and r.gestor.colaborador)
+            else f"Usuário #{r.gestor_id}"
+        )
+        atualizado_br = (
+            (r.atualizado_em - timedelta(hours=3)).strftime('%d/%m/%Y %H:%M')
+            if r.atualizado_em
+            else ''
+        )
+        detalhe_novos = []
+        if r.detalhe_colaboradores_novos:
             try:
-                detalhes_novos = json.loads(p.detalhe_colaboradores_novos)
+                detalhe_novos = json.loads(r.detalhe_colaboradores_novos)
             except Exception:
-                detalhes_novos = []
+                detalhe_novos = []
 
-        turno_norm = (p.turno or 'DIURNO').strip().upper()
-        relatorios.append({
-            'id': p.id,
-            'nome_unidade': p.nome_unidade,
-            'data_iso': p.data_programacao.isoformat(),
-            'data_br': p.data_programacao.strftime('%d/%m/%Y'),
-            'turno': turno_norm,
-            'qtd_programados': p.qtd_colaboradores_programados,
-            'qtd_aux_12h': p.qtd_aux_12h or p.qtd_colaboradores_programados,
-            'qtd_aux_6h_manha': p.qtd_aux_6h_manha or 0,
-            'qtd_aux_6h_tarde': p.qtd_aux_6h_tarde or 0,
-            'tem_colaboradores_novos': bool(p.tem_colaboradores_novos),
-            'qtd_colaboradores_novos': p.qtd_colaboradores_novos or 0,
-            'pacientes_colaboradores_novos': p.pacientes_colaboradores_novos or 0,
-            'detalhe_colaboradores_novos': detalhes_novos,
-            'qtd_emprestados': p.qtd_emprestados,
-            'qtd_recebidos': p.qtd_recebidos,
-            'qtd_efetivos': p.qtd_colaboradores_efetivos,
-            'leitos_fisicos': p.leitos_fisicos,
-            'leitos_bloqueados': p.leitos_bloqueados,
-            'leitos_operacionais': p.leitos_operacionais,
-            'pacientes_internados': p.pacientes_internados,
-            'leitos_vagos': p.leitos_vagos,
-            'taxa_ocupacao': float(p.taxa_ocupacao or 0),
-            'pacientes_por_colaborador': float(p.pacientes_por_colaborador or 0),
-            'leitos_por_colaborador': float(p.leitos_por_colaborador or 0),
-            'observacao': p.observacao or '',
-            'gestor_nome': p.gestor.colaborador.nome if p.gestor and p.gestor.colaborador else '--',
-            'atualizado_em': (p.atualizado_em - timedelta(hours=3)).strftime('%d/%m/%Y %H:%M') if p.atualizado_em else '--',
+        conduta_obj = condutas_map.get((r.nome_unidade, r.data_programacao, (r.turno or '').strip().upper()))
+        payload.append({
+            'id': r.id,
+            'nome_unidade': r.nome_unidade,
+            'data_iso': r.data_programacao.strftime('%Y-%m-%d'),
+            'data_br': r.data_programacao.strftime('%d/%m/%Y'),
+            'turno': r.turno,
+            'gestor_nome': gestor_nome,
+            'atualizado_em': atualizado_br,
+            'qtd_programados': r.qtd_colaboradores_programados,
+            'qtd_aux_12h': r.qtd_aux_12h or 0,
+            'qtd_aux_6h_manha': r.qtd_aux_6h_manha or 0,
+            'qtd_aux_6h_tarde': r.qtd_aux_6h_tarde or 0,
+            'qtd_emprestados': r.qtd_emprestados or 0,
+            'qtd_recebidos': r.qtd_recebidos or 0,
+            'qtd_efetivos': r.qtd_colaboradores_efetivos or 0,
+            'tem_colaboradores_novos': bool(r.tem_colaboradores_novos),
+            'qtd_colaboradores_novos': r.qtd_colaboradores_novos or 0,
+            'pacientes_colaboradores_novos': r.pacientes_colaboradores_novos or 0,
+            'detalhe_colaboradores_novos': detalhe_novos,
+            'leitos_fisicos': r.leitos_fisicos or 0,
+            'leitos_bloqueados': r.leitos_bloqueados or 0,
+            'leitos_operacionais': r.leitos_operacionais or 0,
+            'pacientes_internados': r.pacientes_internados or 0,
+            'leitos_vagos': r.leitos_vagos or 0,
+            'taxa_ocupacao': float(r.taxa_ocupacao or 0),
+            'pacientes_por_colaborador': float(r.pacientes_por_colaborador or 0),
+            'leitos_por_colaborador': float(r.leitos_por_colaborador or 0),
+            'observacao': r.observacao or '',
             'remanejamentos': [
                 {
-                    'tipo': r.tipo,
-                    'quantidade': r.quantidade,
-                    'unidade_contraparte': r.unidade_contraparte,
-                    'justificativa': r.justificativa or '',
-                    'origem_integrada': bool(r.origem_programacao_id),
+                    'id': rem.id,
+                    'tipo': rem.tipo,
+                    'quantidade': rem.quantidade,
+                    'unidade_contraparte': rem.unidade_contraparte,
+                    'justificativa': rem.justificativa or '',
+                    'origem_integrada': bool(rem.origem_programacao_id is not None or 'Recusa HE' in (rem.justificativa or '')),
                 }
-                for r in p.remanejamentos
+                for rem in (r.remanejamentos or [])
             ],
-            'solicitacao_hora_extra': sols_map.get(p.id),
-            'conduta_assistencial': condutas_hist_map.get((p.nome_unidade, p.data_programacao, turno_norm)),
+            'solicitacao_hora_extra': sols_por_prog.get(r.id),
+            'conduta_assistencial': conduta_obj,
         })
 
-    return jsonify({'sucesso': True, 'relatorios': relatorios}), 200
+    return jsonify({'sucesso': True, 'relatorios': payload}), 200
+
+
 
 
 @api_bp.route('/censo/sincronizar', methods=['POST'])
@@ -4645,8 +4722,23 @@ def responder_solicitacao_hora_extra_root(sol_id):
     item_numero_raw = data.get('item_numero')
     item_numero = str(item_numero_raw).strip() if item_numero_raw not in (None, '') else None
 
+    conduta_recusa = str(data.get('conduta_recusa') or '').strip().upper()
+    unidade_origem_rem = str(data.get('unidade_origem_remanejamento') or '').strip()
+
     if decisao not in ('APROVADA', 'RECUSADA'):
         return jsonify({'sucesso': False, 'mensagem': 'Decisão inválida. Escolha APROVADA ou RECUSADA.'}), 400
+
+    if decisao == 'RECUSADA':
+        if conduta_recusa not in ('REDIVIDIR_SETOR', 'REMANEJAMENTO_SETORES'):
+            return jsonify({
+                'sucesso': False,
+                'mensagem': 'Ao recusar a Hora Extra, selecione: Redividir setor ou Remanejamento entre setores.'
+            }), 400
+        if conduta_recusa == 'REMANEJAMENTO_SETORES' and not unidade_origem_rem:
+            return jsonify({
+                'sucesso': False,
+                'mensagem': 'Informe o Centro de Custo / Unidade de onde o colaborador será remanejado.'
+            }), 400
 
     db = get_db()
     try:
@@ -4660,26 +4752,52 @@ def responder_solicitacao_hora_extra_root(sol_id):
             db.rollback()
             return jsonify({'sucesso': False, 'mensagem': 'Solicitação não encontrada.'}), 404
 
+        if decisao == 'RECUSADA' and conduta_recusa == 'REMANEJAMENTO_SETORES':
+            if unidade_origem_rem == sol.nome_unidade:
+                db.rollback()
+                return jsonify({
+                    'sucesso': False,
+                    'mensagem': 'O setor de origem do remanejamento não pode ser igual à unidade solicitante.'
+                }), 400
+
         agora_utc = datetime.now(timezone.utc)
         dt_br_fmt = (agora_utc - timedelta(hours=3)).strftime('%d/%m/%Y %H:%M')
         autor_nome = session.get('usuario_nome') or 'Administrador'
 
         itens = _normalizar_itens_solicitacao_he(sol)
         encontrou_alvo = False
+        qtd_recusada_agora = 0
+
+        texto_conduta_parecer = ''
+        if decisao == 'RECUSADA':
+            if conduta_recusa == 'REDIVIDIR_SETOR':
+                texto_conduta_parecer = 'Hora Extra Recusada • Redividir equipe no setor'
+            else:
+                texto_conduta_parecer = f'Hora Extra Recusada • Remanejar colaborador de: {unidade_origem_rem}'
+
+        parecer_completo = ' • '.join(p for p in [texto_conduta_parecer, motivo] if p)
 
         for it in itens:
             num_item = str(it['numero']).strip()
             if item_numero is not None:
                 if num_item == item_numero or num_item.zfill(2) == item_numero.zfill(2):
+                    if it['status'] == 'PENDENTE' and decisao == 'RECUSADA':
+                        qtd_recusada_agora += 1
                     it['status'] = decisao
-                    it['motivo_resposta'] = motivo or ''
+                    it['motivo_resposta'] = parecer_completo
+                    it['conduta_recusa'] = conduta_recusa if decisao == 'RECUSADA' else ''
+                    it['unidade_origem_remanejamento'] = unidade_origem_rem if (decisao == 'RECUSADA' and conduta_recusa == 'REMANEJAMENTO_SETORES') else ''
                     it['respondido_por'] = autor_nome
                     it['respondido_em'] = dt_br_fmt
                     encontrou_alvo = True
             else:
                 if it['status'] == 'PENDENTE':
+                    if decisao == 'RECUSADA':
+                        qtd_recusada_agora += 1
                     it['status'] = decisao
-                    it['motivo_resposta'] = motivo or ''
+                    it['motivo_resposta'] = parecer_completo
+                    it['conduta_recusa'] = conduta_recusa if decisao == 'RECUSADA' else ''
+                    it['unidade_origem_remanejamento'] = unidade_origem_rem if (decisao == 'RECUSADA' and conduta_recusa == 'REMANEJAMENTO_SETORES') else ''
                     it['respondido_por'] = autor_nome
                     it['respondido_em'] = dt_br_fmt
                     encontrou_alvo = True
@@ -4687,6 +4805,58 @@ def responder_solicitacao_hora_extra_root(sol_id):
         if item_numero is not None and not encontrou_alvo:
             db.rollback()
             return jsonify({'sucesso': False, 'mensagem': f'Solicitação HE {item_numero} não encontrada.'}), 404
+
+        if decisao == 'RECUSADA' and conduta_recusa == 'REMANEJAMENTO_SETORES' and qtd_recusada_agora > 0:
+            prog_destino = (
+                db.query(ProgramacaoAssistencial)
+                .filter(ProgramacaoAssistencial.id == sol.programacao_id)
+                .with_for_update()
+                .first()
+            )
+            if not prog_destino:
+                prog_destino = (
+                    db.query(ProgramacaoAssistencial)
+                    .filter(
+                        ProgramacaoAssistencial.nome_unidade == sol.nome_unidade,
+                        ProgramacaoAssistencial.data_programacao == sol.data_programacao,
+                        ProgramacaoAssistencial.turno == sol.turno,
+                    )
+                    .with_for_update()
+                    .first()
+                )
+
+            if prog_destino:
+                just_rem = f"Recusa HE ({sol.nome_unidade}) • Remanejado de: {unidade_origem_rem}"
+                db.add(RemanejamentoAssistencial(
+                    programacao_id=prog_destino.id,
+                    origem_programacao_id=None,
+                    tipo='RECEBIMENTO',
+                    quantidade=qtd_recusada_agora,
+                    unidade_contraparte=unidade_origem_rem,
+                    justificativa=just_rem,
+                ))
+                db.flush()
+
+                prog_cedente = _obter_ou_criar_rascunho_contraparte(
+                    db=db,
+                    nome_unidade_contra=unidade_origem_rem,
+                    data_prog=prog_destino.data_programacao,
+                    turno=prog_destino.turno,
+                    usuario_id=int(id_user),
+                    agora_utc=agora_utc,
+                )
+                db.add(RemanejamentoAssistencial(
+                    programacao_id=prog_cedente.id,
+                    origem_programacao_id=prog_destino.id,
+                    tipo='EMPRESTIMO',
+                    quantidade=qtd_recusada_agora,
+                    unidade_contraparte=prog_destino.nome_unidade,
+                    justificativa=just_rem,
+                ))
+                db.flush()
+
+                _recalcular_saldos_programacao(db, prog_destino)
+                _recalcular_saldos_programacao(db, prog_cedente)
 
         sol.justificativas_json = json.dumps(itens, ensure_ascii=False)
 
@@ -4697,16 +4867,21 @@ def responder_solicitacao_hora_extra_root(sol_id):
         else:
             sol.status = 'APROVADA'
 
-        sol.motivo_resposta = motivo
+        sol.motivo_resposta = parecer_completo or None
         sol.respondido_por_id = int(id_user)
         sol.respondido_em = agora_utc
         sol.atualizado_em = agora_utc
 
         db.commit()
         alvo_txt = f"Solicitação HE {item_numero.zfill(2)}" if item_numero is not None else "Todas as solicitações pendentes"
+        extra_rem = (
+            f" Debitado -{qtd_recusada_agora} colab. de {unidade_origem_rem} e creditado em {sol.nome_unidade}."
+            if (decisao == 'RECUSADA' and conduta_recusa == 'REMANEJAMENTO_SETORES' and qtd_recusada_agora > 0)
+            else ""
+        )
         return jsonify({
             'sucesso': True,
-            'mensagem': f'{alvo_txt} ({sol.nome_unidade}) marcada como {decisao}!'
+            'mensagem': f'{alvo_txt} ({sol.nome_unidade}) marcada como {decisao}!{extra_rem}'
         }), 200
     except Exception as e:
         db.rollback()

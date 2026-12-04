@@ -66,7 +66,7 @@
 </section>
 
 <div id="modal-responder-sol-he" class="modal-backdrop modal-top">
-    <div class="modal-card" style="max-width:460px;" onclick="event.stopPropagation()">
+    <div class="modal-card" style="max-width:520px;" onclick="event.stopPropagation()">
         <div class="modal-header">
             <div>
                 <h3 id="resp-sol-he-titulo">Responder Solicitação</h3>
@@ -79,13 +79,58 @@
             <input type="hidden" id="resp-sol-he-id">
             <input type="hidden" id="resp-sol-he-decisao">
             <input type="hidden" id="resp-sol-he-item-numero">
+            <input type="hidden" id="resp-sol-he-unidade-alvo">
+
+            <div id="box-opcoes-recusa-sol-he" style="display:none; flex-direction:column; gap:12px;">
+                <div style="font-size:0.82rem; font-weight:800; color:#991b1b;">
+                    Selecione a conduta obrigatória para cobertura do turno: *
+                </div>
+
+                <div class="sol-he-recusa-options">
+                    <label class="sol-he-recusa-card">
+                        <input type="radio" name="resp_conduta_recusa" value="REDIVIDIR_SETOR" onchange="aoMudarCondutaRecusaSolHE()">
+                        <div class="sol-he-recusa-card-body">
+                            <strong>1. Redivisão de setor</strong>
+                            <span>A própria unidade reorganiza a equipe interna sem hora extra.</span>
+                        </div>
+                    </label>
+
+                    <label class="sol-he-recusa-card">
+                        <input type="radio" name="resp_conduta_recusa" value="REMANEJAMENTO_SETORES" onchange="aoMudarCondutaRecusaSolHE()">
+                        <div class="sol-he-recusa-card-body">
+                            <strong>2. Remanejamento entre setores</strong>
+                            <span>Transferir colaborador de outro Centro de Custo (debita do setor de origem).</span>
+                        </div>
+                    </label>
+                </div>
+
+                <div id="box-cc-origem-recusa-sol-he" class="sol-he-cc-origin-box" style="display:none;">
+                    <label for="inp-filtro-cc-origem-recusa" style="font-size:0.78rem; font-weight:800; color:#881337;">
+                        De qual Centro de Custo / Unidade o colaborador será remanejado? *
+                    </label>
+                    <input
+                        type="text"
+                        id="inp-filtro-cc-origem-recusa"
+                        class="input-control"
+                        style="padding:8px 12px; font-size:0.82rem;"
+                        placeholder="Filtrar Centro de Custo / Unidade de origem..."
+                        oninput="filtrarSelectCCOrigemRecusaSolHE()"
+                    >
+                    <select id="sel-cc-origem-recusa-sol-he" class="select-control">
+                        <option value="">Carregando Centros de Custo...</option>
+                    </select>
+                    <div style="font-size:0.73rem; color:#9f1239; font-weight:600; line-height:1.4;">
+                        O sistema debitará automaticamente o colaborador do setor selecionado (mesmo que o gestor ainda não tenha programado o turno) e creditará nesta unidade.
+                    </div>
+                </div>
+            </div>
 
             <div class="field-group" style="margin-bottom:0;">
                 <label for="resp-sol-he-motivo">Parecer / Observação (opcional)</label>
                 <textarea
                     id="resp-sol-he-motivo"
                     class="textarea-control"
-                    style="min-height:80px;"
+                    style="min-height:76px;"
                     placeholder="Informe um parecer opcional para o gestor..."
                 ></textarea>
             </div>
@@ -101,6 +146,7 @@
 <script>
     let _timerRealtimeSolHE = null;
     let _ultimoHashSolHE = "";
+    let _unidadesCCOrigemCache = [];
 
     function _escaparHtmlSolHE(texto) {
         return String(texto ?? "")
@@ -116,6 +162,72 @@
             .replace(/\\/g, "\\\\")
             .replace(/'/g, "\\'")
             .replace(/"/g, "&quot;");
+    }
+
+    async function _garantirUnidadesCCOrigemSolHE() {
+        if (_unidadesCCOrigemCache.length > 0) return _unidadesCCOrigemCache;
+        try {
+            const res = await fetch("/api/root/mapa-assistencial", { cache: "no-store" });
+            if (res.ok) {
+                const d = await res.json();
+                if (d.sucesso && Array.isArray(d.unidades) && d.unidades.length) {
+                    _unidadesCCOrigemCache = d.unidades
+                        .map(u => String(u.nome_unidade || "").trim())
+                        .filter(Boolean)
+                        .sort((a, b) => a.localeCompare(b, "pt-BR"));
+                    return _unidadesCCOrigemCache;
+                }
+            }
+        } catch (_) {}
+
+        try {
+            const ccs = await garantirCCsCarregados();
+            if (Array.isArray(ccs) && ccs.length) {
+                _unidadesCCOrigemCache = ccs
+                    .map(c => String(c.nome || "").trim())
+                    .filter(Boolean)
+                    .sort((a, b) => a.localeCompare(b, "pt-BR"));
+            }
+        } catch (_) {}
+
+        return _unidadesCCOrigemCache;
+    }
+
+    function filtrarSelectCCOrigemRecusaSolHE() {
+        const sel = document.getElementById("sel-cc-origem-recusa-sol-he");
+        if (!sel) return;
+        const unidadeAlvo = (document.getElementById("resp-sol-he-unidade-alvo")?.value || "").trim();
+        const termo = (document.getElementById("inp-filtro-cc-origem-recusa")?.value || "").toLowerCase().trim();
+        const valorAtual = sel.value;
+
+        const filtradas = _unidadesCCOrigemCache.filter(nome => {
+            if (nome === unidadeAlvo) return false;
+            if (!termo) return true;
+            return nome.toLowerCase().includes(termo);
+        });
+
+        sel.innerHTML = '<option value="">Selecione o Centro de Custo / Unidade de saída...</option>' +
+            filtradas.map(nome => `<option value="${_escaparHtmlSolHE(nome)}">${_escaparHtmlSolHE(nome)}</option>`).join("");
+
+        if (valorAtual && filtradas.includes(valorAtual)) {
+            sel.value = valorAtual;
+        }
+    }
+
+    async function aoMudarCondutaRecusaSolHE() {
+        const conduta = document.querySelector('input[name="resp_conduta_recusa"]:checked')?.value || "";
+        const boxCC = document.getElementById("box-cc-origem-recusa-sol-he");
+        if (!boxCC) return;
+
+        if (conduta === "REMANEJAMENTO_SETORES") {
+            boxCC.style.display = "flex";
+            const sel = document.getElementById("sel-cc-origem-recusa-sol-he");
+            if (sel) sel.innerHTML = '<option value="">Carregando Centros de Custo...</option>';
+            await _garantirUnidadesCCOrigemSolHE();
+            filtrarSelectCCOrigemRecusaSolHE();
+        } else {
+            boxCC.style.display = "none";
+        }
     }
 
     async function carregarSolicitacoesHoraExtraRoot(silencioso = false) {
@@ -221,6 +333,17 @@
                         controleItemHtml = `<span class="status-pill pill-expirado">Recusada</span>`;
                     }
 
+                    let condutaBadgeHtml = "";
+                    if (stItem === "RECUSADA") {
+                        const cond = String(j.conduta_recusa || "").toUpperCase();
+                        const orig = String(j.unidade_origem_remanejamento || "").trim();
+                        if (cond === "REDIVIDIR_SETOR") {
+                            condutaBadgeHtml = `<div class="sol-he-item-conduta-tag">Conduta: Redividir setor</div>`;
+                        } else if (cond === "REMANEJAMENTO_SETORES") {
+                            condutaBadgeHtml = `<div class="sol-he-item-conduta-tag">Conduta: Remanejar de ${_escaparHtmlSolHE(orig || "outro setor")}</div>`;
+                        }
+                    }
+
                     const detalheResp = stItem !== "PENDENTE" && j.respondido_por
                         ? `<div class="sol-he-item-sub">Por ${_escaparHtmlSolHE(j.respondido_por)} em ${_escaparHtmlSolHE(j.respondido_em || "")}${j.motivo_resposta ? ` • "${_escaparHtmlSolHE(j.motivo_resposta)}"` : ""}</div>`
                         : "";
@@ -229,6 +352,7 @@
                         <div class="sol-he-item-row st-${stItem}">
                             <div class="sol-he-item-info">
                                 <div class="sol-he-item-title">Solicitação ${_escaparHtmlSolHE(numItem)} • ${_escaparHtmlSolHE(j.justificativa)}</div>
+                                ${condutaBadgeHtml}
                                 ${detalheResp}
                             </div>
                             ${controleItemHtml}
@@ -286,9 +410,21 @@
         document.getElementById("resp-sol-he-id").value = solId;
         document.getElementById("resp-sol-he-decisao").value = decisao;
         document.getElementById("resp-sol-he-item-numero").value = itemNumero || "";
+        document.getElementById("resp-sol-he-unidade-alvo").value = unidade || "";
         document.getElementById("resp-sol-he-motivo").value = "";
 
+        document.querySelectorAll('input[name="resp_conduta_recusa"]').forEach(r => { r.checked = false; });
+        const inpFiltroCC = document.getElementById("inp-filtro-cc-origem-recusa");
+        if (inpFiltroCC) inpFiltroCC.value = "";
+        const boxCC = document.getElementById("box-cc-origem-recusa-sol-he");
+        if (boxCC) boxCC.style.display = "none";
+
         const isAprov = decisao === "APROVADA";
+        const boxOpcoesRecusa = document.getElementById("box-opcoes-recusa-sol-he");
+        if (boxOpcoesRecusa) {
+            boxOpcoesRecusa.style.display = isAprov ? "none" : "flex";
+        }
+
         const alvoTitulo = itemNumero ? `Solicitação ${itemNumero}` : `${qtd} ${qtd === 1 ? "Hora Extra" : "Horas Extras"}`;
         document.getElementById("resp-sol-he-titulo").innerText = isAprov ? `Aprovar ${alvoTitulo}` : `Recusar ${alvoTitulo}`;
         document.getElementById("resp-sol-he-subtitulo").innerText = `${unidade} • ${alvoTitulo}`;
@@ -311,6 +447,24 @@
         const motivo = document.getElementById("resp-sol-he-motivo").value.trim();
         const itemNumero = document.getElementById("resp-sol-he-item-numero").value.trim();
 
+        let condutaRecusa = "";
+        let unidadeOrigemRem = "";
+
+        if (decisao === "RECUSADA") {
+            condutaRecusa = document.querySelector('input[name="resp_conduta_recusa"]:checked')?.value || "";
+            if (!condutaRecusa) {
+                mostrarToast("Selecione: Redivisão de setor ou Remanejamento entre setores.", true);
+                return;
+            }
+            if (condutaRecusa === "REMANEJAMENTO_SETORES") {
+                unidadeOrigemRem = (document.getElementById("sel-cc-origem-recusa-sol-he")?.value || "").trim();
+                if (!unidadeOrigemRem) {
+                    mostrarToast("Selecione de qual Centro de Custo / Unidade o colaborador será remanejado.", true);
+                    return;
+                }
+            }
+        }
+
         const btn = document.getElementById("btn-confirmar-resp-sol-he");
         btn.disabled = true;
         btn.innerText = "Salvando...";
@@ -323,6 +477,8 @@
                     decisao,
                     motivo,
                     item_numero: itemNumero !== "" ? itemNumero : null,
+                    conduta_recusa: condutaRecusa || null,
+                    unidade_origem_remanejamento: unidadeOrigemRem || null,
                 }),
             });
             const d = await res.json();
