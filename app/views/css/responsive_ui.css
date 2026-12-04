@@ -1,0 +1,281 @@
+html,
+body {
+    max-width: 100%;
+    overflow-x: hidden;
+    scroll-behavior: smooth;
+}
+
+.btn,
+.input-control,
+.select-control {
+    min-height: 40px;
+}
+
+.btn.btn-sm {
+    min-height: 36px;
+}
+
+.btn:focus-visible,
+.input-control:focus-visible,
+.select-control:focus-visible,
+.textarea-control:focus-visible,
+.glass-nav-btn:focus-visible,
+.cg-hub-card:focus-visible,
+.user-glass-card:focus-visible {
+    outline: 3px solid rgba(2, 132, 199, 0.45);
+    outline-offset: 2px;
+}
+
+.acoes-row {
+    gap: 8px;
+}
+
+.acoes-row .btn-danger,
+.modal-actions .btn-danger {
+    margin-left: 6px;
+}
+
+.mobile-topbar-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    flex-shrink: 0;
+}
+
+.btn-logout-mobile {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    min-height: 34px;
+    padding: 5px 11px;
+    border-radius: 8px;
+    background: rgba(239, 68, 68, 0.25);
+    border: 1px solid rgba(252, 165, 165, 0.6);
+    color: #ffffff;
+    font-size: 0.76rem;
+    font-weight: 700;
+    text-decoration: none;
+    transition: background 0.18s ease;
+}
+
+.btn-logout-mobile:hover,
+.btn-logout-mobile:active {
+    background: #dc2626;
+    border-color: #dc2626;
+}
+
+@media (max-width: 920px) {
+    .mobile-topbar {
+        gap: 10px;
+    }
+
+    .mobile-topbar-title {
+        flex: 1;
+        min-width: 0;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        text-align: center;
+    }
+
+    .panel {
+        padding: 16px 14px;
+        border-radius: 16px;
+    }
+
+    .panel-header {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 12px;
+    }
+
+    .filters-row,
+    .toolbar-group-filters,
+    .toolbar-group-actions {
+        width: 100%;
+        flex-direction: column;
+        align-items: stretch;
+    }
+
+    .filters-row .input-control,
+    .filters-row .select-control,
+    .filters-row .btn,
+    .toolbar-group-filters .input-control,
+    .toolbar-group-filters .select-control,
+    .toolbar-group-actions .btn {
+        width: 100% !important;
+        max-width: 100% !important;
+        min-width: 0 !important;
+    }
+
+    .kpi-grid-root {
+        grid-template-columns: 1fr !important;
+    }
+}
+
+@media (max-width: 768px) {
+    .table-wrapper,
+    .cg-table-wrap {
+        border: none !important;
+        background: transparent !important;
+        overflow: visible !important;
+    }
+
+    table.auto-responsive-table,
+    table.auto-responsive-table thead,
+    table.auto-responsive-table tbody,
+    table.auto-responsive-table th,
+    table.auto-responsive-table td,
+    table.auto-responsive-table tr {
+        display: block;
+        width: 100%;
+    }
+
+    table.auto-responsive-table thead {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip: rect(0, 0, 0, 0);
+        white-space: nowrap;
+    }
+
+    table.auto-responsive-table tbody {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+    }
+
+    table.auto-responsive-table tbody tr {
+        background: #ffffff;
+        border: 1.5px solid #e2e8f0;
+        border-radius: 14px;
+        padding: 12px 14px;
+        box-shadow: 0 3px 10px rgba(15, 23, 42, 0.04);
+    }
+
+    table.auto-responsive-table tbody td {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 8px 0;
+        border-bottom: 1px solid #f1f5f9;
+        text-align: right;
+        font-size: 0.82rem;
+        white-space: normal !important;
+        word-break: break-word;
+    }
+
+    table.auto-responsive-table tbody td:last-child {
+        border-bottom: none;
+        padding-bottom: 2px;
+    }
+
+    table.auto-responsive-table tbody td::before {
+        content: attr(data-label);
+        font-size: 0.7rem;
+        font-weight: 800;
+        text-transform: uppercase;
+        letter-spacing: 0.03em;
+        color: #64748b;
+        text-align: left;
+        flex-shrink: 0;
+        max-width: 44%;
+        padding-top: 2px;
+    }
+
+    table.auto-responsive-table tbody td[colspan] {
+        display: block;
+        text-align: center;
+        padding: 18px 8px;
+        border-bottom: none;
+    }
+
+    table.auto-responsive-table tbody td[colspan]::before {
+        content: none;
+        display: none;
+    }
+
+    table.auto-responsive-table tbody td.td-actions-cell {
+        align-items: center;
+        padding-top: 10px;
+    }
+
+    table.auto-responsive-table tbody td.td-actions-cell > * {
+        display: inline-flex;
+        flex-wrap: wrap;
+        justify-content: flex-end;
+        gap: 6px;
+    }
+
+    .modal-backdrop {
+        padding: 10px;
+    }
+
+    .modal-card,
+    .modal-card.modal-lg,
+    .modal-card.modal-md {
+        width: 100% !important;
+        max-width: 100% !important;
+        max-height: 92dvh !important;
+        padding: 18px 14px !important;
+        border-radius: 16px !important;
+    }
+
+    .modal-header {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 10px;
+    }
+
+    .modal-actions {
+        flex-direction: column-reverse;
+        align-items: stretch;
+        gap: 8px;
+    }
+
+    .acoes-row .btn-danger,
+    .modal-actions .btn-danger {
+        margin-left: 0;
+    }
+
+    .modal-actions .btn {
+        width: 100%;
+    }
+
+    .mp-senha-grid {
+        grid-template-columns: 1fr !important;
+    }
+}
+
+@media (max-width: 520px) {
+    .premium-kpi-panel {
+        padding: 16px 14px;
+        border-radius: 18px;
+    }
+
+    .premium-kpi-rings {
+        gap: 14px;
+    }
+
+    .premium-kpi-ring-card {
+        width: 112px;
+        height: 112px;
+        padding: 8px;
+    }
+
+    .premium-kpi-num {
+        font-size: 1.35rem !important;
+    }
+
+    .premium-kpi-lbl {
+        font-size: 0.66rem !important;
+    }
+
+    .choice-cards-grid,
+    .role-option-grid {
+        grid-template-columns: 1fr !important;
+    }
+}
