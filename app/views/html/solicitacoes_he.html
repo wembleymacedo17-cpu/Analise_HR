@@ -2,7 +2,7 @@
     <section class="premium-kpi-panel" style="border-top: 4px solid #1e3a8a;">
         <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:10px;">
             <div class="premium-kpi-header" style="margin-bottom:0; color:#1e3a8a;">
-                Solicitações de Hora Extra • Quantidade de Horas
+                Minhas Solicitações de Hora Extra • Quantidade de Horas
             </div>
             <span class="sol-he-live-pill">
                 <span class="sol-he-live-dot"></span>
@@ -15,10 +15,6 @@
                 <span class="premium-kpi-num" id="sol-he-kpi-pend">0</span>
                 <span class="premium-kpi-lbl">HE em Análise</span>
             </div>
-            <div class="premium-kpi-ring-card ring-info">
-                <span class="premium-kpi-num" id="sol-he-kpi-minhas">0</span>
-                <span class="premium-kpi-lbl">Pendentes p/ Mim</span>
-            </div>
             <div class="premium-kpi-ring-card ring-analisada">
                 <span class="premium-kpi-num" id="sol-he-kpi-aprov">0</span>
                 <span class="premium-kpi-lbl">HE Aprovadas</span>
@@ -28,7 +24,7 @@
                 <span class="premium-kpi-lbl">HE Recusadas</span>
             </div>
         </div>
-        <div class="premium-kpi-footer-pill">Controle Individual de Horas Extras • FUNFARME</div>
+        <div class="premium-kpi-footer-pill">Solicitações Direcionadas ao Meu Perfil • FUNFARME</div>
     </section>
 
     <div class="sol-he-toolbar">
@@ -37,15 +33,19 @@
                 <h2 class="panel-title" style="margin-bottom:0;">Fila de Aprovação</h2>
             </div>
             <div class="sol-he-subtitle">
-                Aprove ou recuse cada solicitação individualmente por turno e centro de custo
+                Aprove ou recuse cada solicitação direcionada a você por turno e centro de custo
             </div>
         </div>
 
         <div class="sol-he-filters">
-            <label class="sol-he-check-pill">
-                <input type="checkbox" id="chk-sol-he-minhas" onchange="carregarSolicitacoesHoraExtraRoot()">
-                <span>Direcionadas a mim</span>
-            </label>
+            <input
+                type="text"
+                id="inp-busca-sol-he"
+                class="input-control"
+                style="width:220px; min-height:38px; padding:7px 12px; font-size:0.82rem;"
+                placeholder="Filtrar unidade ou solicitante..."
+                oninput="filtrarCardsSolicitacoesHE()"
+            >
 
             <select id="sel-sol-he-status" class="select-control" style="width:175px;" onchange="carregarSolicitacoesHoraExtraRoot()">
                 <option value="PENDENTE" selected>Em Análise</option>
@@ -147,6 +147,7 @@
     let _timerRealtimeSolHE = null;
     let _ultimoHashSolHE = "";
     let _unidadesCCOrigemCache = [];
+    let _solicitacoesHECache = [];
 
     function _escaparHtmlSolHE(texto) {
         return String(texto ?? "")
@@ -230,12 +231,148 @@
         }
     }
 
+    function filtrarCardsSolicitacoesHE() {
+        const termo = (document.getElementById("inp-busca-sol-he")?.value || "").toLowerCase().trim();
+        const filtrada = termo
+            ? _solicitacoesHECache.filter(s =>
+                String(s.nome_unidade || "").toLowerCase().includes(termo) ||
+                String(s.solicitante_nome || "").toLowerCase().includes(termo) ||
+                String(s.solicitante_cracha || "").toLowerCase().includes(termo) ||
+                String(s.turno || "").toLowerCase().includes(termo)
+            )
+            : _solicitacoesHECache;
+
+        renderizarCardsSolicitacoesHE(filtrada);
+    }
+
+    function renderizarCardsSolicitacoesHE(lista) {
+        const container = document.getElementById("lista-solicitacoes-he-container");
+        if (!container) return;
+
+        if (!lista.length) {
+            container.innerHTML = '<div style="grid-column:1/-1; text-align:center; padding:36px; color:#64748b; background:#ffffff; border:1px solid #e2e8f0; border-radius:16px;">Nenhuma solicitação de hora extra direcionada ao seu perfil para este filtro.</div>';
+            return;
+        }
+
+        container.innerHTML = lista.map(s => {
+            const qtdPend = Number(s.qtd_pendentes_item || 0);
+            const qtdAprov = Number(s.qtd_aprovadas_item || 0);
+            const qtdRec = Number(s.qtd_recusadas_item || 0);
+
+            let badgeSt = '<span class="status-pill pill-pendente">Em Análise</span>';
+            if (qtdPend === 0 && qtdAprov > 0 && qtdRec > 0) {
+                badgeSt = `<span class="status-pill" style="background:#dbeafe; color:#1e40af; border:1px solid #93c5fd;">${qtdAprov} Aprov • ${qtdRec} Rec</span>`;
+            } else if (qtdPend === 0 && qtdAprov > 0) {
+                badgeSt = '<span class="status-pill pill-analisada">Aprovada</span>';
+            } else if (qtdPend === 0 && qtdRec > 0) {
+                badgeSt = '<span class="status-pill pill-expirado">Recusada</span>';
+            } else if (qtdPend > 0 && (qtdAprov > 0 || qtdRec > 0)) {
+                badgeSt = `<span class="status-pill pill-pendente">${qtdAprov} Aprov • ${qtdPend} Análise</span>`;
+            }
+
+            const unidadeAttr = _escaparAtributoJsSolHE(s.nome_unidade);
+            const unidadeHtml = _escaparHtmlSolHE(s.nome_unidade);
+            const dataBrHtml = _escaparHtmlSolHE(s.data_br);
+            const turnoHtml = _escaparHtmlSolHE(s.turno);
+            const solicitanteHtml = `${_escaparHtmlSolHE(s.solicitante_cracha)} - ${_escaparHtmlSolHE(s.solicitante_nome)}`;
+            const aprovadorHtml = _escaparHtmlSolHE(s.aprovador_nome);
+
+            const justsHtml = (s.justificativas || []).map(j => {
+                const stItem = (j.status || "PENDENTE").toUpperCase();
+                const numItem = String(j.numero || "01").padStart(2, "0");
+                const numItemAttr = _escaparAtributoJsSolHE(numItem);
+                let controleItemHtml = "";
+
+                if (stItem === "PENDENTE") {
+                    controleItemHtml = `
+                        <div class="sol-he-item-actions">
+                            <button type="button" class="sol-he-btn-mini aprovar" onclick="abrirModalResponderSolHE(${Number(s.id)}, 'APROVADA', '${unidadeAttr}', 1, '${numItemAttr}')">
+                                Aprovar
+                            </button>
+                            <button type="button" class="sol-he-btn-mini recusar" onclick="abrirModalResponderSolHE(${Number(s.id)}, 'RECUSADA', '${unidadeAttr}', 1, '${numItemAttr}')">
+                                Recusar
+                            </button>
+                        </div>
+                    `;
+                } else if (stItem === "APROVADA") {
+                    controleItemHtml = `<span class="status-pill pill-analisada">Aprovada</span>`;
+                } else {
+                    controleItemHtml = `<span class="status-pill pill-expirado">Recusada</span>`;
+                }
+
+                let condutaBadgeHtml = "";
+                if (stItem === "RECUSADA") {
+                    const cond = String(j.conduta_recusa || "").toUpperCase();
+                    const orig = String(j.unidade_origem_remanejamento || "").trim();
+                    if (cond === "REDIVIDIR_SETOR") {
+                        condutaBadgeHtml = `<div class="sol-he-item-conduta-tag">Conduta: Redividir setor</div>`;
+                    } else if (cond === "REMANEJAMENTO_SETORES") {
+                        condutaBadgeHtml = `<div class="sol-he-item-conduta-tag">Conduta: Remanejar de ${_escaparHtmlSolHE(orig || "outro setor")}</div>`;
+                    }
+                }
+
+                const detalheResp = stItem !== "PENDENTE" && j.respondido_por
+                    ? `<div class="sol-he-item-sub">Por ${_escaparHtmlSolHE(j.respondido_por)} em ${_escaparHtmlSolHE(j.respondido_em || "")}${j.motivo_resposta ? ` • "${_escaparHtmlSolHE(j.motivo_resposta)}"` : ""}</div>`
+                    : "";
+
+                return `
+                    <div class="sol-he-item-row st-${stItem}">
+                        <div class="sol-he-item-info">
+                            <div class="sol-he-item-title">Solicitação ${_escaparHtmlSolHE(numItem)} • ${_escaparHtmlSolHE(j.justificativa)}</div>
+                            ${condutaBadgeHtml}
+                            ${detalheResp}
+                        </div>
+                        ${controleItemHtml}
+                    </div>
+                `;
+            }).join("");
+
+            const acoesLoteHtml = qtdPend > 1
+                ? `
+                    <div class="sol-he-batch-bar">
+                        <button type="button" class="sol-he-btn-mini aprovar" onclick="abrirModalResponderSolHE(${Number(s.id)}, 'APROVADA', '${unidadeAttr}', ${qtdPend}, '')">
+                            Aprovar Todas (${qtdPend})
+                        </button>
+                        <button type="button" class="sol-he-btn-mini recusar" onclick="abrirModalResponderSolHE(${Number(s.id)}, 'RECUSADA', '${unidadeAttr}', ${qtdPend}, '')">
+                            Recusar Todas (${qtdPend})
+                        </button>
+                    </div>
+                `
+                : "";
+
+            return `
+                <article class="sol-he-card is-mine">
+                    <div class="sol-he-card-top">
+                        <div>
+                            <div class="sol-he-unit-name">${unidadeHtml}</div>
+                            <div class="sol-he-meta-line">${dataBrHtml} • ${turnoHtml} • Solicitante: ${solicitanteHtml}</div>
+                        </div>
+                        <div class="sol-he-badges">
+                            <span class="sol-he-qty-pill">${Number(s.qtd_horas_extras)} ${Number(s.qtd_horas_extras) === 1 ? "Hora Extra" : "Horas Extras"}</span>
+                            ${badgeSt}
+                        </div>
+                    </div>
+
+                    <div class="sol-he-dest-box">
+                        <span><strong>Aprovador:</strong> ${aprovadorHtml}</span>
+                        <span class="sol-he-mine-tag">Direcionada a você</span>
+                    </div>
+
+                    <div class="sol-he-items-list">
+                        ${justsHtml}
+                    </div>
+
+                    ${acoesLoteHtml}
+                </article>
+            `;
+        }).join("");
+    }
+
     async function carregarSolicitacoesHoraExtraRoot(silencioso = false) {
         const container = document.getElementById("lista-solicitacoes-he-container");
         if (!container) return;
 
         const status = document.getElementById("sel-sol-he-status")?.value || "PENDENTE";
-        const minhas = document.getElementById("chk-sol-he-minhas")?.checked ? "1" : "0";
 
         if (!silencioso) {
             container.innerHTML = '<div style="grid-column:1/-1; text-align:center; padding:32px; color:#64748b;">Carregando solicitações...</div>';
@@ -243,7 +380,7 @@
 
         try {
             const res = await fetch(
-                `/api/root/solicitacoes-hora-extra?status=${encodeURIComponent(status)}&minhas=${minhas}`,
+                `/api/root/solicitacoes-hora-extra?status=${encodeURIComponent(status)}`,
                 { cache: "no-store" }
             );
             if (!res.ok) {
@@ -262,12 +399,10 @@
 
             const r = d.resumo || {};
             const elPend = document.getElementById("sol-he-kpi-pend");
-            const elMinhas = document.getElementById("sol-he-kpi-minhas");
             const elAprov = document.getElementById("sol-he-kpi-aprov");
             const elRec = document.getElementById("sol-he-kpi-rec");
 
             if (elPend) elPend.innerText = r.pendentes ?? 0;
-            if (elMinhas) elMinhas.innerText = r.minhas_pendentes ?? 0;
             if (elAprov) elAprov.innerText = r.aprovadas ?? 0;
             if (elRec) elRec.innerText = r.recusadas ?? 0;
 
@@ -276,129 +411,14 @@
             }
 
             const lista = d.solicitacoes || [];
-            const novoHash = JSON.stringify({ status, minhas, lista });
+            const novoHash = JSON.stringify({ status, lista });
             if (silencioso && novoHash === _ultimoHashSolHE) {
                 return;
             }
             _ultimoHashSolHE = novoHash;
+            _solicitacoesHECache = lista;
 
-            if (!lista.length) {
-                container.innerHTML = '<div style="grid-column:1/-1; text-align:center; padding:36px; color:#64748b; background:#ffffff; border:1px solid #e2e8f0; border-radius:16px;">Nenhuma solicitação de hora extra encontrada para este filtro.</div>';
-                return;
-            }
-
-            container.innerHTML = lista.map(s => {
-                const qtdPend = Number(s.qtd_pendentes_item || 0);
-                const qtdAprov = Number(s.qtd_aprovadas_item || 0);
-                const qtdRec = Number(s.qtd_recusadas_item || 0);
-
-                let badgeSt = '<span class="status-pill pill-pendente">Em Análise</span>';
-                if (qtdPend === 0 && qtdAprov > 0 && qtdRec > 0) {
-                    badgeSt = `<span class="status-pill" style="background:#dbeafe; color:#1e40af; border:1px solid #93c5fd;">${qtdAprov} Aprov • ${qtdRec} Rec</span>`;
-                } else if (qtdPend === 0 && qtdAprov > 0) {
-                    badgeSt = '<span class="status-pill pill-analisada">Aprovada</span>';
-                } else if (qtdPend === 0 && qtdRec > 0) {
-                    badgeSt = '<span class="status-pill pill-expirado">Recusada</span>';
-                } else if (qtdPend > 0 && (qtdAprov > 0 || qtdRec > 0)) {
-                    badgeSt = `<span class="status-pill pill-pendente">${qtdAprov} Aprov • ${qtdPend} Análise</span>`;
-                }
-
-                const unidadeAttr = _escaparAtributoJsSolHE(s.nome_unidade);
-                const unidadeHtml = _escaparHtmlSolHE(s.nome_unidade);
-                const dataBrHtml = _escaparHtmlSolHE(s.data_br);
-                const turnoHtml = _escaparHtmlSolHE(s.turno);
-                const solicitanteHtml = `${_escaparHtmlSolHE(s.solicitante_cracha)} - ${_escaparHtmlSolHE(s.solicitante_nome)}`;
-                const aprovadorHtml = _escaparHtmlSolHE(s.aprovador_nome);
-
-                const justsHtml = (s.justificativas || []).map(j => {
-                    const stItem = (j.status || "PENDENTE").toUpperCase();
-                    const numItem = String(j.numero || "01").padStart(2, "0");
-                    const numItemAttr = _escaparAtributoJsSolHE(numItem);
-                    let controleItemHtml = "";
-
-                    if (stItem === "PENDENTE") {
-                        controleItemHtml = `
-                            <div class="sol-he-item-actions">
-                                <button type="button" class="sol-he-btn-mini aprovar" onclick="abrirModalResponderSolHE(${Number(s.id)}, 'APROVADA', '${unidadeAttr}', 1, '${numItemAttr}')">
-                                    Aprovar
-                                </button>
-                                <button type="button" class="sol-he-btn-mini recusar" onclick="abrirModalResponderSolHE(${Number(s.id)}, 'RECUSADA', '${unidadeAttr}', 1, '${numItemAttr}')">
-                                    Recusar
-                                </button>
-                            </div>
-                        `;
-                    } else if (stItem === "APROVADA") {
-                        controleItemHtml = `<span class="status-pill pill-analisada">Aprovada</span>`;
-                    } else {
-                        controleItemHtml = `<span class="status-pill pill-expirado">Recusada</span>`;
-                    }
-
-                    let condutaBadgeHtml = "";
-                    if (stItem === "RECUSADA") {
-                        const cond = String(j.conduta_recusa || "").toUpperCase();
-                        const orig = String(j.unidade_origem_remanejamento || "").trim();
-                        if (cond === "REDIVIDIR_SETOR") {
-                            condutaBadgeHtml = `<div class="sol-he-item-conduta-tag">Conduta: Redividir setor</div>`;
-                        } else if (cond === "REMANEJAMENTO_SETORES") {
-                            condutaBadgeHtml = `<div class="sol-he-item-conduta-tag">Conduta: Remanejar de ${_escaparHtmlSolHE(orig || "outro setor")}</div>`;
-                        }
-                    }
-
-                    const detalheResp = stItem !== "PENDENTE" && j.respondido_por
-                        ? `<div class="sol-he-item-sub">Por ${_escaparHtmlSolHE(j.respondido_por)} em ${_escaparHtmlSolHE(j.respondido_em || "")}${j.motivo_resposta ? ` • "${_escaparHtmlSolHE(j.motivo_resposta)}"` : ""}</div>`
-                        : "";
-
-                    return `
-                        <div class="sol-he-item-row st-${stItem}">
-                            <div class="sol-he-item-info">
-                                <div class="sol-he-item-title">Solicitação ${_escaparHtmlSolHE(numItem)} • ${_escaparHtmlSolHE(j.justificativa)}</div>
-                                ${condutaBadgeHtml}
-                                ${detalheResp}
-                            </div>
-                            ${controleItemHtml}
-                        </div>
-                    `;
-                }).join("");
-
-                const acoesLoteHtml = qtdPend > 1
-                    ? `
-                        <div class="sol-he-batch-bar">
-                            <button type="button" class="sol-he-btn-mini aprovar" onclick="abrirModalResponderSolHE(${Number(s.id)}, 'APROVADA', '${unidadeAttr}', ${qtdPend}, '')">
-                                Aprovar Todas (${qtdPend})
-                            </button>
-                            <button type="button" class="sol-he-btn-mini recusar" onclick="abrirModalResponderSolHE(${Number(s.id)}, 'RECUSADA', '${unidadeAttr}', ${qtdPend}, '')">
-                                Recusar Todas (${qtdPend})
-                            </button>
-                        </div>
-                    `
-                    : "";
-
-                return `
-                    <article class="sol-he-card ${s.direcionada_a_mim ? "is-mine" : ""}">
-                        <div class="sol-he-card-top">
-                            <div>
-                                <div class="sol-he-unit-name">${unidadeHtml}</div>
-                                <div class="sol-he-meta-line">${dataBrHtml} • ${turnoHtml} • Solicitante: ${solicitanteHtml}</div>
-                            </div>
-                            <div class="sol-he-badges">
-                                <span class="sol-he-qty-pill">${Number(s.qtd_horas_extras)} ${Number(s.qtd_horas_extras) === 1 ? "Hora Extra" : "Horas Extras"}</span>
-                                ${badgeSt}
-                            </div>
-                        </div>
-
-                        <div class="sol-he-dest-box">
-                            <span><strong>Aprovador:</strong> ${aprovadorHtml}</span>
-                            ${s.direcionada_a_mim ? '<span class="sol-he-mine-tag">Direcionada a você</span>' : ""}
-                        </div>
-
-                        <div class="sol-he-items-list">
-                            ${justsHtml}
-                        </div>
-
-                        ${acoesLoteHtml}
-                    </article>
-                `;
-            }).join("");
+            filtrarCardsSolicitacoesHE();
         } catch (err) {
             if (!silencioso) {
                 container.innerHTML = '<div style="grid-column:1/-1; text-align:center; padding:24px; color:#dc2626;">Erro ao carregar solicitações.</div>';

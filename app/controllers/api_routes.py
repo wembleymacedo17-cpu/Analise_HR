@@ -2308,7 +2308,8 @@ def executar_sql_console():
 
 @api_bp.route('/dashboard/metricas', methods=['GET'])
 def dashboard_metricas():
-    if session.get('usuario_perfil') != 'ROOT':
+    id_user = session.get('usuario_id')
+    if not id_user or session.get('usuario_perfil') != 'ROOT':
         return jsonify({'sucesso': False, 'mensagem': 'Acesso negado.'}), 403
 
     db = get_db()
@@ -2331,7 +2332,12 @@ def dashboard_metricas():
     )
     sol_he_pendentes = sum(
         1
-        for s in db.query(SolicitacaoHoraExtra).filter(SolicitacaoHoraExtra.status == 'PENDENTE').all()
+        for s in db.query(SolicitacaoHoraExtra)
+        .filter(
+            SolicitacaoHoraExtra.status == 'PENDENTE',
+            SolicitacaoHoraExtra.aprovador_usuario_id == int(id_user),
+        )
+        .all()
         for it in _normalizar_itens_solicitacao_he(s)
         if it['status'] == 'PENDENTE'
     )
@@ -2856,6 +2862,8 @@ def historico_programacao_assistencial():
         return jsonify({'sucesso': False, 'mensagem': 'Não autenticado.'}), 401
 
     db = get_db()
+    uid_int = int(id_user)
+
     query = (
         db.query(ProgramacaoAssistencial)
         .options(
@@ -2870,24 +2878,36 @@ def historico_programacao_assistencial():
 
     if perfil != 'ROOT':
         cc_rows = (
-            db.query(CentroCusto.nome)
+            db.query(CentroCusto.codigo_cc, CentroCusto.nome)
             .join(UsuarioCentroCusto, UsuarioCentroCusto.centro_custo_id == CentroCusto.id)
-            .filter(UsuarioCentroCusto.usuario_id == int(id_user), CentroCusto.ativo.is_(True))
+            .filter(UsuarioCentroCusto.usuario_id == uid_int, CentroCusto.ativo.is_(True))
             .all()
         )
-        if cc_rows:
-            unidades_censo = [u[0] for u in db.query(CensoInternacaoUnidade.nome_unidade).all() if u[0]]
-            permitidas = set()
-            for (nome_cc,) in cc_rows:
+        unidades_censo = [u[0] for u in db.query(CensoInternacaoUnidade.nome_unidade).all() if u[0]]
+        permitidas = set()
+        for cod_cc, nome_cc in cc_rows:
+            if nome_cc:
                 permitidas.add(nome_cc)
                 nome_norm = _normalizar_texto_setor(nome_cc)
                 for u_nome in unidades_censo:
                     u_norm = _normalizar_texto_setor(u_nome)
                     if nome_norm and (nome_norm == u_norm or nome_norm in u_norm or u_norm in nome_norm):
                         permitidas.add(u_nome)
-            query = query.filter(ProgramacaoAssistencial.nome_unidade.in_(list(permitidas)))
+            if cod_cc:
+                cod_str = str(cod_cc).strip()
+                for u_nome in unidades_censo:
+                    if cod_str and cod_str in str(u_nome):
+                        permitidas.add(u_nome)
+
+        if permitidas:
+            query = query.filter(
+                or_(
+                    ProgramacaoAssistencial.nome_unidade.in_(list(permitidas)),
+                    ProgramacaoAssistencial.gestor_id == uid_int,
+                )
+            )
         else:
-            query = query.filter(ProgramacaoAssistencial.gestor_id == int(id_user))
+            query = query.filter(ProgramacaoAssistencial.gestor_id == uid_int)
 
     registros = query.limit(120).all()
     prog_ids = [r.id for r in registros]
@@ -4614,14 +4634,14 @@ def listar_solicitacoes_hora_extra_root():
 
     db = get_db()
     status_filtro = str(request.args.get('status') or 'PENDENTE').strip().upper()
-    apenas_minhas = str(request.args.get('minhas') or '0').strip() == '1'
+    uid_atual = int(id_user)
 
     SolicitanteUser = aliased(Usuario)
     SolicitanteColab = aliased(Colaborador)
     RespUser = aliased(Usuario)
     RespColab = aliased(Colaborador)
 
-    q = (
+    rows = (
         db.query(
             SolicitacaoHoraExtra,
             SolicitanteColab.nome.label('solicitante_nome'),
@@ -4632,22 +4652,23 @@ def listar_solicitacoes_hora_extra_root():
         .outerjoin(SolicitanteColab, SolicitanteUser.colaborador_id == SolicitanteColab.id)
         .outerjoin(RespUser, SolicitacaoHoraExtra.respondido_por_id == RespUser.id)
         .outerjoin(RespColab, RespUser.colaborador_id == RespColab.id)
+        .filter(SolicitacaoHoraExtra.aprovador_usuario_id == uid_atual)
+        .order_by(SolicitacaoHoraExtra.criado_em.desc())
+        .limit(200)
+        .all()
     )
 
-    if apenas_minhas:
-        q = q.filter(SolicitacaoHoraExtra.aprovador_usuario_id == int(id_user))
-
-    rows = q.order_by(SolicitacaoHoraExtra.criado_em.desc()).limit(200).all()
-
-    todas_sols = db.query(SolicitacaoHoraExtra).all()
+    minhas_sols = (
+        db.query(SolicitacaoHoraExtra)
+        .filter(SolicitacaoHoraExtra.aprovador_usuario_id == uid_atual)
+        .all()
+    )
     horas_pendentes = 0
     horas_aprovadas = 0
     horas_recusadas = 0
-    horas_minhas_pendentes = 0
 
-    for s_all in todas_sols:
+    for s_all in minhas_sols:
         itens_all = _normalizar_itens_solicitacao_he(s_all)
-        eh_minha = bool(s_all.aprovador_usuario_id and int(s_all.aprovador_usuario_id) == int(id_user))
         for it in itens_all:
             if it['status'] == 'APROVADA':
                 horas_aprovadas += 1
@@ -4655,8 +4676,6 @@ def listar_solicitacoes_hora_extra_root():
                 horas_recusadas += 1
             else:
                 horas_pendentes += 1
-                if eh_minha:
-                    horas_minhas_pendentes += 1
 
     itens = []
     for sol, sol_nome, sol_cracha, resp_nome in rows:
@@ -4684,7 +4703,7 @@ def listar_solicitacoes_hora_extra_root():
             'grupo_label': 'Plantão Administrativo' if sol.grupo_aprovador == 'PLANTAO_ADM' else ('Administrador' if sol.grupo_aprovador == 'ROOT' else 'GER/COORD/SUP'),
             'aprovador_nome': sol.aprovador_nome,
             'aprovador_usuario_id': sol.aprovador_usuario_id,
-            'direcionada_a_mim': bool(sol.aprovador_usuario_id and int(sol.aprovador_usuario_id) == int(id_user)),
+            'direcionada_a_mim': True,
             'qtd_horas_extras': len(justs),
             'qtd_pendentes_item': qtd_pend_card,
             'qtd_aprovadas_item': qtd_aprov_card,
@@ -4704,7 +4723,7 @@ def listar_solicitacoes_hora_extra_root():
             'pendentes': horas_pendentes,
             'aprovadas': horas_aprovadas,
             'recusadas': horas_recusadas,
-            'minhas_pendentes': horas_minhas_pendentes,
+            'minhas_pendentes': horas_pendentes,
         }
     }), 200
 
