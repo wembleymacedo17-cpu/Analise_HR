@@ -5064,3 +5064,118 @@ def historico_ocorrencias_root():
         return jsonify({'sucesso': False, 'mensagem': f'Erro ao carregar histórico de ocorrências: {str(e)}'}), 500    
 
     
+@api_bp.route('/gestor/mapa-integrado/remanejamento', methods=['POST'])
+def registrar_remanejamento_mapa_integrado():
+    """Registra empréstimo ou recebimento de colaborador diretamente pela tela Integrada (Gestor) com partida dobrada."""
+    id_user = session.get('usuario_id')
+    if not id_user:
+        return jsonify({'sucesso': False, 'mensagem': 'Não autenticado.'}), 401
+
+    if session.get('usuario_perfil') not in ('GESTOR', 'ROOT'):
+        return jsonify({'sucesso': False, 'mensagem': 'Acesso negado.'}), 403
+
+    data = request.json or {}
+    nome_unidade = str(data.get('nome_unidade') or '').strip()
+    data_str = str(data.get('data_programacao') or '').strip()
+    turno = str(data.get('turno') or '').strip().upper()
+    tipo_mov = str(data.get('tipo') or '').strip().upper()
+    unidade_contraparte = str(data.get('unidade_contraparte') or '').strip()
+    justificativa = str(data.get('justificativa') or '').strip()
+
+    try:
+        quantidade = int(data.get('quantidade') or 0)
+    except (TypeError, ValueError):
+        quantidade = 0
+
+    if not nome_unidade or not data_str or turno not in ('DIURNO', 'NOTURNO'):
+        return jsonify({'sucesso': False, 'mensagem': 'Unidade, data e turno são obrigatórios.'}), 400
+
+    if tipo_mov not in ('EMPRESTIMO', 'RECEBIMENTO'):
+        return jsonify({'sucesso': False, 'mensagem': 'Selecione Emprestar ou Receber.'}), 400
+
+    if quantidade < 1 or quantidade > 15:
+        return jsonify({'sucesso': False, 'mensagem': 'Informe uma quantidade válida (entre 1 e 15 colaboradores).'}), 400
+
+    if not unidade_contraparte or unidade_contraparte == nome_unidade:
+        return jsonify({'sucesso': False, 'mensagem': 'Selecione uma unidade contraparte válida e diferente da atual.'}), 400
+
+    if not justificativa:
+        return jsonify({'sucesso': False, 'mensagem': 'Informe a justificativa da movimentação.'}), 400
+
+    try:
+        data_prog = datetime.strptime(data_str, '%Y-%m-%d').date()
+    except ValueError:
+        return jsonify({'sucesso': False, 'mensagem': 'Data inválida.'}), 400
+
+    db = get_db()
+    try:
+        agora_utc = datetime.now(timezone.utc)
+        uid_int = int(id_user)
+
+        prog_atual = _obter_ou_criar_rascunho_contraparte(
+            db=db,
+            nome_unidade_contra=nome_unidade,
+            data_prog=data_prog,
+            turno=turno,
+            usuario_id=uid_int,
+            agora_utc=agora_utc,
+        )
+
+        if tipo_mov == 'EMPRESTIMO' and prog_atual.qtd_colaboradores_programados > 0:
+            if (prog_atual.qtd_colaboradores_efetivos - quantidade) < 1:
+                db.rollback()
+                return jsonify({
+                    'sucesso': False,
+                    'mensagem': f'Não é possível emprestar {quantidade} colaborador(es): a unidade ficaria com menos de 1 colaborador efetivo.'
+                }), 400
+
+        just_formatada = f"[Integrada] {justificativa}"
+
+        db.add(RemanejamentoAssistencial(
+            programacao_id=prog_atual.id,
+            origem_programacao_id=None,
+            tipo=tipo_mov,
+            quantidade=quantidade,
+            unidade_contraparte=unidade_contraparte,
+            justificativa=just_formatada,
+        ))
+        db.flush()
+
+        prog_contra = _obter_ou_criar_rascunho_contraparte(
+            db=db,
+            nome_unidade_contra=unidade_contraparte,
+            data_prog=data_prog,
+            turno=turno,
+            usuario_id=uid_int,
+            agora_utc=agora_utc,
+        )
+
+        tipo_inverso = 'RECEBIMENTO' if tipo_mov == 'EMPRESTIMO' else 'EMPRESTIMO'
+        db.add(RemanejamentoAssistencial(
+            programacao_id=prog_contra.id,
+            origem_programacao_id=prog_atual.id,
+            tipo=tipo_inverso,
+            quantidade=quantidade,
+            unidade_contraparte=nome_unidade,
+            justificativa=just_formatada,
+        ))
+        db.flush()
+
+        _recalcular_saldos_programacao(db, prog_atual)
+        _recalcular_saldos_programacao(db, prog_contra)
+
+        db.commit()
+
+        acao_lbl = (
+            f"Empréstimo de -{quantidade} colab. para {unidade_contraparte}"
+            if tipo_mov == 'EMPRESTIMO'
+            else f"Recebimento de +{quantidade} colab. de {unidade_contraparte}"
+        )
+        return jsonify({
+            'sucesso': True,
+            'mensagem': f'{acao_lbl} registrado com sucesso e sincronizado nos relatórios!'
+        }), 200
+    except Exception as e:
+        db.rollback()
+        return jsonify({'sucesso': False, 'mensagem': f'Erro ao registrar movimentação: {str(e)}'}), 500
+    

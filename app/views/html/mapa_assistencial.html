@@ -82,19 +82,19 @@
             <button type="button" class="mapa-indice-pill" data-faixa="ADEQUADO" onclick="toggleFiltroPillMapa('ADEQUADO')"
                 style="display:inline-flex; align-items:center; gap:6px; padding:4px 11px; border-radius:999px; background:#dbeafe; color:#1d4ed8; border:1.5px solid #93c5fd; cursor:pointer; font-weight:700; font-size:0.74rem; transition:all 0.15s ease;">
                 <span style="width:8px; height:8px; border-radius:50%; background:#2563eb;"></span>
-                <span>Adequado (5,5 até 6,5)</span>
+                <span>Adequado (5,5 até 6)</span>
             </button>
 
             <button type="button" class="mapa-indice-pill" data-faixa="MEDIO" onclick="toggleFiltroPillMapa('MEDIO')"
                 style="display:inline-flex; align-items:center; gap:6px; padding:4px 11px; border-radius:999px; background:#fef3c7; color:#c2410c; border:1.5px solid #fcd34d; cursor:pointer; font-weight:700; font-size:0.74rem; transition:all 0.15s ease;">
                 <span style="width:8px; height:8px; border-radius:50%; background:#ea580c;"></span>
-                <span>Sem sobra (&gt; 6,5 até 7)</span>
+                <span>Sem sobra (&gt; 6 até 6,5)</span>
             </button>
 
             <button type="button" class="mapa-indice-pill" data-faixa="ALTO" onclick="toggleFiltroPillMapa('ALTO')"
                 style="display:inline-flex; align-items:center; gap:6px; padding:4px 11px; border-radius:999px; background:#fee2e2; color:#b91c1c; border:1.5px solid #fca5a5; cursor:pointer; font-weight:700; font-size:0.74rem; transition:all 0.15s ease;">
                 <span style="width:8px; height:8px; border-radius:50%; background:#dc2626;"></span>
-                <span>Déficit (&gt; 7)</span>
+                <span>Déficit (&gt; 6,5)</span>
             </button>
 
             <button type="button" id="btn-limpar-filtro-indice" onclick="limparFiltroPillMapa()"
@@ -167,7 +167,7 @@
                 <h3 id="mu-titulo">--</h3>
                 <div class="modal-info" id="mu-subtitulo">--</div>
             </div>
-            <div style="display:flex; align-items:center; gap:8px;">
+            <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
                 {% if perfil == 'ROOT' %}
                 <button type="button" class="btn btn-primary btn-sm" onclick="abrirModalRegistroOcorrenciaMapa()">
                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
@@ -175,6 +175,16 @@
                         <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path>
                     </svg>
                     <span>Registro de Ocorrência</span>
+                </button>
+                {% else %}
+                <button type="button" class="btn btn-primary btn-sm" onclick="abrirModalRemanejamentoIntegrada()">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
+                        <polyline points="17 1 21 5 17 9"></polyline>
+                        <path d="M3 11V9a4 4 0 0 1 4-4h14"></path>
+                        <polyline points="7 23 3 19 7 15"></polyline>
+                        <path d="M21 13v2a4 4 0 0 1-4 4H3"></path>
+                    </svg>
+                    <span>Emprestar / Receber Colaborador</span>
                 </button>
                 {% endif %}
                 <button type="button" class="btn btn-secondary btn-sm" onclick="fecharModalUnidadeMapa()">Fechar</button>
@@ -184,6 +194,77 @@
         <div class="modal-body-scroll" id="mu-conteudo"></div>
     </div>
 </div>
+
+{% if perfil == 'GESTOR' %}
+<div id="modal-remanejamento-integrada" class="modal-backdrop modal-top">
+    <div class="modal-card" style="max-width: 540px;" onclick="event.stopPropagation()">
+        <div class="modal-header">
+            <div>
+                <h3>Emprestar / Receber Colaborador</h3>
+                <div class="modal-info" id="rem-int-subtitulo">--</div>
+            </div>
+            <button type="button" class="btn btn-secondary btn-sm" onclick="fecharModalRemanejamentoIntegrada()">Fechar</button>
+        </div>
+
+        <form id="form-remanejamento-integrada" onsubmit="salvarRemanejamentoIntegrada(event)" class="modal-body-scroll" style="display:flex; flex-direction:column; gap:14px;">
+            <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:14px; padding:14px 16px;">
+                <div style="font-size:0.84rem; font-weight:800; color:#0f172a; margin-bottom:10px;">
+                    Tipo de Movimentação *
+                </div>
+                <div style="display:grid; grid-template-columns: 1fr 1fr; gap:10px;">
+                    <label class="ro-radio-row">
+                        <input type="radio" name="rem_int_tipo" value="EMPRESTIMO" checked onchange="aoMudarTipoRemanejamentoIntegrada()">
+                        <div>
+                            <strong style="display:block; color:#b91c1c;">Emprestar (-)</strong>
+                            <span style="font-size:0.72rem; color:#64748b; font-weight:600;">Retira desta unidade e envia</span>
+                        </div>
+                    </label>
+                    <label class="ro-radio-row">
+                        <input type="radio" name="rem_int_tipo" value="RECEBIMENTO" onchange="aoMudarTipoRemanejamentoIntegrada()">
+                        <div>
+                            <strong style="display:block; color:#047857;">Receber (+)</strong>
+                            <span style="font-size:0.72rem; color:#64748b; font-weight:600;">Adiciona nesta unidade</span>
+                        </div>
+                    </label>
+                </div>
+            </div>
+
+            <div style="display:grid; grid-template-columns: 1fr 2fr; gap:12px;">
+                <div class="field-group" style="margin:0;">
+                    <label for="rem-int-qtd">Quantidade *</label>
+                    <input type="number" id="rem-int-qtd" class="input-control" min="1" max="15" value="1" required>
+                </div>
+
+                <div class="field-group" style="margin:0;">
+                    <label id="lbl-rem-int-contraparte" for="rem-int-contraparte">Unidade de Destino *</label>
+                    <select id="rem-int-contraparte" class="select-control" required>
+                        <option value="">Selecione a unidade...</option>
+                    </select>
+                </div>
+            </div>
+
+            <div class="field-group" style="margin:0;">
+                <label for="rem-int-justificativa-sel">Justificativa *</label>
+                <select id="rem-int-justificativa-sel" class="select-control" onchange="aoMudarJustificativaRemIntegrada()" required></select>
+            </div>
+
+            <div id="rem-int-outro-wrap" class="field-group" style="display:none; margin:0;">
+                <label for="rem-int-justificativa-outro">Descreva o motivo (mínimo 5 caracteres) *</label>
+                <textarea id="rem-int-justificativa-outro" class="textarea-control" style="min-height:70px;" placeholder="Informe o motivo da movimentação..."></textarea>
+            </div>
+
+            <div style="background:#eff6ff; border:1px solid #bfdbfe; border-radius:10px; padding:10px 12px; font-size:0.78rem; color:#1e40af; line-height:1.45;">
+                <strong>Sincronização automática:</strong> O sistema atualizará imediatamente o quadro efetivo e os relatórios de Programação Assistencial de ambas as unidades envolvidas.
+            </div>
+
+            <div class="modal-actions" style="margin-top:4px;">
+                <button type="button" class="btn btn-secondary" onclick="fecharModalRemanejamentoIntegrada()">Cancelar</button>
+                <button type="submit" id="btn-salvar-rem-integrada" class="btn btn-success">Confirmar Movimentação</button>
+            </div>
+        </form>
+    </div>
+</div>
+{% endif %}
 
 {% if perfil == 'ROOT' %}
 <div id="modal-registro-ocorrencia-mapa" class="modal-backdrop modal-top">
@@ -276,6 +357,21 @@
     let filtroPillAtivo = "TODOS";
     let unidadesMapaIndex = new Map();
     let unidadeModalAtual = null;
+
+    const JUSTIFICATIVAS_INT_EMP = [
+        "Sobra de colaborador",
+        "Redução de ocupação",
+        "Remanejamento solicitado pela coordenação",
+        "Outro"
+    ];
+
+    const JUSTIFICATIVAS_INT_REC = [
+        "Ausência de colaborador",
+        "Licença médica de até 15 dias",
+        "Licença médica superior a 15 dias",
+        "Aumento da demanda do setor",
+        "Outro"
+    ];
 
     const PESO_ALERTA = {
         ALTO: 1,
@@ -388,9 +484,9 @@
         const pctAlturaLeitos = Math.min(100, Math.max(14, Math.round((leitosCol / 10) * 100)));
 
         let indiceLeitos;
-        if (leitosCol > 7.0) {
+        if (leitosCol > 6.5) {
             indiceLeitos = { codigo: "ALTO", label: "Déficit", cor: "#ef4444", badgeCls: "crit", valorFmt: leitosColFmt, pctAltura: pctAlturaLeitos };
-        } else if (leitosCol > 6.5) {
+        } else if (leitosCol > 6.0) {
             indiceLeitos = { codigo: "MEDIO", label: "Sem sobra", cor: "#ea580c", badgeCls: "warn", valorFmt: leitosColFmt, pctAltura: pctAlturaLeitos };
         } else if (leitosCol >= 5.5) {
             indiceLeitos = { codigo: "ADEQUADO", label: "Adequado", cor: "#2563eb", badgeCls: "info", valorFmt: leitosColFmt, pctAltura: pctAlturaLeitos };
@@ -935,6 +1031,15 @@
         document.getElementById("mu-subtitulo").innerText =
             `${u.bloco_label} • ${mapaAssistencialData.data_br} (${mapaAssistencialData.turno})`;
 
+        const remsHtml = (u.remanejamentos && u.remanejamentos.length)
+            ? u.remanejamentos.map(r => `
+                <div style="display:flex; justify-content:space-between; align-items:center; padding:7px 10px; border-radius:8px; background:#f8fafc; border:1px solid #e2e8f0; font-size:0.8rem;">
+                    <span><strong>${r.tipo === "EMPRESTIMO" ? "Emprestou para" : "Recebeu de"}:</strong> ${_escaparHtmlMapa(r.unidade_contraparte)}</span>
+                    <span class="status-pill ${r.tipo === "EMPRESTIMO" ? "pill-pendente" : "pill-analisada"}">${r.quantidade} colab.</span>
+                </div>
+            `).join("")
+            : '<div style="font-size:0.8rem; color:#64748b;">Sem remanejamentos registrados neste turno.</div>';
+
         const listaRegistrosHtml = listaOcorr.length
             ? `<div style="margin-top:12px; display:flex; flex-direction:column; gap:8px;">
                    <div style="font-size:0.74rem; font-weight:800; text-transform:uppercase; color:#1e40af;">
@@ -970,22 +1075,17 @@
         const body = document.getElementById("mu-conteudo");
         if (!u.programado) {
             body.innerHTML = `
-                <div style="background:#fffbeb; border:1px solid #fde68a; border-radius:12px; padding:16px; color:#92400e; font-size:0.86rem; line-height:1.5;">
+                <div style="background:#fffbeb; border:1px solid #fde68a; border-radius:12px; padding:16px; color:#92400e; font-size:0.86rem; line-height:1.5; margin-bottom:12px;">
                     <strong>Programação Assistencial ainda não lançada para este turno.</strong>
-                    ${isGestor ? "" : `<br>Pacientes internados no Censo MV atual: <strong>${u.internados_censo_atual}</strong>.`}
+                    ${isGestor ? "<br>Você pode registrar empréstimo ou recebimento de colaborador acima; o saldo será pré-carregado no relatório da unidade." : `<br>Pacientes internados no Censo MV atual: <strong>${u.internados_censo_atual}</strong>.`}
+                </div>
+                <div style="margin-bottom:12px;">
+                    <div style="font-size:0.78rem; font-weight:800; color:#334155; margin-bottom:6px; text-transform:uppercase;">Remanejamentos no Turno</div>
+                    <div style="display:flex; flex-direction:column; gap:6px;">${remsHtml}</div>
                 </div>
                 ${listaRegistrosHtml}
             `;
         } else {
-            const remsHtml = (u.remanejamentos && u.remanejamentos.length)
-                ? u.remanejamentos.map(r => `
-                    <div style="display:flex; justify-content:space-between; align-items:center; padding:7px 10px; border-radius:8px; background:#f8fafc; border:1px solid #e2e8f0; font-size:0.8rem;">
-                        <span><strong>${r.tipo === "EMPRESTIMO" ? "Emprestou para" : "Recebeu de"}:</strong> ${_escaparHtmlMapa(r.unidade_contraparte)}</span>
-                        <span class="status-pill ${r.tipo === "EMPRESTIMO" ? "pill-pendente" : "pill-analisada"}">${r.quantidade} colab.</span>
-                    </div>
-                `).join("")
-                : '<div style="font-size:0.8rem; color:#64748b;">Sem remanejamentos registrados neste turno.</div>';
-
             const badgeTopoModal = isGestor
                 ? `<span class="room-badge ${il.badgeCls}" style="font-size:0.74rem; padding:4px 10px;">${_escaparHtmlMapa(il.label.toUpperCase())} (${il.valorFmt} leitos/colab)</span>`
                 : `<span class="room-badge ${rp.badgeCls}" style="font-size:0.74rem; padding:4px 10px;">${_escaparHtmlMapa(rp.label.toUpperCase())} (${u.pacientes_por_colaborador} pac/colab)</span>`;
@@ -1034,6 +1134,121 @@
 
     function fecharModalUnidadeMapa() {
         document.getElementById("modal-detalhe-unidade-mapa").style.display = "none";
+    }
+
+    function abrirModalRemanejamentoIntegrada() {
+        if (!unidadeModalAtual || !mapaAssistencialData) return;
+
+        const form = document.getElementById("form-remanejamento-integrada");
+        if (form) form.reset();
+
+        document.getElementById("rem-int-subtitulo").innerText =
+            `${unidadeModalAtual.nome_unidade} • ${mapaAssistencialData.data_br} (${mapaAssistencialData.turno})`;
+
+        const selUnidades = document.getElementById("rem-int-contraparte");
+        const todas = (mapaAssistencialData.todas_unidades_nomes || Array.from(unidadesMapaIndex.keys()))
+            .filter(nome => nome !== unidadeModalAtual.nome_unidade)
+            .sort((a, b) => a.localeCompare(b));
+
+        selUnidades.innerHTML = '<option value="">Selecione a unidade...</option>' +
+            todas.map(n => `<option value="${_escaparHtmlMapa(n)}">${_escaparHtmlMapa(n)}</option>`).join("");
+
+        aoMudarTipoRemanejamentoIntegrada();
+        document.getElementById("modal-remanejamento-integrada").style.display = "flex";
+    }
+
+    function fecharModalRemanejamentoIntegrada() {
+        const modal = document.getElementById("modal-remanejamento-integrada");
+        if (modal) modal.style.display = "none";
+    }
+
+    function aoMudarTipoRemanejamentoIntegrada() {
+        const tipo = document.querySelector('input[name="rem_int_tipo"]:checked')?.value || "EMPRESTIMO";
+        const isEmp = tipo === "EMPRESTIMO";
+
+        const lblContra = document.getElementById("lbl-rem-int-contraparte");
+        if (lblContra) {
+            lblContra.innerText = isEmp
+                ? "Unidade de Destino (quem recebe) *"
+                : "Unidade de Origem (quem empresta) *";
+        }
+
+        const selJust = document.getElementById("rem-int-justificativa-sel");
+        if (selJust) {
+            const lista = isEmp ? JUSTIFICATIVAS_INT_EMP : JUSTIFICATIVAS_INT_REC;
+            selJust.innerHTML = lista.map(j => `<option value="${_escaparHtmlMapa(j)}">${_escaparHtmlMapa(j)}</option>`).join("");
+        }
+        aoMudarJustificativaRemIntegrada();
+    }
+
+    function aoMudarJustificativaRemIntegrada() {
+        const val = document.getElementById("rem-int-justificativa-sel")?.value || "";
+        const wrapOutro = document.getElementById("rem-int-outro-wrap");
+        if (wrapOutro) {
+            wrapOutro.style.display = (val === "Outro") ? "block" : "none";
+        }
+    }
+
+    async function salvarRemanejamentoIntegrada(e) {
+        e.preventDefault();
+        if (!unidadeModalAtual || !mapaAssistencialData) return;
+
+        const tipo = document.querySelector('input[name="rem_int_tipo"]:checked')?.value || "EMPRESTIMO";
+        const qtd = parseInt(document.getElementById("rem-int-qtd")?.value || "0", 10);
+        const contraparte = (document.getElementById("rem-int-contraparte")?.value || "").trim();
+        const justSel = (document.getElementById("rem-int-justificativa-sel")?.value || "").trim();
+        const justOutro = (document.getElementById("rem-int-justificativa-outro")?.value || "").trim();
+
+        if (!contraparte) {
+            mostrarToast("Selecione a unidade contraparte.", true);
+            return;
+        }
+        if (qtd < 1 || qtd > 15) {
+            mostrarToast("Informe uma quantidade entre 1 e 15 colaboradores.", true);
+            return;
+        }
+
+        let justificativaFinal = justSel;
+        if (justSel === "Outro") {
+            if (justOutro.length < 5) {
+                mostrarToast("Descreva o motivo com pelo menos 5 caracteres.", true);
+                return;
+            }
+            justificativaFinal = `Outro: ${justOutro}`;
+        }
+
+        const btn = document.getElementById("btn-salvar-rem-integrada");
+        btn.disabled = true;
+        btn.innerText = "Salvando...";
+
+        try {
+            const res = await fetch("/api/gestor/mapa-integrado/remanejamento", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    nome_unidade: unidadeModalAtual.nome_unidade,
+                    data_programacao: mapaAssistencialData.data_iso,
+                    turno: mapaAssistencialData.turno,
+                    tipo,
+                    quantidade: qtd,
+                    unidade_contraparte: contraparte,
+                    justificativa: justificativaFinal,
+                }),
+            });
+            const d = await res.json();
+            mostrarToast(d.mensagem, !d.sucesso);
+            if (d.sucesso) {
+                const nomeUnidadeSalva = unidadeModalAtual.nome_unidade;
+                fecharModalRemanejamentoIntegrada();
+                await carregarMapaAssistencial();
+                abrirDetalheUnidadeMapa(nomeUnidadeSalva);
+            }
+        } catch (err) {
+            mostrarToast("Erro ao registrar movimentação.", true);
+        } finally {
+            btn.disabled = false;
+            btn.innerText = "Confirmar Movimentação";
+        }
     }
 
     function aoMudarCategoriaOcorrenciaMapa() {
