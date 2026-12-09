@@ -4939,6 +4939,92 @@ def salvar_ocorrencia_conduta_mapa():
                 return jsonify({'sucesso': False, 'mensagem': 'Descreva a conduta aplicada.'}), 400
             conduta_detalhe = outros_texto
 
+        # EFETIVAÇÃO DO CANCELAMENTO DE EMPRÉSTIMO (PARTIDA DOBRADA)
+        eh_cancelamento_emp = ocorr_canc_emp or ('CANCELAMENTO' in conduta_tipo and 'EMPRESTIMO' in conduta_tipo)
+        qtd_remanejamentos_cancelados = 0
+        unidades_estornadas = []
+
+        if eh_cancelamento_emp:
+            prog_alvo = (
+                db.query(ProgramacaoAssistencial)
+                .filter(
+                    ProgramacaoAssistencial.nome_unidade == nome_unidade,
+                    ProgramacaoAssistencial.data_programacao == data_prog,
+                    ProgramacaoAssistencial.turno == turno,
+                )
+                .with_for_update()
+                .first()
+            )
+
+            if not prog_alvo:
+                db.rollback()
+                return jsonify({
+                    'sucesso': False,
+                    'mensagem': f'Nenhum empréstimo ou recebimento ativo encontrado para {nome_unidade} em {data_prog.strftime("%d/%m/%Y")} ({turno}).'
+                }), 400
+
+            rems_unidade = (
+                db.query(RemanejamentoAssistencial)
+                .filter(RemanejamentoAssistencial.programacao_id == prog_alvo.id)
+                .all()
+            )
+
+            if not rems_unidade:
+                db.rollback()
+                return jsonify({
+                    'sucesso': False,
+                    'mensagem': f'Não há empréstimos ou recebimentos ativos para cancelar em {nome_unidade} neste turno.'
+                }), 400
+
+            progs_afetadas_ids = {prog_alvo.id}
+            contrapartes_nomes = set()
+
+            for rem in rems_unidade:
+                qtd_remanejamentos_cancelados += int(rem.quantidade or 1)
+                if rem.unidade_contraparte:
+                    contrapartes_nomes.add(rem.unidade_contraparte)
+                    unidades_estornadas.append(f"{rem.unidade_contraparte} ({rem.quantidade} colab.)")
+                if rem.origem_programacao_id:
+                    progs_afetadas_ids.add(rem.origem_programacao_id)
+
+            # Remove os remanejamentos da unidade atual
+            db.query(RemanejamentoAssistencial).filter(
+                RemanejamentoAssistencial.programacao_id == prog_alvo.id
+            ).delete(synchronize_session=False)
+
+            # Remove os espelhos vinculados nas unidades contrapartes na mesma data/turno
+            db.query(RemanejamentoAssistencial).filter(
+                RemanejamentoAssistencial.origem_programacao_id == prog_alvo.id
+            ).delete(synchronize_session=False)
+
+            if contrapartes_nomes:
+                progs_contra = (
+                    db.query(ProgramacaoAssistencial)
+                    .filter(
+                        ProgramacaoAssistencial.nome_unidade.in_(list(contrapartes_nomes)),
+                        ProgramacaoAssistencial.data_programacao == data_prog,
+                        ProgramacaoAssistencial.turno == turno,
+                    )
+                    .with_for_update()
+                    .all()
+                )
+                for pc in progs_contra:
+                    progs_afetadas_ids.add(pc.id)
+                    db.query(RemanejamentoAssistencial).filter(
+                        RemanejamentoAssistencial.programacao_id == pc.id,
+                        RemanejamentoAssistencial.unidade_contraparte == nome_unidade,
+                    ).delete(synchronize_session=False)
+
+            db.flush()
+
+            for pid in progs_afetadas_ids:
+                p_rec = db.query(ProgramacaoAssistencial).filter(ProgramacaoAssistencial.id == pid).first()
+                if p_rec:
+                    _recalcular_saldos_programacao(db, p_rec)
+
+            detalhe_estorno = f"Estorno automático de {qtd_remanejamentos_cancelados} colab. com {', '.join(unidades_estornadas)}"
+            conduta_detalhe = f"{conduta_detalhe} • {detalhe_estorno}" if conduta_detalhe else detalhe_estorno
+
         db.execute(text("""
             INSERT INTO ocorrencias_condutas_assistenciais (
                 nome_unidade, data_programacao, turno,
@@ -4974,10 +5060,15 @@ def salvar_ocorrencia_conduta_mapa():
             ocorrencias_lista.append('Cancelamento de empréstimo')
 
         resumo_texto = f"{conduta_label} ({conduta_detalhe})" if conduta_detalhe else conduta_label
+        msg_sucesso = (
+            f"Empréstimo cancelado ({qtd_remanejamentos_cancelados} colab. estornado(s)) e ocorrência registrada!"
+            if eh_cancelamento_emp
+            else "Ocorrência administrativa e conduta registradas com sucesso!"
+        )
 
         return jsonify({
             'sucesso': True,
-            'mensagem': 'Ocorrência administrativa e conduta registradas com sucesso!',
+            'mensagem': msg_sucesso,
             'registro': {
                 'categoria_ocorrencia': 'ADMINISTRATIVA',
                 'ocorrencia_ausencia': ocorr_ausencia,
@@ -4995,11 +5086,160 @@ def salvar_ocorrencia_conduta_mapa():
         db.rollback()
         return jsonify({'sucesso': False, 'mensagem': f'Erro ao salvar ocorrência: {str(e)}'}), 500
 
+@api_bp.route('/gestor/ccs-nao-mapeados', methods=['GET'])
+def listar_ccs_nao_mapeados_gestor():
+    """Retorna Centros de Custo ativos que NÃO pertencem a HCM ou HB (ex.: Copa, apoio, áreas externas)."""
+    id_user = session.get('usuario_id')
+    if not id_user:
+        return jsonify({'sucesso': False, 'mensagem': 'Não autenticado.'}), 401
+
+    db = get_db()
+    try:
+        ccs_ativos = (
+            db.query(CentroCusto.id, CentroCusto.codigo_cc, CentroCusto.nome)
+            .filter(CentroCusto.ativo.is_(True))
+            .order_by(CentroCusto.nome.asc())
+            .all()
+        )
+
+        unidades_censo = (
+            db.query(CensoInternacaoUnidade.nome_unidade)
+            .order_by(CensoInternacaoUnidade.nome_unidade.asc())
+            .all()
+        )
+
+        resultado = []
+        vistos = set()
+
+        def _eh_hcm_ou_hb(texto: str) -> bool:
+            norm = _remover_acentos_upper(texto)
+            if norm.startswith(('HB', 'HCM')):
+                return True
+            if re.search(r'\b(HB|HCM)\b', norm):
+                return True
+            if 'HOSPITAL DE BASE' in norm or 'HOSPITAL DA CRIANCA' in norm:
+                return True
+            return False
+
+        for cc in ccs_ativos:
+            nome_cc = str(cc.nome or '').strip()
+            cod_cc = str(cc.codigo_cc or '').strip()
+            if not nome_cc or _eh_hcm_ou_hb(nome_cc):
+                continue
+            label = f"{cod_cc} - {nome_cc}" if cod_cc else nome_cc
+            chave = _normalizar_texto_setor(label)
+            if chave not in vistos:
+                vistos.add(chave)
+                resultado.append({
+                    'id': cc.id,
+                    'codigo_cc': cod_cc,
+                    'nome': nome_cc,
+                    'label': label,
+                })
+
+        for (nome_un,) in unidades_censo:
+            un_str = str(nome_un or '').strip()
+            if not un_str or _eh_hcm_ou_hb(un_str):
+                continue
+            chave = _normalizar_texto_setor(un_str)
+            if chave not in vistos:
+                vistos.add(chave)
+                resultado.append({
+                    'id': None,
+                    'codigo_cc': '',
+                    'nome': un_str,
+                    'label': un_str,
+                })
+
+        resultado.sort(key=lambda x: x['label'])
+        hoje_br = (datetime.now(timezone.utc) - timedelta(hours=3)).date().isoformat()
+
+        return jsonify({
+            'sucesso': True,
+            'data_padrao': hoje_br,
+            'centros_custo': resultado,
+        }), 200
+    except Exception as e:
+        return jsonify({'sucesso': False, 'mensagem': f'Erro ao carregar Centros de Custo: {str(e)}'}), 500
+
+@api_bp.route('/gestor/registro-ocorrencia', methods=['POST'])
+def salvar_registro_ocorrencia_gestor():
+    """Salva ocorrência registrada pelo Gestor para Centros de Custo não mapeados em HCM ou HB."""
+    id_user = session.get('usuario_id')
+    if not id_user:
+        return jsonify({'sucesso': False, 'mensagem': 'Não autenticado.'}), 401
+
+    data = request.json or {}
+    cc_label = str(data.get('centro_custo_label') or '').strip()[:180]
+    data_str = str(data.get('data_programacao') or '').strip()
+    turno = str(data.get('turno') or 'DIURNO').strip().upper()
+    relato = str(data.get('relato') or '').strip()
+
+    if not cc_label or not data_str or turno not in ('DIURNO', 'NOTURNO'):
+        return jsonify({'sucesso': False, 'mensagem': 'Centro de Custo, data e turno são obrigatórios.'}), 400
+
+    if len(relato) < 5:
+        return jsonify({'sucesso': False, 'mensagem': 'Descreva a ocorrência com pelo menos 5 caracteres.'}), 400
+
+    try:
+        data_prog = datetime.strptime(data_str, '%Y-%m-%d').date()
+    except ValueError:
+        return jsonify({'sucesso': False, 'mensagem': 'Data inválida.'}), 400
+
+    db = get_db()
+    try:
+        _garantir_tabela_ocorrencia_conduta(db)
+        db.execute(text("""
+            ALTER TABLE ocorrencias_condutas_assistenciais
+            DROP CONSTRAINT IF EXISTS uq_ocorr_conduta_unidade_data_turno
+        """))
+        db.execute(text("""
+            ALTER TABLE ocorrencias_condutas_assistenciais
+            ADD COLUMN IF NOT EXISTS categoria_ocorrencia VARCHAR(20) NOT NULL DEFAULT 'ADMINISTRATIVA'
+        """))
+        db.execute(text("""
+            ALTER TABLE ocorrencias_condutas_assistenciais
+            ADD COLUMN IF NOT EXISTS relato_assistencial TEXT NULL
+        """))
+
+        agora_utc = datetime.now(timezone.utc)
+        db.execute(text("""
+            INSERT INTO ocorrencias_condutas_assistenciais (
+                nome_unidade, data_programacao, turno,
+                categoria_ocorrencia, relato_assistencial,
+                ocorrencia_ausencia, ocorrencia_cancelamento_emprestimo,
+                conduta_tipo, conduta_label, conduta_detalhe,
+                registrado_por_id, criado_em, atualizado_em
+            ) VALUES (
+                :nome_unidade, :data_programacao, :turno,
+                'ASSISTENCIAL', :relato,
+                FALSE, FALSE,
+                'OCORRENCIA_CC_EXTERNO', 'Ocorrência • CC Não Mapeado (Fora HCM/HB)', :relato,
+                :registrado_por_id, :agora, :agora
+            )
+        """), {
+            'nome_unidade': cc_label,
+            'data_programacao': data_prog,
+            'turno': turno,
+            'relato': relato,
+            'registrado_por_id': int(id_user),
+            'agora': agora_utc,
+        })
+        db.commit()
+
+        return jsonify({
+            'sucesso': True,
+            'mensagem': 'Ocorrência registrada com sucesso e enviada ao Histórico de Ocorrência!',
+        }), 201
+    except Exception as e:
+        db.rollback()
+        return jsonify({'sucesso': False, 'mensagem': f'Erro ao registrar ocorrência: {str(e)}'}), 500
 
 @api_bp.route('/root/historico-ocorrencias', methods=['GET'])
+@api_bp.route('/historico-ocorrencias', methods=['GET'])
 def historico_ocorrencias_root():
     id_user = session.get('usuario_id')
-    if not id_user or session.get('usuario_perfil') != 'ROOT':
+    if not id_user or session.get('usuario_perfil') not in ('ROOT', 'GESTOR'):
         return jsonify({'sucesso': False, 'mensagem': 'Acesso negado.'}), 403
 
     db = get_db()
@@ -5032,7 +5272,10 @@ def historico_ocorrencias_root():
             cat = (row.categoria_ocorrencia or 'ADMINISTRATIVA').upper()
             ocorr_lista = []
             if cat == 'ASSISTENCIAL':
-                ocorr_lista.append('Ocorrência Assistencial')
+                if row.conduta_tipo == 'OCORRENCIA_CC_EXTERNO':
+                    ocorr_lista.append('CC Não Mapeado (Fora HCM/HB)')
+                else:
+                    ocorr_lista.append('Ocorrência Assistencial')
                 resumo_txt = row.relato_assistencial or row.conduta_detalhe or row.conduta_label
             else:
                 if row.ocorrencia_ausencia:

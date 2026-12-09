@@ -1,4 +1,4 @@
-{% if perfil == 'ROOT' %}
+{% if perfil in ('ROOT', 'GESTOR') %}
 <section id="aba-historico-ocorrencias" class="tab-content">
     <div class="hist-ocorr-panel">
         <div class="hist-ocorr-header">
@@ -14,12 +14,17 @@
                 <div>
                     <h2 class="hist-ocorr-title">Histórico de Ocorrência</h2>
                     <div class="hist-ocorr-subtitle">
-                        Registros acumulados por data — Ocorrências Assistenciais e Administrativas
+                        Registros acumulados por data — Ocorrências Assistenciais, Administrativas e CCs Não Mapeados (Fora HCM/HB)
                     </div>
                 </div>
             </div>
 
             <div class="hist-ocorr-filters">
+                {% if perfil == 'GESTOR' %}
+                <button type="button" class="btn btn-primary btn-sm" onclick="abrirModalRegistroOcorrenciaGestor()">
+                    + Nova Ocorrência (CC Não HCM/HB)
+                </button>
+                {% endif %}
                 <select id="hist-ocorr-categoria" class="select-control" onchange="filtrarHistoricoOcorrenciasMapa()">
                     <option value="TODOS" selected>Todas ocorrências</option>
                     <option value="ASSISTENCIAL">Ocorrência Assistencial</option>
@@ -52,7 +57,7 @@
 
             <button type="button" id="hist-kpi-btn-assist" class="hist-ocorr-kpi-tile kpi-assist" onclick="selecionarCategoriaHistoricoOcorr('ASSISTENCIAL')">
                 <div>
-                    <div class="hist-ocorr-kpi-label">Assistenciais</div>
+                    <div class="hist-ocorr-kpi-label">Assistenciais / Apoio</div>
                     <div class="hist-ocorr-kpi-value" id="hist-ocorr-kpi-assist">0</div>
                 </div>
                 <div class="hist-ocorr-kpi-badge" aria-hidden="true">
@@ -176,7 +181,7 @@
         grid.innerHTML = '<div class="hist-ocorr-loading">Carregando histórico de ocorrências...</div>';
 
         try {
-            const res = await fetch("/api/root/historico-ocorrencias", { cache: "no-store" });
+            const res = await fetch("/api/historico-ocorrencias", { cache: "no-store" });
             const d = await res.json();
             if (!d.sucesso) {
                 grid.innerHTML = `
@@ -338,7 +343,7 @@
                                     <span class="hist-ocorr-date-chip">${_escHistOcorr(pasta.data_br)}</span>
                                     <div>
                                         <div class="hist-ocorr-folder-title">Ocorrências de ${_escHistOcorr(pasta.data_br)}</div>
-                                        <div class="hist-ocorr-folder-meta">${qtdAssist} Assistencial • ${qtdAdm} Administrativa</div>
+                                        <div class="hist-ocorr-folder-meta">${qtdAssist} Assistencial/Apoio • ${qtdAdm} Administrativa</div>
                                     </div>
                                 </div>
                                 <div class="hist-ocorr-folder-right">

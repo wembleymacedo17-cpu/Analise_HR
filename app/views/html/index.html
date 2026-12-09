@@ -6,13 +6,13 @@
     <title>Análise de Hora Extra | FUNFARME</title>
     <link rel="stylesheet" href="{{ url_for('static', filename='css/analise_he.css') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/visao_global.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/historico_ocorrencias.css') }}?v=2">
     {% if perfil == 'GESTOR' %}
     <link rel="stylesheet" href="{{ url_for('static', filename='css/programacao_assistencial.css') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/mapa_assistencial.css') }}">
     {% endif %}
     {% if perfil == 'ROOT' %}
     <link rel="stylesheet" href="{{ url_for('static', filename='css/mapa_assistencial.css') }}">
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/historico_ocorrencias.css') }}?v=2">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/convite.css') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/gestao_perfis.css') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/integracao_senior.css') }}">
@@ -132,6 +132,28 @@
                             </svg>
                         </span>
                         <span>Integrada</span>
+                    </button>
+
+                    <button type="button" id="btn-menu-registro-ocorrencia-gestor" class="glass-nav-btn" onclick="abrirModalRegistroOcorrenciaGestor()">
+                        <span class="nav-icon-wrap">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path>
+                                <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path>
+                            </svg>
+                        </span>
+                        <span>Registro Ocorrência</span>
+                    </button>
+
+                    <button type="button" id="btn-menu-historico-ocorrencias" class="glass-nav-btn" onclick="abrirHistoricoOcorrenciasMapa(this)">
+                        <span class="nav-icon-wrap">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+                                <polyline points="14 2 14 8 20 8"></polyline>
+                                <line x1="16" y1="13" x2="8" y2="13"></line>
+                                <line x1="16" y1="17" x2="8" y2="17"></line>
+                            </svg>
+                        </span>
+                        <span>Histórico de Ocorrência</span>
                     </button>
                     {% endif %}
 
@@ -337,8 +359,6 @@
             {% if perfil == 'ROOT' %}
             {% include 'mapa_assistencial.html' %}
 
-            {% include 'historico_ocorrencias.html' %}
-
             {% include 'solicitacoes_he.html' %}
 
             {% include 'convite.html' %}
@@ -351,8 +371,80 @@
 
             {% include 'configuracao_global.html' %}
             {% endif %}
+
+            {% include 'historico_ocorrencias.html' %}
         </main>
     </div>
+
+    {% if perfil == 'GESTOR' %}
+    <!-- MODAL REGISTRO DE OCORRÊNCIA (CENTROS DE CUSTO NÃO MAPEADOS EM HCM OU HB) -->
+    <div id="modal-registro-ocorrencia-gestor" class="modal-backdrop modal-top">
+        <div class="modal-card" style="max-width: 560px;" onclick="event.stopPropagation()">
+            <div class="modal-header">
+                <div>
+                    <h3>Registro de Ocorrência • CC Externo / Apoio</h3>
+                    <div class="modal-info">Exclusivo para Centros de Custo não mapeados em HCM ou HB (ex.: Copa, apoio, áreas administrativas)</div>
+                </div>
+                <button type="button" class="btn btn-secondary btn-sm" onclick="fecharModalRegistroOcorrenciaGestor()">Fechar</button>
+            </div>
+
+            <form id="form-registro-ocorrencia-gestor" onsubmit="salvarRegistroOcorrenciaGestor(event)" class="modal-body-scroll" style="display:flex; flex-direction:column; gap:14px;">
+                <div class="field-group" style="margin:0;">
+                    <label for="rog-filtro-cc">Filtrar Centro de Custo (Fora de HCM / HB)</label>
+                    <input
+                        type="text"
+                        id="rog-filtro-cc"
+                        class="input-control"
+                        placeholder="Digite o código ou nome do setor (ex.: Copa)..."
+                        oninput="filtrarSelectCCsNaoMapeadosGestor()"
+                    >
+                </div>
+
+                <div class="field-group" style="margin:0;">
+                    <label for="rog-select-cc">Centro de Custo *</label>
+                    <select id="rog-select-cc" class="select-control" required>
+                        <option value="">Carregando Centros de Custo...</option>
+                    </select>
+                </div>
+
+                <div style="display:grid; grid-template-columns: 1fr 1fr; gap:12px;">
+                    <div class="field-group" style="margin:0;">
+                        <label for="rog-data">Data da Ocorrência *</label>
+                        <input type="date" id="rog-data" class="input-control" required>
+                    </div>
+
+                    <div class="field-group" style="margin:0;">
+                        <label for="rog-turno">Turno *</label>
+                        <select id="rog-turno" class="select-control" required>
+                            <option value="DIURNO" selected>Diurno</option>
+                            <option value="NOTURNO">Noturno</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="field-group" style="margin:0;">
+                    <label for="rog-relato">Descrição / Relato da Ocorrência *</label>
+                    <textarea
+                        id="rog-relato"
+                        class="textarea-control"
+                        style="min-height: 110px;"
+                        placeholder="Descreva detalhadamente a ocorrência registrada neste Centro de Custo..."
+                        required
+                    ></textarea>
+                </div>
+
+                <div style="background:#eff6ff; border:1px solid #bfdbfe; border-radius:10px; padding:10px 12px; font-size:0.78rem; color:#1e40af; line-height:1.45;">
+                    Este registro será salvo e exibido imediatamente no <strong>Histórico de Ocorrência</strong> junto com as demais ocorrências do sistema.
+                </div>
+
+                <div class="modal-actions" style="margin-top:4px;">
+                    <button type="button" class="btn btn-secondary" onclick="fecharModalRegistroOcorrenciaGestor()">Cancelar</button>
+                    <button type="submit" id="btn-salvar-rog" class="btn btn-success">Salvar Ocorrência</button>
+                </div>
+            </form>
+        </div>
+    </div>
+    {% endif %}
 
     <div id="modal-meu-perfil" class="modal-backdrop">
         <div class="modal-card" style="max-width: 500px;" onclick="event.stopPropagation()">
@@ -488,6 +580,7 @@
         let intervaloHeartbeat = null;
         let motivoDesconexaoAtual = "outro_dispositivo";
         let meuPerfilCache = null;
+        let ccsNaoMapeadosGestorCache = [];
 
         function redirecionarLoginImediato() {
             clearInterval(intervaloContagem);
@@ -740,6 +833,121 @@
             } finally {
                 btn.disabled = false;
                 btn.innerText = "Salvar Nova Senha";
+            }
+        }
+
+        /* ==========================================================================
+           REGISTRO DE OCORRÊNCIA (GESTOR) — CENTROS DE CUSTO FORA DE HCM / HB
+           ========================================================================== */
+        async function abrirModalRegistroOcorrenciaGestor() {
+            const modal = document.getElementById("modal-registro-ocorrencia-gestor");
+            if (!modal) return;
+
+            const form = document.getElementById("form-registro-ocorrencia-gestor");
+            if (form) form.reset();
+
+            if (window.innerWidth <= 920) {
+                document.getElementById("sidebar")?.classList.remove("open");
+                document.getElementById("sidebar-overlay")?.classList.remove("open");
+            }
+
+            const sel = document.getElementById("rog-select-cc");
+            if (sel) sel.innerHTML = '<option value="">Carregando Centros de Custo...</option>';
+            modal.style.display = "flex";
+
+            try {
+                const res = await fetch("/api/gestor/ccs-nao-mapeados", { cache: "no-store" });
+                const d = await res.json();
+                if (!d.sucesso) {
+                    mostrarToast(d.mensagem || "Erro ao carregar Centros de Custo.", true);
+                    return;
+                }
+                ccsNaoMapeadosGestorCache = d.centros_custo || [];
+                const inpData = document.getElementById("rog-data");
+                if (inpData && d.data_padrao) {
+                    inpData.value = d.data_padrao;
+                }
+                filtrarSelectCCsNaoMapeadosGestor();
+            } catch (_) {
+                mostrarToast("Erro de conexão ao carregar Centros de Custo.", true);
+            }
+        }
+
+        function fecharModalRegistroOcorrenciaGestor() {
+            const modal = document.getElementById("modal-registro-ocorrencia-gestor");
+            if (modal) modal.style.display = "none";
+        }
+
+        function filtrarSelectCCsNaoMapeadosGestor() {
+            const sel = document.getElementById("rog-select-cc");
+            if (!sel) return;
+            const termo = (document.getElementById("rog-filtro-cc")?.value || "").toLowerCase().trim();
+            const valorAtual = sel.value;
+
+            const filtrados = termo
+                ? ccsNaoMapeadosGestorCache.filter(cc => cc.label.toLowerCase().includes(termo))
+                : ccsNaoMapeadosGestorCache;
+
+            sel.innerHTML = '<option value="">Selecione o Centro de Custo...</option>' +
+                filtrados.map(cc => {
+                    const esc = String(cc.label || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+                    return `<option value="${esc}">${esc}</option>`;
+                }).join("");
+
+            if (valorAtual && filtrados.some(c => c.label === valorAtual)) {
+                sel.value = valorAtual;
+            }
+        }
+
+        async function salvarRegistroOcorrenciaGestor(e) {
+            e.preventDefault();
+            const ccLabel = (document.getElementById("rog-select-cc")?.value || "").trim();
+            const dataProg = (document.getElementById("rog-data")?.value || "").trim();
+            const turno = (document.getElementById("rog-turno")?.value || "DIURNO").trim().toUpperCase();
+            const relato = (document.getElementById("rog-relato")?.value || "").trim();
+
+            if (!ccLabel) {
+                mostrarToast("Selecione o Centro de Custo.", true);
+                return;
+            }
+            if (!dataProg) {
+                mostrarToast("Selecione a data da ocorrência.", true);
+                return;
+            }
+            if (relato.length < 5) {
+                mostrarToast("Descreva a ocorrência com pelo menos 5 caracteres.", true);
+                return;
+            }
+
+            const btn = document.getElementById("btn-salvar-rog");
+            btn.disabled = true;
+            btn.innerText = "Salvando...";
+
+            try {
+                const res = await fetch("/api/gestor/registro-ocorrencia", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({
+                        centro_custo_label: ccLabel,
+                        data_programacao: dataProg,
+                        turno,
+                        relato,
+                    }),
+                });
+                const d = await res.json();
+                mostrarToast(d.mensagem, !d.sucesso);
+                if (d.sucesso) {
+                    fecharModalRegistroOcorrenciaGestor();
+                    const secHist = document.getElementById("aba-historico-ocorrencias");
+                    if (secHist && secHist.classList.contains("active") && typeof carregarHistoricoOcorrenciasMapa === "function") {
+                        await carregarHistoricoOcorrenciasMapa();
+                    }
+                }
+            } catch (_) {
+                mostrarToast("Erro ao registrar ocorrência.", true);
+            } finally {
+                btn.disabled = false;
+                btn.innerText = "Salvar Ocorrência";
             }
         }
 
