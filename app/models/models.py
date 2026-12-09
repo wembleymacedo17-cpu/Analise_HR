@@ -94,6 +94,8 @@ class Usuario(Base):
     session_token = Column(String(64), nullable=True, index=True)
     ultimo_acesso_em = Column(DateTime(timezone=True), nullable=True)
     criado_em = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False)
+    perfil_id = Column(Integer, ForeignKey("perfis_acesso.id", ondelete="SET NULL"), nullable=True, index=True)
+    perfil_acesso = relationship("PerfilAcesso", back_populates="usuarios")
 
     colaborador = relationship("Colaborador")
     centros_custo = relationship("UsuarioCentroCusto", back_populates="usuario", cascade="all, delete-orphan")
@@ -129,6 +131,7 @@ class ConviteAcesso(Base):
     codigo_hash = Column(String(64), unique=True, nullable=False, index=True)
     colaborador_id = Column(Integer, ForeignKey("colaboradores.id", ondelete="RESTRICT"), nullable=False)
     email_destino = Column(String(150), nullable=False)
+    perfil_id = Column(Integer, ForeignKey("perfis_acesso.id", ondelete="SET NULL"), nullable=True)
     status = Column(String(20), default="DISPONIVEL", nullable=False)
     expira_em = Column(DateTime(timezone=True), nullable=False)
     criado_por_id = Column(Integer, ForeignKey("usuarios.id", ondelete="RESTRICT"), nullable=False)
@@ -136,6 +139,7 @@ class ConviteAcesso(Base):
     utilizado_em = Column(DateTime(timezone=True), nullable=True)
 
     colaborador = relationship("Colaborador")
+    perfil_acesso = relationship("PerfilAcesso")
     centros_custo = relationship("ConviteCentroCusto", back_populates="convite", cascade="all, delete-orphan")
 
 
@@ -539,3 +543,41 @@ class AgrupamentoAssistencialUnidade(Base):
         default=lambda: datetime.now(timezone.utc),
         nullable=False,
     )
+
+
+class PerfilAcesso(Base):
+    __tablename__ = "perfis_acesso"
+    __table_args__ = (
+        Index("ix_perfis_acesso_ativo_nome", "ativo", "nome"),
+    )
+
+    id = Column(Integer, primary_key=True)
+    codigo = Column(String(60), unique=True, nullable=False, index=True)
+    nome = Column(String(100), unique=True, nullable=False)
+    descricao = Column(String(255), nullable=True)
+    escopo_global = Column(Boolean, default=False, nullable=False)
+    is_superadmin = Column(Boolean, default=False, nullable=False)
+    is_sistema = Column(Boolean, default=False, nullable=False)
+    ativo = Column(Boolean, default=True, nullable=False)
+    criado_em = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False)
+    atualizado_em = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False)
+
+    permissoes = relationship(
+        "PerfilPermissao",
+        back_populates="perfil",
+        cascade="all, delete-orphan",
+    )
+    usuarios = relationship("Usuario", back_populates="perfil_acesso")
+
+
+class PerfilPermissao(Base):
+    __tablename__ = "perfil_permissoes"
+
+    perfil_id = Column(
+        Integer,
+        ForeignKey("perfis_acesso.id", ondelete="CASCADE"),
+        primary_key=True,
+    )
+    permissao_codigo = Column(String(60), primary_key=True)
+
+    perfil = relationship("PerfilAcesso", back_populates="permissoes")

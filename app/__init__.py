@@ -5,6 +5,12 @@ from werkzeug.middleware.proxy_fix import ProxyFix
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from app.services.cookie_service import CookieService
+from app.services.permissoes_service import (
+        carregar_contexto_permissoes_usuario,
+        tem_permissao,
+        tem_alguma_permissao,
+        usuario_tem_escopo_global,
+    )
 
 raiz_projeto = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
 env_path = os.path.join(raiz_projeto, '.env')
@@ -138,6 +144,20 @@ def create_app():
 
     from app.controllers.api_routes import api_bp
     app.register_blueprint(api_bp)
+
+
+    @app.before_request
+    def _injetar_permissoes_requisicao():
+        if "usuario_id" in session:
+            carregar_contexto_permissoes_usuario(get_db())
+
+    @app.context_processor
+    def _injetar_helpers_jinja_permissoes():
+        return {
+            "tem_perm": tem_permissao,
+            "tem_alguma_perm": tem_alguma_permissao,
+            "escopo_global_ativo": usuario_tem_escopo_global,
+        }
 
     return app
 

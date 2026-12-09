@@ -1,35 +1,127 @@
 <section id="aba-gestores" class="tab-content">
     <div class="panel">
-        <div class="panel-header">
-            <h2 class="panel-title">Gestão de Perfis</h2>
-            <div class="filters-row">
-                <input type="text" id="filtro-perfis" class="input-control" placeholder="Buscar crachá, nome ou perfil..." oninput="filtrarTabelaPerfis()">
-                <button type="button" class="btn btn-primary" onclick="carregarGestores()">Atualizar</button>
+        <div class="panel-header" style="border-bottom: 1px solid #e2e8f0; padding-bottom: 16px; margin-bottom: 18px;">
+            <div>
+                <h2 class="panel-title" style="margin-bottom: 4px;">Gestão de Perfis e Permissões</h2>
+                <div style="font-size: 0.8rem; color: #64748b;">
+                    Crie perfis personalizados marcando os botões permitidos e vincule aos usuários do sistema
+                </div>
+            </div>
+
+            <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+                <button type="button" id="btn-tab-gp-usuarios" class="btn btn-primary" onclick="alternarSubabaGestaoPerfis('USUARIOS')">
+                    Usuários Vinculados
+                </button>
+                <button type="button" id="btn-tab-gp-perfis" class="btn btn-outline" onclick="alternarSubabaGestaoPerfis('PERFIS')">
+                    Perfis Personalizados
+                </button>
             </div>
         </div>
-        <div class="table-wrapper">
-            <table>
-                <thead>
-                    <tr>
-                        <th style="width: 100px;">Crachá</th>
-                        <th>Usuário</th>
-                        <th style="width: 110px;">Perfil</th>
-                        <th>Centros de Custo</th>
-                        <th style="width: 120px;">Status</th>
-                        <th style="width: 140px; text-align: right;">Ações</th>
-                    </tr>
-                </thead>
-                <tbody id="tbody-gestores">
-                    <tr><td colspan="6" style="text-align:center; color:#64748b;">Carregando perfis...</td></tr>
-                </tbody>
-            </table>
+
+        <div id="gp-pane-usuarios">
+            <div class="filters-row" style="justify-content: space-between; margin-bottom: 14px;">
+                <input type="text" id="filtro-perfis" class="input-control" style="min-width: 280px;" placeholder="Buscar crachá, nome, perfil ou setor..." oninput="filtrarTabelaPerfis()">
+                <button type="button" id="btn-atualizar-perfis" class="btn btn-outline" onclick="carregarGestores()">Atualizar</button>
+            </div>
+
+            <div class="table-wrapper">
+                <table>
+                    <thead>
+                        <tr>
+                            <th style="width: 100px;">Crachá</th>
+                            <th>Usuário</th>
+                            <th style="width: 190px;">Perfil de Acesso</th>
+                            <th>Centros de Custo</th>
+                            <th style="width: 120px;">Status</th>
+                            <th style="width: 140px; text-align: right;">Ações</th>
+                        </tr>
+                    </thead>
+                    <tbody id="tbody-gestores">
+                        <tr><td colspan="6" style="text-align:center; color:#64748b;">Carregando usuários...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <div id="gp-pane-perfis" style="display:none;">
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:16px;">
+                <div style="font-size:0.84rem; color:#475569;">
+                    Cada perfil define quais <strong>botões/telas</strong> aparecem no menu e se o acesso é <strong>Global</strong> ou restrito aos <strong>Centros de Custo</strong> do usuário.
+                </div>
+                <button type="button" class="btn btn-success" onclick="abrirModalCriarOuEditarPerfilAcesso()">
+                    + Novo Perfil Personalizado
+                </button>
+            </div>
+
+            <div id="grid-perfis-personalizados" style="display:grid; grid-template-columns: repeat(auto-fill, minmax(310px, 1fr)); gap:14px;">
+                <div style="text-align:center; color:#64748b; padding:24px;">Carregando perfis...</div>
+            </div>
         </div>
     </div>
 </section>
 
-<!-- MODAL EDITAR CENTROS DE CUSTO -->
-<div id="modal-editar-cc" class="modal-backdrop">
-    <div class="modal-card modal-md">
+<div id="modal-crud-perfil-acesso" class="modal-backdrop" onclick="fecharModalPerfilAcesso()">
+    <div class="modal-card modal-lg" onclick="event.stopPropagation()">
+        <div class="modal-header">
+            <div>
+                <h3 id="modal-pa-titulo">Novo Perfil Personalizado</h3>
+                <div class="modal-info">Marque os botões e recursos que este perfil poderá acessar</div>
+            </div>
+            <button type="button" class="btn btn-secondary btn-sm" onclick="fecharModalPerfilAcesso()">Fechar</button>
+        </div>
+
+        <form onsubmit="salvarPerfilAcesso(event)" class="modal-body-scroll" style="display:flex; flex-direction:column; gap:16px;">
+            <input type="hidden" id="pa-id">
+
+            <div style="display:grid; grid-template-columns: 1.2fr 1.8fr; gap:12px;">
+                <div class="field-group" style="margin:0;">
+                    <label for="pa-nome">Nome do Perfil *</label>
+                    <input type="text" id="pa-nome" class="input-control" placeholder="Ex: Plantão Administrativo" required minlength="3">
+                </div>
+
+                <div class="field-group" style="margin:0;">
+                    <label for="pa-descricao">Descrição (opcional)</label>
+                    <input type="text" id="pa-descricao" class="input-control" placeholder="Ex: Acesso ao Mapa Assistencial, Solicitações HE e Ocorrências">
+                </div>
+            </div>
+
+            <div style="background:#f8fafc; border:1px solid #cbd5e1; border-radius:12px; padding:12px 14px; display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px;">
+                <div>
+                    <div style="font-size:0.84rem; font-weight:800; color:#0f172a;">Escopo de Setores / Centros de Custo</div>
+                    <div style="font-size:0.75rem; color:#64748b;">
+                        Se desmarcado, o usuário verá apenas os Centros de Custo vinculados ao seu cadastro.
+                    </div>
+                </div>
+                <label style="display:inline-flex; align-items:center; gap:8px; font-size:0.84rem; font-weight:800; color:#1e3a8a; cursor:pointer; background:#eff6ff; padding:8px 14px; border-radius:999px; border:1px solid #bfdbfe;">
+                    <input type="checkbox" id="pa-escopo-global" style="width:16px; height:16px; accent-color:#1d4ed8;">
+                    <span>Visão Global (Todos os Setores)</span>
+                </label>
+            </div>
+
+            <div>
+                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+                    <span style="font-size:0.84rem; font-weight:800; color:#0f172a;">
+                        Botões e Permissões Liberadas (<strong id="pa-contador-perms" style="color:#059669;">0</strong> selecionados)
+                    </span>
+                    <div style="display:flex; gap:6px;">
+                        <button type="button" class="btn btn-outline btn-sm" onclick="marcarTodasPermissoesPA(true)">Marcar Todos</button>
+                        <button type="button" class="btn btn-secondary btn-sm" onclick="marcarTodasPermissoesPA(false)">Desmarcar Todos</button>
+                    </div>
+                </div>
+
+                <div id="pa-grupos-permissoes" style="display:flex; flex-direction:column; gap:12px;"></div>
+            </div>
+
+            <div class="modal-actions">
+                <button type="button" class="btn btn-secondary" onclick="fecharModalPerfilAcesso()">Cancelar</button>
+                <button type="submit" id="btn-salvar-pa" class="btn btn-success">Salvar Perfil</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<div id="modal-editar-cc" class="modal-backdrop" onclick="fecharModalEditarCC()">
+    <div class="modal-card modal-md" onclick="event.stopPropagation()">
         <div class="modal-header">
             <div><h3>Editar Centros de Custo</h3><div class="modal-info" id="edit-cc-subtitulo">--</div></div>
             <button type="button" class="btn btn-secondary btn-sm" onclick="fecharModalEditarCC()">Fechar</button>
@@ -37,51 +129,46 @@
         <input type="hidden" id="edit-cc-usuario-id">
         <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:10px; flex-wrap:wrap;">
             <span style="font-size:0.82rem; font-weight:700;">Vinculados: <strong id="edit-cc-contador" style="color:var(--funfarme-blue);">0</strong></span>
-            <div style="display:flex; gap:6px;">
+            <div style="display:flex; gap:8px; flex-wrap:wrap;">
                 <input type="text" id="edit-cc-busca" class="input-control" style="padding:6px 10px; font-size:0.8rem;" placeholder="Buscar setor..." oninput="filtrarCheckboxesEditarCC()">
                 <button type="button" class="btn btn-secondary btn-sm" onclick="limparCheckboxesEditarCC()">Limpar</button>
             </div>
         </div>
         <div id="edit-cc-checklist" class="cc-checklist modal-body-scroll"></div>
-        <div class="modal-actions" style="justify-content: flex-end;">
+        <div class="modal-actions">
             <button type="button" class="btn btn-secondary" onclick="fecharModalEditarCC()">Cancelar</button>
             <button type="button" class="btn btn-success" id="btn-salvar-edit-cc" onclick="salvarEditarCC()">Salvar Setores</button>
         </div>
     </div>
 </div>
 
-<!-- MODAL EDITAR PRIVILÉGIOS -->
-<div id="modal-editar-privilegios" class="modal-backdrop">
-    <div class="modal-card">
-        <div class="modal-header"><div><h3>Editar Privilégios</h3><div class="modal-info" id="edit-priv-subtitulo">--</div></div></div>
-        <input type="hidden" id="edit-priv-usuario-id">
-        <input type="hidden" id="edit-priv-role-selecionado">
-        <div class="role-option-grid">
-            <div class="role-option-card" id="card-role-GESTOR" onclick="selecionarRoleCard('GESTOR')">
-                <div class="role-option-title"><span>GESTOR</span><span class="status-pill pill-gestor-badge">Operacional</span></div>
-                <p class="role-option-desc">Visualiza e analisa apenas as ocorrências dos Centros de Custo vinculados.</p>
-            </div>
-            <div class="role-option-card" id="card-role-ROOT" onclick="selecionarRoleCard('ROOT')">
-                <div class="role-option-title"><span>ROOT</span><span class="status-pill pill-utilizado">Admin Total</span></div>
-                <p class="role-option-desc">Acesso global a todos os setores, convites, gestão de perfis e cargas ETL.</p>
-            </div>
+<div id="modal-editar-privilegios" class="modal-backdrop" onclick="fecharModalEditarPrivilegios()">
+    <div class="modal-card modal-md" onclick="event.stopPropagation()">
+        <div class="modal-header">
+            <div><h3>Alterar Perfil de Acesso do Usuário</h3><div class="modal-info" id="edit-priv-subtitulo">--</div></div>
+            <button type="button" class="btn btn-secondary btn-sm" onclick="fecharModalEditarPrivilegios()">Fechar</button>
         </div>
-        <div class="modal-actions" style="justify-content: flex-end;">
+        <input type="hidden" id="edit-priv-usuario-id">
+        <input type="hidden" id="edit-priv-perfil-id-selecionado">
+        <div id="grid-selecao-perfil-usuario" style="display:grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap:10px; max-height:360px; overflow-y:auto; padding:4px;"></div>
+        <div class="modal-actions">
             <button type="button" class="btn btn-secondary" onclick="fecharModalEditarPrivilegios()">Cancelar</button>
-            <button type="button" class="btn btn-primary" id="btn-salvar-edit-priv" onclick="salvarEditarPrivilegios()">Salvar Privilégio</button>
+            <button type="button" class="btn btn-primary" id="btn-salvar-edit-priv" onclick="salvarEditarPrivilegios()">Salvar Perfil</button>
         </div>
     </div>
 </div>
 
-<!-- MODAL ALTERAR SENHA -->
-<div id="modal-editar-senha" class="modal-backdrop">
-    <div class="modal-card" style="max-width: 440px;">
-        <div class="modal-header"><div><h3>Alterar Senha</h3><div class="modal-info" id="edit-senha-subtitulo">--</div></div></div>
+<div id="modal-editar-senha" class="modal-backdrop" onclick="fecharModalEditarSenha()">
+    <div class="modal-card" style="max-width: 440px;" onclick="event.stopPropagation()">
+        <div class="modal-header">
+            <div><h3>Alterar Senha</h3><div class="modal-info" id="edit-senha-subtitulo">--</div></div>
+            <button type="button" class="btn btn-secondary btn-sm" onclick="fecharModalEditarSenha()">Fechar</button>
+        </div>
         <form id="form-editar-senha">
             <input type="hidden" id="edit-senha-usuario-id">
             <div class="field-group" style="margin-bottom: 14px;"><label for="edit-nova-senha">Nova Senha *</label><input type="password" id="edit-nova-senha" class="input-control" required minlength="6"></div>
             <div class="field-group"><label for="edit-confirma-senha">Confirmar Nova Senha *</label><input type="password" id="edit-confirma-senha" class="input-control" required minlength="6"></div>
-            <div class="modal-actions" style="justify-content: flex-end;">
+            <div class="modal-actions">
                 <button type="button" class="btn btn-secondary" onclick="fecharModalEditarSenha()">Cancelar</button>
                 <button type="submit" class="btn btn-success" id="btn-salvar-edit-senha">Salvar Senha</button>
             </div>
@@ -91,7 +178,27 @@
 
 <script>
     let listaPerfisCache = [];
+    let perfisAcessoDetalhadosCache = [];
+    let catalogoPermissoesCache = [];
     let usuarioLogadoId = null;
+
+    function _normalizarTextoPerfis(str) {
+        return String(str || "")
+            .normalize("NFD")
+            .replace(/[\u0300-\u036f]/g, "")
+            .toLowerCase()
+            .replace(/\s+/g, " ")
+            .trim();
+    }
+
+    function _escHtmlGP(texto) {
+        return String(texto ?? "")
+            .replace(/&/g, "&amp;")
+            .replace(/</g, "&lt;")
+            .replace(/>/g, "&gt;")
+            .replace(/"/g, "&quot;")
+            .replace(/'/g, "&#39;");
+    }
 
     document.addEventListener("click", (e) => {
         if (!e.target.closest(".perfil-action-menu")) fecharTodosMenusPerfil();
@@ -99,17 +206,270 @@
     window.addEventListener("scroll", fecharTodosMenusPerfil, true);
     window.addEventListener("resize", fecharTodosMenusPerfil);
 
+    function alternarSubabaGestaoPerfis(aba) {
+        const isUsuarios = aba === "USUARIOS";
+        document.getElementById("gp-pane-usuarios").style.display = isUsuarios ? "block" : "none";
+        document.getElementById("gp-pane-perfis").style.display = isUsuarios ? "none" : "block";
+
+        const btnU = document.getElementById("btn-tab-gp-usuarios");
+        const btnP = document.getElementById("btn-tab-gp-perfis");
+        if (btnU) btnU.className = isUsuarios ? "btn btn-primary" : "btn btn-outline";
+        if (btnP) btnP.className = !isUsuarios ? "btn btn-primary" : "btn btn-outline";
+
+        if (!isUsuarios) {
+            carregarPerfisPersonalizados();
+        }
+    }
+
     async function carregarGestores() {
         const tbody = document.getElementById("tbody-gestores");
         if (!tbody) return;
-        const res = await fetch("/api/gestores");
-        const data = await res.json();
-        if (data.sucesso) { listaPerfisCache = data.gestores; usuarioLogadoId = data.usuario_logado_id; filtrarTabelaPerfis(); }
+
+        const btn = document.getElementById("btn-atualizar-perfis");
+        if (btn) {
+            btn.disabled = true;
+            btn.innerText = "Atualizando...";
+        }
+
+        try {
+            const [resG, resP] = await Promise.all([
+                fetch("/api/gestores", { cache: "no-store" }),
+                fetch("/api/root/perfis-acesso", { cache: "no-store" })
+            ]);
+            const data = await resG.json();
+            const dataP = await resP.json();
+
+            if (dataP.sucesso) {
+                perfisAcessoDetalhadosCache = dataP.perfis || [];
+                catalogoPermissoesCache = dataP.catalogo_permissoes || [];
+            }
+
+            if (data.sucesso) {
+                listaPerfisCache = data.gestores || [];
+                usuarioLogadoId = data.usuario_logado_id;
+                filtrarTabelaPerfis();
+            }
+        } finally {
+            if (btn) {
+                btn.disabled = false;
+                btn.innerText = "Atualizar";
+            }
+        }
+    }
+
+    async function carregarPerfisPersonalizados() {
+        const grid = document.getElementById("grid-perfis-personalizados");
+        if (!grid) return;
+
+        try {
+            const res = await fetch("/api/root/perfis-acesso", { cache: "no-store" });
+            const d = await res.json();
+            if (!d.sucesso) {
+                grid.innerHTML = `<div style="color:#dc2626; padding:16px;">${_escHtmlGP(d.mensagem)}</div>`;
+                return;
+            }
+            perfisAcessoDetalhadosCache = d.perfis || [];
+            catalogoPermissoesCache = d.catalogo_permissoes || [];
+            renderizarCardsPerfisPersonalizados();
+        } catch (_) {
+            grid.innerHTML = '<div style="color:#dc2626; padding:16px;">Erro ao carregar perfis personalizados.</div>';
+        }
+    }
+
+    function renderizarCardsPerfisPersonalizados() {
+        const grid = document.getElementById("grid-perfis-personalizados");
+        if (!grid) return;
+
+        const mapaNomesPerms = {};
+        catalogoPermissoesCache.forEach(g => {
+            (g.itens || []).forEach(it => { mapaNomesPerms[it.codigo] = it.nome; });
+        });
+
+        grid.innerHTML = perfisAcessoDetalhadosCache.map(p => {
+            const badgeTipo = p.is_superadmin
+                ? '<span class="status-pill pill-utilizado">Superadmin</span>'
+                : (p.is_sistema
+                    ? '<span class="status-pill pill-gestor-badge">Padrão Sistema</span>'
+                    : '<span class="status-pill pill-analisada">Personalizado</span>');
+
+            const badgeEscopo = p.escopo_global
+                ? '<span style="font-size:0.72rem; font-weight:700; color:#1e40af; background:#eff6ff; border:1px solid #bfdbfe; padding:2px 8px; border-radius:999px;">Todos os Setores</span>'
+                : '<span style="font-size:0.72rem; font-weight:700; color:#475569; background:#f1f5f9; border:1px solid #cbd5e1; padding:2px 8px; border-radius:999px;">Por Centro de Custo</span>';
+
+            const chipsPerms = p.is_superadmin
+                ? '<span style="font-size:0.76rem; color:#1e40af; font-weight:700;">Acesso irrestrito a todos os botões e configurações.</span>'
+                : (p.permissoes || []).map(cod => `
+                    <span style="font-size:0.71rem; font-weight:700; color:#0f172a; background:#f8fafc; border:1px solid #cbd5e1; padding:3px 8px; border-radius:8px;">
+                        ✓ ${_escHtmlGP(mapaNomesPerms[cod] || cod)}
+                    </span>
+                `).join("");
+
+            const acoesHtml = p.is_superadmin
+                ? '<span style="font-size:0.74rem; color:#64748b; font-style:italic;">Protegido pelo sistema</span>'
+                : `
+                    <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                        <button type="button" class="btn btn-outline btn-sm" onclick="abrirModalCriarOuEditarPerfilAcesso(${p.id})">Editar Botões</button>
+                        ${p.is_sistema ? "" : `<button type="button" class="btn btn-danger btn-sm" onclick="excluirPerfilAcesso(${p.id}, '${_escHtmlGP(p.nome)}')">Excluir</button>`}
+                    </div>
+                `;
+
+            return `
+                <div style="background:#ffffff; border:1.5px solid #dbe4f0; border-radius:16px; padding:16px 18px; display:flex; flex-direction:column; justify-content:space-between; gap:12px;">
+                    <div>
+                        <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:6px;">
+                            <strong style="font-size:0.98rem; color:#0f172a;">${_escHtmlGP(p.nome)}</strong>
+                            ${badgeTipo}
+                        </div>
+                        <div style="font-size:0.78rem; color:#64748b; margin-bottom:10px; line-height:1.4;">
+                            ${_escHtmlGP(p.descricao || "Sem descrição.")}
+                        </div>
+                        <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap; margin-bottom:10px;">
+                            ${badgeEscopo}
+                            <span style="font-size:0.72rem; font-weight:700; color:#059669;">${p.qtd_usuarios} usuário(s)</span>
+                        </div>
+                        <div style="display:flex; flex-wrap:wrap; gap:5px; max-height:140px; overflow-y:auto;">
+                            ${chipsPerms}
+                        </div>
+                    </div>
+
+                    <div style="padding-top:10px; border-top:1px solid #f1f5f9; display:flex; justify-content:flex-end;">
+                        ${acoesHtml}
+                    </div>
+                </div>
+            `;
+        }).join("");
+    }
+
+    function abrirModalCriarOuEditarPerfilAcesso(perfilId = null) {
+        const inpId = document.getElementById("pa-id");
+        const inpNome = document.getElementById("pa-nome");
+        const inpDesc = document.getElementById("pa-descricao");
+        const chkGlobal = document.getElementById("pa-escopo-global");
+        const titulo = document.getElementById("modal-pa-titulo");
+
+        let permsMarcadas = new Set();
+
+        if (perfilId) {
+            const p = perfisAcessoDetalhadosCache.find(x => x.id === perfilId);
+            if (!p || p.is_superadmin) return;
+            inpId.value = p.id;
+            inpNome.value = p.nome;
+            inpNome.disabled = Boolean(p.is_sistema);
+            inpDesc.value = p.descricao || "";
+            chkGlobal.checked = Boolean(p.escopo_global);
+            permsMarcadas = new Set(p.permissoes || []);
+            titulo.innerText = `Editar Perfil: ${p.nome}`;
+        } else {
+            inpId.value = "";
+            inpNome.value = "";
+            inpNome.disabled = false;
+            inpDesc.value = "";
+            chkGlobal.checked = false;
+            titulo.innerText = "Novo Perfil Personalizado";
+        }
+
+        const container = document.getElementById("pa-grupos-permissoes");
+        container.innerHTML = catalogoPermissoesCache.map(grp => `
+            <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:12px; padding:12px 14px;">
+                <div style="font-size:0.75rem; font-weight:800; text-transform:uppercase; letter-spacing:0.04em; color:#1e3a8a; margin-bottom:8px;">
+                    ${_escHtmlGP(grp.grupo)}
+                </div>
+                <div style="display:grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap:8px;">
+                    ${(grp.itens || []).map(item => `
+                        <label style="display:flex; align-items:flex-start; gap:9px; background:#ffffff; border:1px solid #cbd5e1; border-radius:10px; padding:9px 11px; cursor:pointer;">
+                            <input type="checkbox" name="pa_perm_check" value="${_escHtmlGP(item.codigo)}" ${permsMarcadas.has(item.codigo) ? "checked" : ""} onchange="atualizarContadorPermissoesPA()" style="margin-top:2px; width:16px; height:16px; accent-color:#059669;">
+                            <div>
+                                <div style="font-size:0.81rem; font-weight:800; color:#0f172a;">${_escHtmlGP(item.nome)}</div>
+                                <div style="font-size:0.72rem; color:#64748b; line-height:1.35; margin-top:2px;">${_escHtmlGP(item.descricao)}</div>
+                            </div>
+                        </label>
+                    `).join("")}
+                </div>
+            </div>
+        `).join("");
+
+        atualizarContadorPermissoesPA();
+        document.getElementById("modal-crud-perfil-acesso").style.display = "flex";
+    }
+
+    function fecharModalPerfilAcesso() {
+        document.getElementById("modal-crud-perfil-acesso").style.display = "none";
+    }
+
+    function marcarTodasPermissoesPA(marcar) {
+        document.querySelectorAll('input[name="pa_perm_check"]').forEach(cb => { cb.checked = marcar; });
+        atualizarContadorPermissoesPA();
+    }
+
+    function atualizarContadorPermissoesPA() {
+        const total = document.querySelectorAll('input[name="pa_perm_check"]:checked').length;
+        const el = document.getElementById("pa-contador-perms");
+        if (el) el.innerText = total;
+    }
+
+    async function salvarPerfilAcesso(e) {
+        e.preventDefault();
+        const id = document.getElementById("pa-id").value;
+        const nome = document.getElementById("pa-nome").value.trim();
+        const descricao = document.getElementById("pa-descricao").value.trim();
+        const escopo_global = document.getElementById("pa-escopo-global").checked;
+        const permissoes = Array.from(document.querySelectorAll('input[name="pa_perm_check"]:checked')).map(cb => cb.value);
+
+        if (!permissoes.length) {
+            mostrarToast("Marque pelo menos um botão/permissão para este perfil.", true);
+            return;
+        }
+
+        const btn = document.getElementById("btn-salvar-pa");
+        btn.disabled = true;
+        btn.innerText = "Salvando...";
+
+        try {
+            const url = id ? `/api/root/perfis-acesso/${id}` : "/api/root/perfis-acesso";
+            const method = id ? "PUT" : "POST";
+            const res = await fetch(url, {
+                method,
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ nome, descricao, escopo_global, permissoes }),
+            });
+            const d = await res.json();
+            mostrarToast(d.mensagem, !d.sucesso);
+            if (d.sucesso) {
+                fecharModalPerfilAcesso();
+                await carregarPerfisPersonalizados();
+                await carregarGestores();
+            }
+        } finally {
+            btn.disabled = false;
+            btn.innerText = "Salvar Perfil";
+        }
+    }
+
+    function excluirPerfilAcesso(perfilId, nome) {
+        abrirModalConfirmacao({
+            titulo: "Excluir Perfil Personalizado",
+            mensagem: `Deseja excluir permanentemente o perfil <strong>${nome}</strong>?`,
+            textoBotao: "Sim, Excluir",
+            onConfirm: async () => {
+                const res = await fetch(`/api/root/perfis-acesso/${perfilId}`, { method: "DELETE" });
+                const d = await res.json();
+                mostrarToast(d.mensagem, !d.sucesso);
+                if (d.sucesso) {
+                    await carregarPerfisPersonalizados();
+                    await carregarGestores();
+                }
+            }
+        });
     }
 
     function filtrarTabelaPerfis() {
-        const termo = (document.getElementById("filtro-perfis")?.value || "").toLowerCase().trim();
-        renderizarTabelaPerfis(listaPerfisCache.filter(g => g.cracha.toLowerCase().includes(termo) || g.nome.toLowerCase().includes(termo) || g.role.toLowerCase().includes(termo) || g.centros_custo.join(" ").toLowerCase().includes(termo)));
+        const termo = _normalizarTextoPerfis(document.getElementById("filtro-perfis")?.value);
+        renderizarTabelaPerfis(listaPerfisCache.filter(g =>
+            _normalizarTextoPerfis(g.cracha).includes(termo) ||
+            _normalizarTextoPerfis(g.nome).includes(termo) ||
+            _normalizarTextoPerfis(g.perfil_nome || g.role).includes(termo) ||
+            _normalizarTextoPerfis(g.centros_custo.join(" ")).includes(termo)
+        ));
     }
 
     function fecharTodosMenusPerfil() {
@@ -125,8 +485,8 @@
         if (estavaAberto) return;
         alvo.classList.add("open");
         const rect = botao.getBoundingClientRect();
-        const menuWidth = Math.max(alvo.offsetWidth || 215, 215);
-        const menuHeight = alvo.offsetHeight || 155;
+        const menuWidth = Math.max(alvo.offsetWidth || 225, 225);
+        const menuHeight = alvo.offsetHeight || 175;
         let left = Math.min(Math.max(12, rect.right - menuWidth), window.innerWidth - menuWidth - 12);
         let top = rect.bottom + 6;
         if (top + menuHeight > window.innerHeight - 12) top = Math.max(12, rect.top - menuHeight - 6);
@@ -136,27 +496,48 @@
 
     function renderizarTabelaPerfis(lista) {
         const tbody = document.getElementById("tbody-gestores");
-        if (!lista.length) { tbody.innerHTML = '<tr><td colspan="6" style="text-align:center;">Nenhum perfil encontrado.</td></tr>'; return; }
+        if (!lista.length) {
+            tbody.innerHTML = '<tr><td colspan="6" style="text-align:center;">Nenhum usuário encontrado.</td></tr>';
+            return;
+        }
         tbody.innerHTML = lista.map(g => {
-            const isRoot = g.role === "ROOT";
+            const isSuper = Boolean(g.is_superadmin || g.role === "ROOT");
             const isSelf = g.id === usuarioLogadoId;
-            const itemCC = isRoot ? "" : `<button type="button" class="dropdown-item" onclick="fecharTodosMenusPerfil(); abrirModalEditarCC(${g.id})">Editar Centros de Custo</button>`;
+            const roleBadge = isSuper
+                ? `<span class="status-pill pill-utilizado">${_escHtmlGP(g.perfil_nome || "ROOT")}</span>`
+                : `<span class="status-pill pill-gestor-badge">${_escHtmlGP(g.perfil_nome || g.role)}</span>`;
+            const statusBadge = g.ativo
+                ? '<span class="status-pill pill-analisada">Ativo</span>'
+                : '<span class="status-pill pill-expirado">Bloqueado</span>';
+
+            let ccsTxt = "";
+            if (isSuper) {
+                ccsTxt = '<span style="color:#1e40af; font-weight:700; font-size:0.78rem;">Acesso Global Irrestrito</span>';
+            } else if (g.escopo_global) {
+                ccsTxt = '<span style="color:#059669; font-weight:700; font-size:0.78rem;">Visão Global (Todos Setores)</span>';
+            } else {
+                ccsTxt = g.centros_custo.length ? _escHtmlGP(g.centros_custo.join(", ")) : '<span style="color:#94a3b8;">Nenhum vinculado</span>';
+            }
+
+            const bloquearItem = isSelf
+                ? ""
+                : `<button type="button" class="dropdown-item ${g.ativo ? "item-danger" : "item-success"}" onclick="fecharTodosMenusPerfil(); alternarGestor(${g.id})">${g.ativo ? "Bloquear Acesso" : "Ativar Acesso"}</button>`;
+
             return `
                 <tr>
-                    <td><strong>${g.cracha}</strong></td>
-                    <td>${g.nome}</td>
-                    <td><span class="status-pill ${isRoot ? "pill-utilizado" : "pill-gestor-badge"}">${g.role}</span></td>
-                    <td>${isRoot ? '<span style="color:#64748b; font-style:italic;">Acesso Global</span>' : (g.centros_custo.join(", ") || "Nenhum")}</td>
-                    <td><span class="status-pill ${g.ativo ? "pill-ativo" : "pill-inativo"}">${g.ativo ? "ATIVO" : "BLOQUEADO"}</span></td>
-                    <td style="text-align: right;">
+                    <td><strong>${_escHtmlGP(g.cracha)}</strong></td>
+                    <td>${_escHtmlGP(g.nome)}</td>
+                    <td>${roleBadge}</td>
+                    <td>${ccsTxt}</td>
+                    <td>${statusBadge}</td>
+                    <td style="text-align:right;">
                         <div class="perfil-action-menu">
                             <button type="button" class="btn-gerenciar-perfil" onclick="toggleMenuPerfil(event, ${g.id})"><span>Gerenciar</span> ▾</button>
                             <div id="menu-perfil-${g.id}" class="perfil-dropdown">
-                                ${itemCC}
-                                <button type="button" class="dropdown-item" onclick="fecharTodosMenusPerfil(); abrirModalEditarPrivilegios(${g.id})" ${isSelf ? "disabled" : ""}>Editar Privilégios</button>
+                                ${isSuper ? "" : `<button type="button" class="dropdown-item" onclick="fecharTodosMenusPerfil(); abrirModalEditarCC(${g.id})">Editar Centros de Custo</button>`}
+                                <button type="button" class="dropdown-item" onclick="fecharTodosMenusPerfil(); abrirModalEditarPrivilegios(${g.id})" ${isSelf ? "disabled" : ""}>Alterar Perfil de Acesso</button>
                                 <button type="button" class="dropdown-item" onclick="fecharTodosMenusPerfil(); abrirModalEditarSenha(${g.id})">Alterar Senha</button>
-                                <div class="dropdown-divider"></div>
-                                <button type="button" class="dropdown-item ${g.ativo ? "item-danger" : "item-success"}" onclick="fecharTodosMenusPerfil(); alternarGestor(${g.id})" ${isSelf ? "disabled" : ""}>${g.ativo ? "Bloquear Acesso" : "Ativar Acesso"}</button>
+                                ${bloquearItem}
                             </div>
                         </div>
                     </td>
@@ -166,46 +547,167 @@
     }
 
     async function abrirModalEditarCC(id) {
-        const u = listaPerfisCache.find(x => x.id === id); if (!u || u.role === "ROOT") return;
+        const u = listaPerfisCache.find(x => x.id === id);
+        if (!u) return;
         document.getElementById("edit-cc-usuario-id").value = u.id;
         document.getElementById("edit-cc-subtitulo").innerText = `${u.cracha} — ${u.nome}`;
         document.getElementById("edit-cc-busca").value = "";
+        const ccs = await garantirCCsCarregados();
+        const vinculadosSet = new Set(u.centros_custo_ids || []);
+        const box = document.getElementById("edit-cc-checklist");
+        box.innerHTML = ccs.map(cc => {
+            const checked = vinculadosSet.has(cc.id) ? "checked" : "";
+            return `<label class="cc-item" data-texto="${_normalizarTextoPerfis(`${cc.codigo_cc} ${cc.nome}`)}"><input type="checkbox" name="edit_ccs_selecionados" value="${cc.id}" ${checked} onchange="atualizarContadorEditarCC()"><span><strong>${cc.codigo_cc}</strong> - ${cc.nome}</span></label>`;
+        }).join("");
+        atualizarContadorEditarCC();
         document.getElementById("modal-editar-cc").style.display = "flex";
-        const ccs = await garantirCCsCarregados(); const setV = new Set(u.centros_custo_ids || []);
-        document.getElementById("edit-cc-checklist").innerHTML = ccs.map(cc => `<label class="cc-item" data-texto="${cc.codigo_cc.toLowerCase()} ${cc.nome.toLowerCase()}"><input type="checkbox" name="edit_ccs_checks" value="${cc.id}" ${setV.has(cc.id) ? "checked" : ""} onchange="atualizarContadorEditarCC()"><span><strong>${cc.codigo_cc}</strong> - ${cc.nome}</span></label>`).join("");
+    }
+
+    function fecharModalEditarCC() { document.getElementById("modal-editar-cc").style.display = "none"; }
+    function atualizarContadorEditarCC() {
+        const lbl = document.getElementById("edit-cc-contador");
+        if (lbl) lbl.innerText = document.querySelectorAll('input[name="edit_ccs_selecionados"]:checked').length;
+    }
+    function filtrarCheckboxesEditarCC() {
+        const t = _normalizarTextoPerfis(document.getElementById("edit-cc-busca").value);
+        document.querySelectorAll("#edit-cc-checklist .cc-item").forEach(el => {
+            el.style.display = el.dataset.texto.includes(t) ? "flex" : "none";
+        });
+    }
+    function limparCheckboxesEditarCC() {
+        document.querySelectorAll('input[name="edit_ccs_selecionados"]').forEach(cb => cb.checked = false);
         atualizarContadorEditarCC();
     }
-    function fecharModalEditarCC() { document.getElementById("modal-editar-cc").style.display = "none"; }
-    function filtrarCheckboxesEditarCC() { const t = document.getElementById("edit-cc-busca").value.toLowerCase().trim(); document.querySelectorAll("#edit-cc-checklist .cc-item").forEach(el => el.style.display = el.dataset.texto.includes(t) ? "flex" : "none"); }
-    function limparCheckboxesEditarCC() { document.querySelectorAll('input[name="edit_ccs_checks"]').forEach(cb => cb.checked = false); atualizarContadorEditarCC(); }
-    function atualizarContadorEditarCC() { document.getElementById("edit-cc-contador").innerText = document.querySelectorAll('input[name="edit_ccs_checks"]:checked').length; }
+
     async function salvarEditarCC() {
         const id = document.getElementById("edit-cc-usuario-id").value;
-        const ccsIds = Array.from(document.querySelectorAll('input[name="edit_ccs_checks"]:checked')).map(cb => parseInt(cb.value));
-        const res = await fetch(`/api/gestores/${id}/centros-custo`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ centros_custo_ids: ccsIds }) });
-        const d = await res.json(); mostrarToast(d.mensagem, !d.sucesso); if (d.sucesso) { fecharModalEditarCC(); carregarGestores(); }
+        const ccsIds = Array.from(document.querySelectorAll('input[name="edit_ccs_selecionados"]:checked')).map(cb => parseInt(cb.value, 10));
+        const btn = document.getElementById("btn-salvar-edit-cc");
+        btn.disabled = true;
+        btn.innerText = "Salvando...";
+        try {
+            const res = await fetch(`/api/gestores/${id}/centros-custo`, {
+                method: "PUT",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ centros_custo_ids: ccsIds })
+            });
+            const d = await res.json();
+            mostrarToast(d.mensagem, !d.sucesso);
+            if (d.sucesso) {
+                fecharModalEditarCC();
+                carregarGestores();
+            }
+        } finally {
+            btn.disabled = false;
+            btn.innerText = "Salvar Setores";
+        }
     }
 
-    function abrirModalEditarPrivilegios(id) { const u = listaPerfisCache.find(x => x.id === id); if (!u) return; document.getElementById("edit-priv-usuario-id").value = u.id; document.getElementById("edit-priv-subtitulo").innerText = `${u.cracha} — ${u.nome}`; selecionarRoleCard(u.role); document.getElementById("modal-editar-privilegios").style.display = "flex"; }
-    function fecharModalEditarPrivilegios() { document.getElementById("modal-editar-privilegios").style.display = "none"; }
-    function selecionarRoleCard(r) { document.getElementById("edit-priv-role-selecionado").value = r; document.getElementById("card-role-GESTOR").classList.toggle("selected", r === "GESTOR"); document.getElementById("card-role-ROOT").classList.toggle("selected", r === "ROOT"); }
-    async function salvarEditarPrivilegios() { const id = document.getElementById("edit-priv-usuario-id").value; const role = document.getElementById("edit-priv-role-selecionado").value; const res = await fetch(`/api/gestores/${id}/privilegios`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ role }) }); const d = await res.json(); mostrarToast(d.mensagem, !d.sucesso); if (d.sucesso) { fecharModalEditarPrivilegios(); carregarGestores(); carregarMetricasRoot(); } }
+    function abrirModalEditarPrivilegios(id) {
+        const u = listaPerfisCache.find(x => x.id === id);
+        if (!u) return;
+        document.getElementById("edit-priv-usuario-id").value = u.id;
+        document.getElementById("edit-priv-subtitulo").innerText = `${u.cracha} — ${u.nome}`;
 
-    function abrirModalEditarSenha(id) { const u = listaPerfisCache.find(x => x.id === id); if (!u) return; document.getElementById("form-editar-senha").reset(); document.getElementById("edit-senha-usuario-id").value = u.id; document.getElementById("edit-senha-subtitulo").innerText = `${u.cracha} — ${u.nome}`; document.getElementById("modal-editar-senha").style.display = "flex"; }
+        const grid = document.getElementById("grid-selecao-perfil-usuario");
+        grid.innerHTML = perfisAcessoDetalhadosCache.map(p => `
+            <div class="role-option-card" id="card-perfil-opt-${p.id}" tabindex="0" role="button" onclick="selecionarPerfilUsuarioCard(${p.id})">
+                <div class="role-option-title">
+                    <span>${_escHtmlGP(p.nome)}</span>
+                    <span class="status-pill ${p.is_superadmin ? "pill-utilizado" : "pill-gestor-badge"}">${p.is_superadmin ? "Admin" : `${(p.permissoes || []).length} botões`}</span>
+                </div>
+                <p class="role-option-desc">${_escHtmlGP(p.descricao || (p.escopo_global ? "Visão global de todos os setores." : "Restrito aos Centros de Custo vinculados."))}</p>
+            </div>
+        `).join("");
+
+        const inicialId = u.perfil_id || (perfisAcessoDetalhadosCache.find(p => p.codigo === u.role)?.id) || "";
+        selecionarPerfilUsuarioCard(inicialId);
+        document.getElementById("modal-editar-privilegios").style.display = "flex";
+    }
+
+    function fecharModalEditarPrivilegios() { document.getElementById("modal-editar-privilegios").style.display = "none"; }
+
+    function selecionarPerfilUsuarioCard(perfilId) {
+        document.getElementById("edit-priv-perfil-id-selecionado").value = perfilId;
+        document.querySelectorAll("#grid-selecao-perfil-usuario .role-option-card").forEach(el => {
+            el.classList.toggle("selected", el.id === `card-perfil-opt-${perfilId}`);
+        });
+    }
+
+    async function salvarEditarPrivilegios() {
+        const id = document.getElementById("edit-priv-usuario-id").value;
+        const perfil_id = document.getElementById("edit-priv-perfil-id-selecionado").value;
+        if (!perfil_id) {
+            mostrarToast("Selecione um perfil de acesso.", true);
+            return;
+        }
+        const btn = document.getElementById("btn-salvar-edit-priv");
+        btn.disabled = true;
+        btn.innerText = "Salvando...";
+        try {
+            const res = await fetch(`/api/gestores/${id}/privilegios`, {
+                method: "PUT",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ perfil_id: parseInt(perfil_id, 10) })
+            });
+            const d = await res.json();
+            mostrarToast(d.mensagem, !d.sucesso);
+            if (d.sucesso) {
+                fecharModalEditarPrivilegios();
+                carregarGestores();
+                carregarMetricasRoot();
+            }
+        } finally {
+            btn.disabled = false;
+            btn.innerText = "Salvar Perfil";
+        }
+    }
+
+    function abrirModalEditarSenha(id) {
+        const u = listaPerfisCache.find(x => x.id === id);
+        if (!u) return;
+        document.getElementById("form-editar-senha").reset();
+        document.getElementById("edit-senha-usuario-id").value = u.id;
+        document.getElementById("edit-senha-subtitulo").innerText = `${u.cracha} — ${u.nome}`;
+        document.getElementById("modal-editar-senha").style.display = "flex";
+        setTimeout(() => document.getElementById("edit-nova-senha")?.focus(), 60);
+    }
+
     function fecharModalEditarSenha() { document.getElementById("modal-editar-senha").style.display = "none"; }
+
     document.getElementById("form-editar-senha")?.addEventListener("submit", async (e) => {
         e.preventDefault();
         const id = document.getElementById("edit-senha-usuario-id").value;
         const nova_senha = document.getElementById("edit-nova-senha").value;
-        if (nova_senha !== document.getElementById("edit-confirma-senha").value) { mostrarToast("As senhas não conferem.", true); return; }
-        const res = await fetch(`/api/gestores/${id}/senha`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ nova_senha }) });
-        const d = await res.json(); mostrarToast(d.mensagem, !d.sucesso); if (d.sucesso) fecharModalEditarSenha();
+        if (nova_senha !== document.getElementById("edit-confirma-senha").value) {
+            mostrarToast("As senhas não conferem.", true);
+            return;
+        }
+        const btn = document.getElementById("btn-salvar-edit-senha");
+        btn.disabled = true;
+        btn.innerText = "Salvando...";
+        try {
+            const res = await fetch(`/api/gestores/${id}/senha`, {
+                method: "PUT",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ nova_senha })
+            });
+            const d = await res.json();
+            mostrarToast(d.mensagem, !d.sucesso);
+            if (d.sucesso) fecharModalEditarSenha();
+        } finally {
+            btn.disabled = false;
+            btn.innerText = "Salvar Senha";
+        }
     });
 
     async function alternarGestor(id) {
         const res = await fetch(`/api/gestores/${id}/alternar-status`, { method: "PUT" });
         const d = await res.json();
         mostrarToast(d.mensagem, !d.sucesso);
-        if (d.sucesso) { carregarGestores(); carregarMetricasRoot(); }
+        if (d.sucesso) {
+            carregarGestores();
+            carregarMetricasRoot();
+        }
     }
 </script>

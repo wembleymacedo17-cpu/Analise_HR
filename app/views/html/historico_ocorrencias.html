@@ -1,4 +1,4 @@
-{% if perfil in ('ROOT', 'GESTOR') %}
+{% if tem_perm('historico_ocorrencias') %}
 <section id="aba-historico-ocorrencias" class="tab-content">
     <div class="hist-ocorr-panel">
         <div class="hist-ocorr-header">
@@ -20,8 +20,8 @@
             </div>
 
             <div class="hist-ocorr-filters">
-                {% if perfil == 'GESTOR' %}
-                <button type="button" class="btn btn-primary btn-sm" onclick="abrirModalRegistroOcorrenciaGestor()">
+                {% if tem_perm('ocorrencia_cc_externo') %}
+                <button type="button" class="btn btn-primary btn-sm" onclick="abrirModalRegistroOcorrenciaRoot()">
                     + Nova Ocorrência (CC Não HCM/HB)
                 </button>
                 {% endif %}
@@ -181,7 +181,7 @@
         grid.innerHTML = '<div class="hist-ocorr-loading">Carregando histórico de ocorrências...</div>';
 
         try {
-            const res = await fetch("/api/historico-ocorrencias", { cache: "no-store" });
+            const res = await fetch("/api/root/historico-ocorrencias", { cache: "no-store" });
             const d = await res.json();
             if (!d.sucesso) {
                 grid.innerHTML = `

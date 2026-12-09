@@ -10,6 +10,18 @@ from app import get_db
 import unicodedata
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
+from app.services.permissoes_service import (
+    CATALOGO_PERMISSOES,
+    CODIGOS_PERMISSOES_VALIDOS,
+    gerar_codigo_perfil,
+    garantir_perfis_sistema,
+    tem_permissao,
+    tem_alguma_permissao,
+    usuario_tem_escopo_global,
+    requer_permissao,
+)
+
+
 # ---------------------------------------------------------------------------------------------------------------------
 from app.models.models import (
     Colaborador, CentroCusto, Cargo, Usuario, UsuarioCentroCusto,
@@ -17,7 +29,8 @@ from app.models.models import (
     LogEnvioEmail, HistoricoAnaliseDesfeita,
     CensoInternacaoUnidade, ProgramacaoAssistencial, RemanejamentoAssistencial, LeitoFisicoUnidade,
     CoordenadorSupervisor, MapaAssistencialUnidadeConfig, OcorrenciaCondutaAssistencial,
-    CondutaAssistencialCatalogo, AgrupamentoAssistencialUnidade, SolicitacaoHoraExtra
+    CondutaAssistencialCatalogo, AgrupamentoAssistencialUnidade, SolicitacaoHoraExtra,
+    PerfilAcesso, PerfilPermissao
 )
 # ---------------------------------------------------------------------------------------------------------------------
 from app.services.etl_estrutura import ETLEstruturaSenior
@@ -155,6 +168,7 @@ def primeiro_acesso_api():
 
     db = get_db()
     try:
+        perfis_sys = garantir_perfis_sistema(db)
         codigo_hash = hashlib.sha256(codigo_raw.encode('utf-8')).hexdigest()
         agora = datetime.now(timezone.utc)
 
@@ -178,18 +192,32 @@ def primeiro_acesso_api():
             db.rollback()
             return jsonify({'sucesso': False, 'mensagem': 'O CPF informado não corresponde ao titular do convite.'}), 400
 
+        perfil_destino = None
+        if convite.perfil_id:
+            perfil_destino = db.query(PerfilAcesso).filter(
+                PerfilAcesso.id == convite.perfil_id,
+                PerfilAcesso.ativo.is_(True),
+            ).first()
+        if not perfil_destino:
+            perfil_destino = perfis_sys['GESTOR']
+
+        role_legado = 'ROOT' if perfil_destino.is_superadmin else 'GESTOR'
+
         usuario = db.query(Usuario).filter(Usuario.colaborador_id == convite.colaborador_id).first()
         if not usuario:
             usuario = Usuario(
                 colaborador_id=convite.colaborador_id,
                 senha_hash=generate_password_hash(nova_senha),
-                role='GESTOR',
+                role=role_legado,
+                perfil_id=perfil_destino.id,
                 ativo=True
             )
             db.add(usuario)
             db.flush()
         else:
             usuario.senha_hash = generate_password_hash(nova_senha)
+            usuario.role = role_legado
+            usuario.perfil_id = perfil_destino.id
             usuario.ativo = True
 
         ccs_convite = [
@@ -227,27 +255,21 @@ def obter_meu_perfil_api():
 
     db = get_db()
     try:
-        user_row = (
-            db.query(
-                Usuario.id,
-                Usuario.role,
-                Usuario.colaborador_id,
+        garantir_perfis_sistema(db)
+        user_obj = (
+            db.query(Usuario)
+            .options(
+                joinedload(Usuario.colaborador),
+                joinedload(Usuario.perfil_acesso).selectinload(PerfilAcesso.permissoes),
             )
             .filter(Usuario.id == int(id_user))
             .first()
         )
-        if not user_row:
+        if not user_obj:
             return jsonify({'sucesso': False, 'mensagem': 'Usuário não encontrado.'}), 404
 
-        colab_row = (
-            db.query(
-                Colaborador.nome,
-                Colaborador.cracha,
-                Colaborador.centro_custo_id,
-            )
-            .filter(Colaborador.id == user_row.colaborador_id)
-            .first()
-        )
+        colab_row = user_obj.colaborador
+        pa = user_obj.perfil_acesso
 
         ccs_rows = (
             db.query(
@@ -287,13 +309,24 @@ def obter_meu_perfil_api():
             if cc_lot_row:
                 cc_lotacao = f"{cc_lot_row.codigo_cc} - {cc_lot_row.nome}"
 
+        permissoes_lista = (
+            sorted(list(CODIGOS_PERMISSOES_VALIDOS))
+            if (pa and pa.is_superadmin)
+            else sorted([pp.permissao_codigo for pp in (pa.permissoes if pa else [])])
+        )
+
         return jsonify({
             'sucesso': True,
             'perfil': {
-                'id': user_row.id,
+                'id': user_obj.id,
                 'nome': colab_row.nome if colab_row else session.get('usuario_nome'),
                 'cracha': colab_row.cracha if colab_row else session.get('cracha'),
-                'role': (user_row.role or 'GESTOR').upper(),
+                'role': (user_obj.role or 'GESTOR').upper(),
+                'perfil_id': pa.id if pa else None,
+                'perfil_nome': pa.nome if pa else ('Administrador (ROOT)' if user_obj.role == 'ROOT' else 'Gestor Operacional'),
+                'escopo_global': bool(pa.escopo_global or pa.is_superadmin) if pa else (user_obj.role == 'ROOT'),
+                'is_superadmin': bool(pa.is_superadmin) if pa else (user_obj.role == 'ROOT'),
+                'permissoes': permissoes_lista,
                 'cc_lotacao': cc_lotacao,
                 'centros_custo': ccs_vinculados,
             }
@@ -465,7 +498,6 @@ def buscar_colaboradores_cobertura():
 def listar_ccs_para_transferencia():
     """Retorna todos os CCs ativos (destino) e os CCs vinculados ao usuário logado."""
     id_user = session.get('usuario_id')
-    perfil = session.get('usuario_perfil')
     if not id_user:
         return jsonify({'sucesso': False, 'mensagem': 'Não autenticado.'}), 401
 
@@ -477,10 +509,11 @@ def listar_ccs_para_transferencia():
         .all()
     )
 
-    meus_cc_ids = [] if perfil == 'ROOT' else _obter_ccs_usuario(db, id_user)
+    eh_global = usuario_tem_escopo_global()
+    meus_cc_ids = [] if eh_global else _obter_ccs_usuario(db, id_user)
     ccs_vinculados = (
         todos_ccs
-        if perfil == 'ROOT'
+        if eh_global
         else [c for c in todos_ccs if c.id in set(meus_cc_ids)]
     )
 
@@ -497,7 +530,6 @@ def listar_ccs_para_transferencia():
 def buscar_ocorrencia_externa():
     """Permite ao gestor localizar colaboradores (com faltas pendentes/analisadas) de outros CCs para puxá-los."""
     id_user = session.get('usuario_id')
-    perfil = session.get('usuario_perfil')
     if not id_user:
         return jsonify({'sucesso': False, 'mensagem': 'Não autenticado.'}), 401
 
@@ -508,8 +540,6 @@ def buscar_ocorrencia_externa():
     db = get_db()
     por_colab = OcorrenciaFalta.colaborador_id
 
-    # Contagens e "falta mais recente" calculadas no banco (window functions):
-    # uma única consulta, no máximo 15 linhas trafegadas, sem agrupar em Python.
     query = (
         db.query(
             OcorrenciaFalta.id.label('id'),
@@ -537,8 +567,7 @@ def buscar_ocorrencia_externa():
         .filter(_filtro_busca_colaborador(termo))
     )
 
-    if perfil != 'ROOT':
-        # subconsulta no próprio SQL (sem ida extra ao banco para buscar os CCs do usuário)
+    if not usuario_tem_escopo_global():
         meus_ccs = select(UsuarioCentroCusto.centro_custo_id).where(
             UsuarioCentroCusto.usuario_id == id_user
         )
@@ -616,7 +645,6 @@ def _mapa_colaboradores_movimentados(db, colaborador_ids: set[int]) -> dict[int,
 def mover_centro_custo_ocorrencia(ocorrencia_id):
     """Move o colaborador e todas as faltas dele para o novo Centro de Custo, registrando a movimentação e desfazendo análises se houver."""
     id_user = session.get('usuario_id')
-    perfil = session.get('usuario_perfil')
     if not id_user:
         return jsonify({'sucesso': False, 'mensagem': 'Não autenticado.'}), 401
 
@@ -650,7 +678,7 @@ def mover_centro_custo_ocorrencia(ocorrencia_id):
             db.rollback()
             return jsonify({'sucesso': False, 'mensagem': 'Centro de Custo de destino inválido.'}), 404
 
-        if perfil != 'ROOT':
+        if not usuario_tem_escopo_global():
             meus_ccs = set(_obter_ccs_usuario(db, id_user))
             origem_eh_meu = ocorrencia_ref.centro_custo_id in meus_ccs
             destino_eh_meu = novo_cc_id in meus_ccs
@@ -849,7 +877,6 @@ def devolver_centro_custo_ocorrencia(ocorrencia_id):
 @api_bp.route('/faltas', methods=['GET'])
 def listar_faltas():
     id_user = session.get('usuario_id')
-    perfil = session.get('usuario_perfil')
     if not id_user:
         return jsonify({'sucesso': False, 'mensagem': 'Não autenticado.'}), 401
 
@@ -859,7 +886,7 @@ def listar_faltas():
         status_filtro = 'PENDENTE'
 
     cc_ids = None
-    if perfil != 'ROOT':
+    if not usuario_tem_escopo_global():
         cc_ids = _obter_ccs_usuario(db, id_user)
         if not cc_ids:
             return jsonify({
@@ -1011,7 +1038,6 @@ def obter_listas_autorizacao():
 @api_bp.route('/analisar-falta', methods=['POST'])
 def analisar_falta():
     id_user = session.get('usuario_id')
-    perfil = session.get('usuario_perfil')
     if not id_user:
         return jsonify({'sucesso': False, 'mensagem': 'Não autenticado.'}), 401
 
@@ -1033,7 +1059,7 @@ def analisar_falta():
         db.rollback()
         return jsonify({'sucesso': False, 'mensagem': 'Ocorrência não encontrada.'}), 404
 
-    if perfil != 'ROOT':
+    if not usuario_tem_escopo_global():
         tem_acesso = (
             db.query(UsuarioCentroCusto.usuario_id)
             .filter(
@@ -1264,14 +1290,12 @@ def analisar_falta():
 
     return jsonify({'sucesso': True, 'mensagem': 'Análise registrada com sucesso!'}), 200
 
-
 # ==============================================================================
 # ADMINISTRAÇÃO ROOT (VALIDAÇÃO CRACHÁ, CONVITES, GESTORES, ETL E MÉTRICAS)
 # ==============================================================================
 @api_bp.route('/colaboradores/<string:cracha>', methods=['GET'])
+@requer_permissao('convites_acesso')
 def validar_cracha_colaborador(cracha):
-    if session.get('usuario_perfil') != 'ROOT':
-        return jsonify({'sucesso': False, 'mensagem': 'Acesso negado.'}), 403
 
     cracha_limpo = str(cracha).strip()
     if not cracha_limpo:
@@ -1346,11 +1370,8 @@ def validar_cracha_colaborador(cracha):
 
 
 @api_bp.route('/visao-global/gestores', methods=['GET'])
+@requer_permissao('faltas_visao_global', 'faltas_analisar')
 def visao_global_gestores():
-    """Retorna para o ROOT os gestores com contagem de análises feitas e pendentes, e as ocorrências de cada gestor."""
-    if session.get('usuario_perfil') != 'ROOT':
-        return jsonify({'sucesso': False, 'mensagem': 'Acesso negado.'}), 403
-
     db = get_db()
 
     usuarios = (
@@ -1366,11 +1387,11 @@ def visao_global_gestores():
         .all()
     )
 
-    todos_cc_ids = {
+    todos_cc_ids = list({
         uc.centro_custo_id
         for u in usuarios
         for uc in u.centros_custo
-    }
+    })
 
     ocorrencias_por_cc = {cc_id: [] for cc_id in todos_cc_ids}
 
@@ -1417,7 +1438,8 @@ def visao_global_gestores():
             .outerjoin(CobridorColab, AnaliseFalta.cobridor_colaborador_id == CobridorColab.id)
             .outerjoin(CobridorCC, AnaliseFalta.cobridor_centro_custo_id == CobridorCC.id)
             .filter(OcorrenciaFalta.centro_custo_id.in_(todos_cc_ids))
-            .order_by(OcorrenciaFalta.data_ocorrencia.desc())
+            .order_by(OcorrenciaFalta.data_ocorrencia.desc(), OcorrenciaFalta.id.desc())
+            .limit(500)
             .all()
         )
 
@@ -1500,17 +1522,11 @@ def visao_global_gestores():
 
 @api_bp.route('/visao-global/gestores/<int:usuario_id>/historico', methods=['GET'])
 def historico_movimentacoes_gestor(usuario_id):
-    """
-    Retorna todas as movimentações ocorridas nos Centros de Custo do gestor
-    (incluindo ações feitas pelo próprio gestor ou por outro perfil como ROOT).
-    Acessível pelo ROOT ou pelo próprio GESTOR.
-    """
     id_logado = session.get('usuario_id')
-    perfil_logado = session.get('usuario_perfil')
     if not id_logado:
         return jsonify({'sucesso': False, 'mensagem': 'Não autenticado.'}), 401
 
-    if perfil_logado != 'ROOT' and int(id_logado) != int(usuario_id):
+    if not usuario_tem_escopo_global() and int(id_logado) != int(usuario_id):
         return jsonify({'sucesso': False, 'mensagem': 'Acesso negado.'}), 403
 
     db = get_db()
@@ -1660,7 +1676,6 @@ def historico_movimentacoes_gestor(usuario_id):
 @api_bp.route('/faltas/<int:ocorrencia_id>/desfazer-analise', methods=['POST'])
 def desfazer_analise_falta(ocorrencia_id):
     id_user = session.get('usuario_id')
-    perfil = session.get('usuario_perfil')
     if not id_user:
         return jsonify({'sucesso': False, 'mensagem': 'Não autenticado.'}), 401
 
@@ -1680,7 +1695,7 @@ def desfazer_analise_falta(ocorrencia_id):
         db.rollback()
         return jsonify({'sucesso': False, 'mensagem': 'Ocorrência não encontrada.'}), 404
 
-    if perfil != 'ROOT':
+    if not usuario_tem_escopo_global():
         tem_acesso = (
             db.query(UsuarioCentroCusto.usuario_id)
             .filter(
@@ -1732,9 +1747,8 @@ def desfazer_analise_falta(ocorrencia_id):
 
 
 @api_bp.route('/centros-custo', methods=['GET'])
+@requer_permissao('convites_acesso', 'gestao_perfis')
 def listar_centros_custo():
-    if session.get('usuario_perfil') != 'ROOT':
-        return jsonify({'sucesso': False, 'mensagem': 'Acesso negado.'}), 403
 
     db = get_db()
     ccs = (
@@ -1750,11 +1764,10 @@ def listar_centros_custo():
 
 
 @api_bp.route('/convites', methods=['GET', 'POST'])
+@requer_permissao('convites_acesso')
 def convites_api():
-    if session.get('usuario_perfil') != 'ROOT':
-        return jsonify({'sucesso': False, 'mensagem': 'Acesso negado.'}), 403
-
     db = get_db()
+    perfis_sys = garantir_perfis_sistema(db)
 
     if request.method == 'POST':
         data = request.json or {}
@@ -1762,12 +1775,22 @@ def convites_api():
         email_destino = str(data.get('email_destino', '')).strip().lower()
         ccs_ids = data.get('centros_custo_ids', [])
         dias_validade = int(data.get('dias_validade', 7))
+        perfil_id_raw = data.get('perfil_id')
 
         if not cracha:
-            return jsonify({'sucesso': False, 'mensagem': 'Informe o crachá do gestor.'}), 400
+            return jsonify({'sucesso': False, 'mensagem': 'Informe o crachá do colaborador.'}), 400
 
         if not email_destino or '@' not in email_destino:
             return jsonify({'sucesso': False, 'mensagem': 'Informe um e-mail de destino válido.'}), 400
+
+        perfil_escolhido = None
+        if perfil_id_raw:
+            perfil_escolhido = db.query(PerfilAcesso).filter(
+                PerfilAcesso.id == int(perfil_id_raw),
+                PerfilAcesso.ativo.is_(True),
+            ).first()
+        if not perfil_escolhido:
+            perfil_escolhido = perfis_sys['GESTOR']
 
         colab = (
             db.query(Colaborador.id, Colaborador.nome)
@@ -1787,13 +1810,13 @@ def convites_api():
             return jsonify({
                 'sucesso': False,
                 'mensagem': (
-                    f'O crachá {cracha} ({colab.nome}) já possui acesso liberado '
-                    f'(Perfil: {usuario_existente.role} • {status_txt}). Gerencie o perfil na aba Gestão de Perfis.'
+                    f'O crachá {cracha} ({colab.nome}) já possui acesso liberado ({status_txt}). '
+                    f'Gerencie o perfil na aba Gestão de Perfis.'
                 )
             }), 409
 
-        if not ccs_ids:
-            return jsonify({'sucesso': False, 'mensagem': 'Selecione ao menos um Centro de Custo.'}), 400
+        if not perfil_escolhido.escopo_global and not perfil_escolhido.is_superadmin and not ccs_ids:
+            return jsonify({'sucesso': False, 'mensagem': 'Selecione ao menos um Centro de Custo para este perfil.'}), 400
 
         _expirar_convites_vencidos(db, colab.id)
         ja_existe = (
@@ -1807,7 +1830,7 @@ def convites_api():
         if ja_existe:
             return jsonify({
                 'sucesso': False,
-                'mensagem': f'O crachá {cracha} ({colab.nome}) já possui uma hash DISPONÍVEL. Use o botão Reenviar ou Remover no Histórico.'
+                'mensagem': f'O crachá {cracha} ({colab.nome}) já possui uma hash DISPONÍVEL. Use Reenviar ou Remover no Histórico.'
             }), 409
 
         codigo_plain = secrets.token_hex(4).upper()
@@ -1817,6 +1840,7 @@ def convites_api():
             codigo_hash=codigo_hash,
             colaborador_id=colab.id,
             email_destino=email_destino,
+            perfil_id=perfil_escolhido.id,
             status='DISPONIVEL',
             expira_em=datetime.now(timezone.utc) + timedelta(days=dias_validade),
             criado_por_id=session['usuario_id']
@@ -1825,15 +1849,17 @@ def convites_api():
         db.flush()
 
         cc_ids_unicos = [int(cc_id) for cc_id in set(ccs_ids)]
-        nomes_ccs = [
-            row[0]
-            for row in db.query(CentroCusto.nome).filter(CentroCusto.id.in_(cc_ids_unicos)).all()
-        ]
+        nomes_ccs = (
+            [row[0] for row in db.query(CentroCusto.nome).filter(CentroCusto.id.in_(cc_ids_unicos)).all()]
+            if cc_ids_unicos
+            else [f"Perfil: {perfil_escolhido.nome} (Acesso Global)"]
+        )
 
-        db.bulk_save_objects([
-            ConviteCentroCusto(convite_id=novo_convite.id, centro_custo_id=cc_id)
-            for cc_id in cc_ids_unicos
-        ])
+        if cc_ids_unicos:
+            db.bulk_save_objects([
+                ConviteCentroCusto(convite_id=novo_convite.id, centro_custo_id=cc_id)
+                for cc_id in cc_ids_unicos
+            ])
 
         base_url = request.host_url.rstrip('/')
         link_primeiro_acesso = f"{base_url}/primeiro-acesso?codigo={codigo_plain}"
@@ -1859,7 +1885,7 @@ def convites_api():
         db.commit()
 
         msg_retorno = (
-            f'Convite gerado e enviado para {email_destino}!'
+            f'Convite ({perfil_escolhido.nome}) gerado e enviado para {email_destino}!'
             if enviado_ok
             else f'Hash gerada, mas falha no e-mail: {erro_envio}'
         )
@@ -1871,7 +1897,8 @@ def convites_api():
             'mensagem': msg_retorno,
             'codigo_ativacao': codigo_plain,
             'link_acesso': link_primeiro_acesso,
-            'colaborador': colab.nome
+            'colaborador': colab.nome,
+            'perfil_nome': perfil_escolhido.nome,
         }), 201
 
     _expirar_convites_vencidos(db)
@@ -1881,6 +1908,7 @@ def convites_api():
         db.query(ConviteAcesso)
         .options(
             joinedload(ConviteAcesso.colaborador).load_only(Colaborador.cracha, Colaborador.nome),
+            joinedload(ConviteAcesso.perfil_acesso).load_only(PerfilAcesso.nome),
             selectinload(ConviteAcesso.centros_custo)
             .joinedload(ConviteCentroCusto.centro_custo)
             .load_only(CentroCusto.nome)
@@ -1896,6 +1924,7 @@ def convites_api():
             'cracha': c.colaborador.cracha,
             'colaborador': c.colaborador.nome,
             'email_destino': c.email_destino,
+            'perfil_nome': c.perfil_acesso.nome if c.perfil_acesso else 'Gestor Operacional',
             'status': c.status,
             'criado_em': (c.criado_em - timedelta(hours=3)).strftime('%d/%m/%Y %H:%M'),
             'expira_em': (c.expira_em - timedelta(hours=3)).strftime('%d/%m/%Y %H:%M'),
@@ -1908,9 +1937,8 @@ def convites_api():
 
 
 @api_bp.route('/convites/<int:convite_id>/reenviar', methods=['POST'])
+@requer_permissao('convites_acesso')
 def reenviar_convite_api(convite_id):
-    if session.get('usuario_perfil') != 'ROOT':
-        return jsonify({'sucesso': False, 'mensagem': 'Acesso negado.'}), 403
 
     db = get_db()
     convite = (
@@ -1976,9 +2004,8 @@ def reenviar_convite_api(convite_id):
 
 
 @api_bp.route('/convites/<int:convite_id>', methods=['DELETE'])
+@requer_permissao('convites_acesso')
 def remover_convite_api(convite_id):
-    if session.get('usuario_perfil') != 'ROOT':
-        return jsonify({'sucesso': False, 'mensagem': 'Acesso negado.'}), 403
 
     db = get_db()
     convite = db.query(ConviteAcesso).filter(ConviteAcesso.id == convite_id).with_for_update().first()
@@ -2000,16 +2027,18 @@ def remover_convite_api(convite_id):
 # ==============================================================================
 # GESTÃO DE PERFIS (GESTORES E ROOT)
 # ==============================================================================
-@api_bp.route('/gestores', methods=['GET'])
-def listar_gestores():
-    if session.get('usuario_perfil') != 'ROOT':
-        return jsonify({'sucesso': False, 'mensagem': 'Acesso negado.'}), 403
 
+@api_bp.route('/gestores', methods=['GET'])
+@requer_permissao('gestao_perfis')
+def listar_gestores():
     db = get_db()
+    garantir_perfis_sistema(db)
+
     usuarios = (
         db.query(Usuario)
         .options(
             joinedload(Usuario.colaborador).load_only(Colaborador.cracha, Colaborador.nome),
+            joinedload(Usuario.perfil_acesso).selectinload(PerfilAcesso.permissoes),
             selectinload(Usuario.centros_custo)
             .joinedload(UsuarioCentroCusto.centro_custo)
             .load_only(CentroCusto.id, CentroCusto.codigo_cc, CentroCusto.nome)
@@ -2018,15 +2047,52 @@ def listar_gestores():
         .all()
     )
 
+    perfis_disp = (
+        db.query(PerfilAcesso)
+        .options(selectinload(PerfilAcesso.permissoes))
+        .filter(PerfilAcesso.ativo.is_(True))
+        .order_by(PerfilAcesso.is_superadmin.desc(), PerfilAcesso.is_sistema.desc(), PerfilAcesso.nome.asc())
+        .all()
+    )
+
     return jsonify({
         'sucesso': True,
         'usuario_logado_id': session.get('usuario_id'),
+        'perfis_disponiveis': [
+            {
+                'id': p.id,
+                'codigo': p.codigo,
+                'nome': p.nome,
+                'descricao': p.descricao or '',
+                'escopo_global': bool(p.escopo_global or p.is_superadmin),
+                'is_superadmin': bool(p.is_superadmin),
+                'is_sistema': bool(p.is_sistema),
+                'qtd_permissoes': len(CODIGOS_PERMISSOES_VALIDOS) if p.is_superadmin else len(p.permissoes),
+            }
+            for p in perfis_disp
+        ],
         'gestores': [
             {
                 'id': u.id,
                 'cracha': u.colaborador.cracha,
                 'nome': u.colaborador.nome,
                 'role': (u.role or 'GESTOR').upper(),
+                'perfil_id': u.perfil_id,
+                'perfil_nome': (
+                    u.perfil_acesso.nome
+                    if u.perfil_acesso
+                    else ('Administrador (ROOT)' if (u.role or '').upper() == 'ROOT' else 'Gestor Operacional')
+                ),
+                'escopo_global': (
+                    bool(u.perfil_acesso.escopo_global or u.perfil_acesso.is_superadmin)
+                    if u.perfil_acesso
+                    else ((u.role or '').upper() == 'ROOT')
+                ),
+                'is_superadmin': (
+                    bool(u.perfil_acesso.is_superadmin)
+                    if u.perfil_acesso
+                    else ((u.role or '').upper() == 'ROOT')
+                ),
                 'ativo': u.ativo,
                 'centros_custo': [f"{uc.centro_custo.codigo_cc} - {uc.centro_custo.nome}" for uc in u.centros_custo],
                 'centros_custo_ids': [uc.centro_custo_id for uc in u.centros_custo]
@@ -2036,53 +2102,263 @@ def listar_gestores():
 
 
 @api_bp.route('/gestores/<int:usuario_id>/centros-custo', methods=['PUT'])
+@requer_permissao('gestao_perfis')
 def atualizar_ccs_gestor(usuario_id):
-    if session.get('usuario_perfil') != 'ROOT':
-        return jsonify({'sucesso': False, 'mensagem': 'Acesso negado.'}), 403
-
     data = request.json or {}
     novos_ids = {int(cc_id) for cc_id in data.get('centros_custo_ids', [])}
 
     db = get_db()
-    user = db.query(Usuario).filter(Usuario.id == usuario_id).first()
+    user = (
+        db.query(Usuario)
+        .options(joinedload(Usuario.perfil_acesso))
+        .filter(Usuario.id == usuario_id)
+        .first()
+    )
     if not user:
         return jsonify({'sucesso': False, 'mensagem': 'Usuário não encontrado.'}), 404
 
-    if (user.role or '').upper() == 'ROOT':
-        return jsonify({'sucesso': False, 'mensagem': 'Usuários ROOT não possuem vínculo com Centros de Custo.'}), 400
+    eh_super = bool(user.perfil_acesso.is_superadmin) if user.perfil_acesso else ((user.role or '').upper() == 'ROOT')
+    eh_global = bool(user.perfil_acesso.escopo_global) if user.perfil_acesso else eh_super
 
-    if not novos_ids:
-        return jsonify({'sucesso': False, 'mensagem': 'Selecione ao menos 1 Centro de Custo para o Gestor.'}), 400
+    if eh_super:
+        return jsonify({'sucesso': False, 'mensagem': 'Administrador ROOT possui acesso global irrestrito.'}), 400
+
+    if not eh_global and not novos_ids:
+        return jsonify({'sucesso': False, 'mensagem': 'Selecione ao menos 1 Centro de Custo para este perfil.'}), 400
 
     db.query(UsuarioCentroCusto).filter(UsuarioCentroCusto.usuario_id == usuario_id).delete(synchronize_session=False)
-    db.bulk_save_objects([
-        UsuarioCentroCusto(usuario_id=usuario_id, centro_custo_id=cc_id)
-        for cc_id in novos_ids
-    ])
+    if novos_ids:
+        db.bulk_save_objects([
+            UsuarioCentroCusto(usuario_id=usuario_id, centro_custo_id=cc_id)
+            for cc_id in novos_ids
+        ])
 
     db.commit()
     return jsonify({'sucesso': True, 'mensagem': 'Centros de Custo atualizados com sucesso!'}), 200
 
 
-@api_bp.route('/gestores/<int:usuario_id>/privilegios', methods=['PUT'])
-def atualizar_privilegios_gestor(usuario_id):
-    if session.get('usuario_perfil') != 'ROOT':
-        return jsonify({'sucesso': False, 'mensagem': 'Acesso negado.'}), 403
+@api_bp.route('/root/perfis-acesso', methods=['GET', 'POST'])
+@requer_permissao('gestao_perfis', 'convites_acesso')
+def gerenciar_perfis_acesso_api():
+    db = get_db()
+    garantir_perfis_sistema(db)
+
+    if request.method == 'GET':
+        perfis = (
+            db.query(PerfilAcesso)
+            .options(
+                selectinload(PerfilAcesso.permissoes),
+                selectinload(PerfilAcesso.usuarios),
+            )
+            .filter(PerfilAcesso.ativo.is_(True))
+            .order_by(PerfilAcesso.is_superadmin.desc(), PerfilAcesso.is_sistema.desc(), PerfilAcesso.nome.asc())
+            .all()
+        )
+        return jsonify({
+            'sucesso': True,
+            'catalogo_permissoes': CATALOGO_PERMISSOES,
+            'perfis': [
+                {
+                    'id': p.id,
+                    'codigo': p.codigo,
+                    'nome': p.nome,
+                    'descricao': p.descricao or '',
+                    'escopo_global': bool(p.escopo_global or p.is_superadmin),
+                    'is_superadmin': bool(p.is_superadmin),
+                    'is_sistema': bool(p.is_sistema),
+                    'qtd_usuarios': len([u for u in p.usuarios if u.ativo]),
+                    'permissoes': (
+                        sorted(list(CODIGOS_PERMISSOES_VALIDOS))
+                        if p.is_superadmin
+                        else sorted([pp.permissao_codigo for pp in p.permissoes])
+                    ),
+                }
+                for p in perfis
+            ],
+        }), 200
+
+    if not tem_permissao('gestao_perfis'):
+        return jsonify({'sucesso': False, 'mensagem': 'Sem permissão para criar perfis.'}), 403
 
     data = request.json or {}
-    novo_role = str(data.get('role', '')).strip().upper()
-    if novo_role not in ('ROOT', 'GESTOR'):
-        return jsonify({'sucesso': False, 'mensagem': 'Perfil inválido. Escolha GESTOR ou ROOT.'}), 400
+    nome = str(data.get('nome') or '').strip()[:100]
+    descricao = str(data.get('descricao') or '').strip()[:255] or None
+    escopo_global = bool(data.get('escopo_global'))
+    permissoes_raw = data.get('permissoes') or []
 
-    if usuario_id == session.get('usuario_id') and novo_role != 'ROOT':
-        return jsonify({'sucesso': False, 'mensagem': 'Você não pode remover seu próprio privilégio ROOT.'}), 400
+    if len(nome) < 3:
+        return jsonify({'sucesso': False, 'mensagem': 'Informe um nome para o perfil (mínimo 3 caracteres).'}), 400
+
+    permissoes_validas = sorted({
+        str(cod).strip()
+        for cod in permissoes_raw
+        if str(cod).strip() in CODIGOS_PERMISSOES_VALIDOS
+    })
+    if not permissoes_validas:
+        return jsonify({'sucesso': False, 'mensagem': 'Marque pelo menos um botão/permissão para este perfil.'}), 400
+
+    duplicado = (
+        db.query(PerfilAcesso.id)
+        .filter(func.lower(PerfilAcesso.nome) == nome.lower())
+        .first()
+    )
+    if duplicado:
+        return jsonify({'sucesso': False, 'mensagem': 'Já existe um perfil cadastrado com esse nome.'}), 409
+
+    try:
+        base_cod = gerar_codigo_perfil(nome)
+        cod_final = base_cod
+        sufixo = 2
+        while db.query(PerfilAcesso.id).filter(PerfilAcesso.codigo == cod_final).first():
+            cod_final = f"{base_cod[:50]}_{sufixo}"
+            sufixo += 1
+
+        agora = datetime.now(timezone.utc)
+        novo_perfil = PerfilAcesso(
+            codigo=cod_final,
+            nome=nome,
+            descricao=descricao,
+            escopo_global=escopo_global,
+            is_superadmin=False,
+            is_sistema=False,
+            ativo=True,
+            criado_em=agora,
+            atualizado_em=agora,
+        )
+        db.add(novo_perfil)
+        db.flush()
+
+        for cod in permissoes_validas:
+            db.add(PerfilPermissao(perfil_id=novo_perfil.id, permissao_codigo=cod))
+
+        db.commit()
+        return jsonify({
+            'sucesso': True,
+            'mensagem': f'Perfil "{nome}" criado com {len(permissoes_validas)} permissão(ões)!',
+            'perfil_id': novo_perfil.id,
+        }), 201
+    except Exception as e:
+        db.rollback()
+        return jsonify({'sucesso': False, 'mensagem': f'Erro ao criar perfil: {str(e)}'}), 500
+
+
+@api_bp.route('/root/perfis-acesso/<int:perfil_id>', methods=['PUT', 'DELETE'])
+@requer_permissao('gestao_perfis')
+def editar_ou_excluir_perfil_acesso_api(perfil_id):
+    db = get_db()
+    garantir_perfis_sistema(db)
+
+    perfil_obj = (
+        db.query(PerfilAcesso)
+        .options(selectinload(PerfilAcesso.usuarios))
+        .filter(PerfilAcesso.id == perfil_id)
+        .first()
+    )
+    if not perfil_obj:
+        return jsonify({'sucesso': False, 'mensagem': 'Perfil não encontrado.'}), 404
+
+    if perfil_obj.is_superadmin:
+        return jsonify({'sucesso': False, 'mensagem': 'O perfil Administrador (ROOT) possui acesso total protegido.'}), 400
+
+    if request.method == 'DELETE':
+        if perfil_obj.is_sistema:
+            return jsonify({'sucesso': False, 'mensagem': 'Perfis padrão do sistema não podem ser excluídos.'}), 400
+        qtd_vinc = len(perfil_obj.usuarios)
+        if qtd_vinc > 0:
+            return jsonify({
+                'sucesso': False,
+                'mensagem': f'Existem {qtd_vinc} usuário(s) vinculados a este perfil. Reatribua-os antes de excluir.'
+            }), 400
+        try:
+            db.delete(perfil_obj)
+            db.commit()
+            return jsonify({'sucesso': True, 'mensagem': 'Perfil excluído com sucesso!'}), 200
+        except Exception as e:
+            db.rollback()
+            return jsonify({'sucesso': False, 'mensagem': f'Erro ao excluir perfil: {str(e)}'}), 500
+
+    data = request.json or {}
+    nome = str(data.get('nome') or '').strip()[:100]
+    descricao = str(data.get('descricao') or '').strip()[:255] or None
+    escopo_global = bool(data.get('escopo_global'))
+    permissoes_raw = data.get('permissoes') or []
+
+    if len(nome) < 3:
+        return jsonify({'sucesso': False, 'mensagem': 'Informe um nome válido (mínimo 3 caracteres).'}), 400
+
+    permissoes_validas = sorted({
+        str(cod).strip()
+        for cod in permissoes_raw
+        if str(cod).strip() in CODIGOS_PERMISSOES_VALIDOS
+    })
+    if not permissoes_validas:
+        return jsonify({'sucesso': False, 'mensagem': 'Marque pelo menos um botão/permissão.'}), 400
+
+    duplicado = (
+        db.query(PerfilAcesso.id)
+        .filter(func.lower(PerfilAcesso.nome) == nome.lower(), PerfilAcesso.id != perfil_id)
+        .first()
+    )
+    if duplicado:
+        return jsonify({'sucesso': False, 'mensagem': 'Já existe outro perfil com esse nome.'}), 409
+
+    try:
+        if not perfil_obj.is_sistema:
+            perfil_obj.nome = nome
+        perfil_obj.descricao = descricao
+        perfil_obj.escopo_global = escopo_global
+        perfil_obj.atualizado_em = datetime.now(timezone.utc)
+
+        db.query(PerfilPermissao).filter(PerfilPermissao.perfil_id == perfil_id).delete(synchronize_session=False)
+        for cod in permissoes_validas:
+            db.add(PerfilPermissao(perfil_id=perfil_id, permissao_codigo=cod))
+
+        db.commit()
+        return jsonify({
+            'sucesso': True,
+            'mensagem': f'Perfil "{perfil_obj.nome}" atualizado! As permissões já estão valendo para os usuários vinculados.',
+        }), 200
+    except Exception as e:
+        db.rollback()
+        return jsonify({'sucesso': False, 'mensagem': f'Erro ao atualizar perfil: {str(e)}'}), 500
+
+
+@api_bp.route('/gestores/<int:usuario_id>/privilegios', methods=['PUT'])
+@requer_permissao('gestao_perfis')
+def atualizar_privilegios_gestor(usuario_id):
+    data = request.json or {}
+    perfil_id_raw = data.get('perfil_id')
+    novo_role = str(data.get('role', '')).strip().upper()
 
     db = get_db()
-    user = db.query(Usuario).filter(Usuario.id == usuario_id).first()
+    perfis_sys = garantir_perfis_sistema(db)
+
+    user = (
+        db.query(Usuario)
+        .options(joinedload(Usuario.perfil_acesso))
+        .filter(Usuario.id == usuario_id)
+        .first()
+    )
     if not user:
         return jsonify({'sucesso': False, 'mensagem': 'Usuário não encontrado.'}), 404
 
-    if user.role == 'ROOT' and novo_role == 'GESTOR':
+    perfil_destino = None
+    if perfil_id_raw not in (None, '', 0, '0'):
+        perfil_destino = db.query(PerfilAcesso).filter(
+            PerfilAcesso.id == int(perfil_id_raw),
+            PerfilAcesso.ativo.is_(True),
+        ).first()
+    elif novo_role in ('ROOT', 'GESTOR'):
+        perfil_destino = perfis_sys[novo_role]
+
+    if not perfil_destino:
+        return jsonify({'sucesso': False, 'mensagem': 'Selecione um perfil de acesso válido.'}), 400
+
+    if usuario_id == session.get('usuario_id') and not perfil_destino.is_superadmin:
+        return jsonify({'sucesso': False, 'mensagem': 'Você não pode remover seu próprio privilégio de Administrador ROOT.'}), 400
+
+    era_super = bool(user.perfil_acesso.is_superadmin) if user.perfil_acesso else (user.role == 'ROOT')
+    if era_super and not perfil_destino.is_superadmin:
         total_roots = (
             db.query(func.count(Usuario.id))
             .filter(Usuario.role == 'ROOT', Usuario.ativo.is_(True))
@@ -2091,22 +2367,26 @@ def atualizar_privilegios_gestor(usuario_id):
         if total_roots <= 1:
             return jsonify({'sucesso': False, 'mensagem': 'O sistema deve manter ao menos 1 administrador ROOT ativo.'}), 400
 
-    user.role = novo_role
+    user.perfil_id = perfil_destino.id
+    user.role = 'ROOT' if perfil_destino.is_superadmin else 'GESTOR'
 
-    if novo_role == 'ROOT':
+    if perfil_destino.is_superadmin:
         db.query(UsuarioCentroCusto).filter(UsuarioCentroCusto.usuario_id == usuario_id).delete(synchronize_session=False)
 
     db.commit()
     return jsonify({
         'sucesso': True,
-        'mensagem': f'Privilégio atualizado para {novo_role} com sucesso!'
+        'mensagem': f'Perfil atualizado para "{perfil_destino.nome}" com sucesso!'
     }), 200
 
 
+
+
+
+
 @api_bp.route('/gestores/<int:usuario_id>/senha', methods=['PUT'])
+@requer_permissao('gestao_perfis')
 def atualizar_senha_gestor(usuario_id):
-    if session.get('usuario_perfil') != 'ROOT':
-        return jsonify({'sucesso': False, 'mensagem': 'Acesso negado.'}), 403
 
     data = request.json or {}
     nova_senha = str(data.get('nova_senha', '')).strip()
@@ -2124,9 +2404,8 @@ def atualizar_senha_gestor(usuario_id):
 
 
 @api_bp.route('/gestores/<int:usuario_id>/alternar-status', methods=['PUT'])
+@requer_permissao('gestao_perfis')
 def alternar_status_gestor(usuario_id):
-    if session.get('usuario_perfil') != 'ROOT':
-        return jsonify({'sucesso': False, 'mensagem': 'Acesso negado.'}), 403
 
     if usuario_id == session.get('usuario_id'):
         return jsonify({'sucesso': False, 'mensagem': 'Você não pode bloquear sua própria conta.'}), 400
@@ -2155,10 +2434,8 @@ def alternar_status_gestor(usuario_id):
 
 
 @api_bp.route('/etl/executar', methods=['POST'])
+@requer_permissao('integracao_senior')
 def executar_etl():
-    if session.get('usuario_perfil') != 'ROOT':
-        return jsonify({'sucesso': False, 'mensagem': 'Acesso negado.'}), 403
-
     data = request.json or {}
     tipo = str(data.get('tipo', 'faltas')).strip().lower()
 
@@ -2174,9 +2451,8 @@ def executar_etl():
 
 
 @api_bp.route('/etl/agendamentos', methods=['GET'])
+@requer_permissao('integracao_senior')
 def listar_agendamentos_etl():
-    if session.get('usuario_perfil') != 'ROOT':
-        return jsonify({'sucesso': False, 'mensagem': 'Acesso negado.'}), 403
 
     return jsonify({
         'sucesso': True,
@@ -2185,9 +2461,8 @@ def listar_agendamentos_etl():
 
 
 @api_bp.route('/etl/agendamentos/<string:task_name>', methods=['POST', 'DELETE'])
+@requer_permissao('integracao_senior')
 def configurar_agendamento_etl(task_name):
-    if session.get('usuario_perfil') != 'ROOT':
-        return jsonify({'sucesso': False, 'mensagem': 'Acesso negado.'}), 403
 
     if request.method == 'DELETE':
         res = parar_agendador_tarefa(task_name)
@@ -2204,9 +2479,8 @@ def configurar_agendamento_etl(task_name):
 
 
 @api_bp.route('/etl/terminal/logs', methods=['GET', 'DELETE'])
+@requer_permissao('integracao_senior')
 def terminal_logs_etl():
-    if session.get('usuario_perfil') != 'ROOT':
-        return jsonify({'sucesso': False, 'mensagem': 'Acesso negado.'}), 403
 
     if request.method == 'DELETE':
         limpar_logs_terminal()
@@ -2218,10 +2492,8 @@ def terminal_logs_etl():
 
 
 @api_bp.route('/etl/sql/schema', methods=['GET'])
+@requer_permissao('integracao_senior')
 def obter_schema_sql_autocomplete():
-    """Retorna tabelas e colunas do PostgreSQL (public) para o IntelliSense do Console SQL."""
-    if session.get('usuario_perfil') != 'ROOT':
-        return jsonify({'sucesso': False, 'mensagem': 'Acesso negado.'}), 403
 
     db = get_db()
     rows = db.execute(text("""
@@ -2242,10 +2514,8 @@ def obter_schema_sql_autocomplete():
 
 
 @api_bp.route('/etl/sql/executar', methods=['POST'])
+@requer_permissao('integracao_senior')
 def executar_sql_console():
-    """Executa exclusivamente consultas de leitura (SELECT / WITH) no PostgreSQL da aplicação."""
-    if session.get('usuario_perfil') != 'ROOT':
-        return jsonify({'sucesso': False, 'mensagem': 'Acesso negado.'}), 403
 
     data = request.json or {}
     sql_raw = str(data.get('sql') or '').strip()
@@ -2307,11 +2577,9 @@ def executar_sql_console():
 
 
 @api_bp.route('/dashboard/metricas', methods=['GET'])
+@requer_permissao('faltas_visao_global', 'faltas_analisar')
 def dashboard_metricas():
     id_user = session.get('usuario_id')
-    if not id_user or session.get('usuario_perfil') != 'ROOT':
-        return jsonify({'sucesso': False, 'mensagem': 'Acesso negado.'}), 403
-
     db = get_db()
     stats_rows = (
         db.query(OcorrenciaFalta.status, func.count(OcorrenciaFalta.id))
@@ -2355,9 +2623,8 @@ def dashboard_metricas():
 
 
 @api_bp.route('/dashboard/powerbi-url', methods=['GET'])
+@requer_permissao('dashboard_powerbi')
 def obter_url_powerbi():
-    if session.get('usuario_perfil') != 'ROOT':
-        return jsonify({'sucesso': False, 'mensagem': 'Acesso negado.'}), 403
 
     return jsonify({
         'sucesso': True,
@@ -2862,7 +3129,6 @@ def _normalizar_itens_solicitacao_he(sol):
 @api_bp.route('/programacao-assistencial/historico', methods=['GET'])
 def historico_programacao_assistencial():
     id_user = session.get('usuario_id')
-    perfil = session.get('usuario_perfil')
     if not id_user:
         return jsonify({'sucesso': False, 'mensagem': 'Não autenticado.'}), 401
 
@@ -2881,7 +3147,7 @@ def historico_programacao_assistencial():
         )
     )
 
-    if perfil != 'ROOT':
+    if not usuario_tem_escopo_global():
         cc_rows = (
             db.query(CentroCusto.codigo_cc, CentroCusto.nome)
             .join(UsuarioCentroCusto, UsuarioCentroCusto.centro_custo_id == CentroCusto.id)
@@ -3526,24 +3792,17 @@ def _montar_payload_mapa_assistencial(db, data_str: str, turno_raw: str) -> dict
         'condutas_catalogo': condutas_catalogo,
     }
 @api_bp.route('/root/mapa-assistencial', methods=['GET'])
+@requer_permissao('mapa_executivo', 'mapa_integrada')
 def root_mapa_assistencial():
-    if session.get('usuario_perfil') != 'ROOT':
-        return jsonify({'sucesso': False, 'mensagem': 'Acesso negado.'}), 403
-
     data_str = str(request.args.get('data') or '').strip()
     turno_raw = str(request.args.get('turno') or 'DIURNO').strip().upper()
     db = get_db()
     return jsonify(_montar_payload_mapa_assistencial(db, data_str, turno_raw)), 200
 
 @api_bp.route('/gestor/mapa-integrado', methods=['GET'])
+@requer_permissao('mapa_integrada', 'mapa_executivo')
 def gestor_mapa_integrado():
-    """Rota exclusiva do módulo INTEGRADO para o perfil GESTOR visualizar o Mapa Assistencial."""
-    if not session.get('usuario_id'):
-        return jsonify({'sucesso': False, 'mensagem': 'Não autenticado.'}), 401
-
-    if session.get('usuario_perfil') not in ('GESTOR', 'ROOT'):
-        return jsonify({'sucesso': False, 'mensagem': 'Acesso negado.'}), 403
-
+    """Rota do módulo INTEGRADO para visualizar o Mapa Assistencial."""
     data_str = str(request.args.get('data') or '').strip()
     turno_raw = str(request.args.get('turno') or 'DIURNO').strip().upper()
     db = get_db()
@@ -3785,10 +4044,8 @@ def _sincronizar_contrapartes_remanejamento(
 
 
 @api_bp.route('/root/configuracao-global/coordenadores', methods=['GET'])
+@requer_permissao('configuracao_global')
 def listar_coordenadores_root():
-    if session.get('usuario_perfil') != 'ROOT':
-        return jsonify({'sucesso': False, 'mensagem': 'Acesso negado.'}), 403
-
     db = get_db()
     _obter_listas_autorizacao_ativas(db)
 
@@ -3836,10 +4093,8 @@ def listar_coordenadores_root():
 
 
 @api_bp.route('/root/configuracao-global/coordenadores', methods=['POST'])
+@requer_permissao('configuracao_global')
 def criar_coordenador_root():
-    if session.get('usuario_perfil') != 'ROOT':
-        return jsonify({'sucesso': False, 'mensagem': 'Acesso negado.'}), 403
-
     data = request.json or {}
     nome = _normalizar_nome_lista(data.get('nome'))
     cargo_funcao = str(data.get('cargo_funcao') or 'GER/COORD/SUP').strip()[:80] or 'GER/COORD/SUP'
@@ -3883,10 +4138,8 @@ def criar_coordenador_root():
 
 
 @api_bp.route('/root/configuracao-global/coordenadores/<int:coord_id>', methods=['PUT', 'DELETE'])
+@requer_permissao('configuracao_global')
 def gerenciar_coordenador_item_root(coord_id):
-    if session.get('usuario_perfil') != 'ROOT':
-        return jsonify({'sucesso': False, 'mensagem': 'Acesso negado.'}), 403
-
     db = get_db()
     item = db.query(CoordenadorSupervisor).filter(CoordenadorSupervisor.id == coord_id).first()
     if not item:
@@ -3922,39 +4175,9 @@ def gerenciar_coordenador_item_root(coord_id):
         return jsonify({'sucesso': False, 'mensagem': f'Erro ao atualizar: {str(e)}'}), 500
 
 
-@api_bp.route('/root/configuracao-global/leitos', methods=['GET'])
-def listar_leitos_fisicos_root():
-    if session.get('usuario_perfil') != 'ROOT':
-        return jsonify({'sucesso': False, 'mensagem': 'Acesso negado.'}), 403
-
-    db = get_db()
-    rows = (
-        db.query(LeitoFisicoUnidade)
-        .order_by(LeitoFisicoUnidade.nome_setor.asc())
-        .all()
-    )
-    return jsonify({
-        'sucesso': True,
-        'leitos': [
-            {
-                'id': r.id,
-                'codigo_cc': r.codigo_cc or '--',
-                'nome_setor': r.nome_setor,
-                'qtd_leitos': r.qtd_leitos,
-                'qtd_leitos_pcp': r.qtd_leitos_pcp,
-                'total_leitos': r.total_leitos,
-                'atualizado_em': (r.atualizado_em - timedelta(hours=3)).strftime('%d/%m/%Y %H:%M') if r.atualizado_em else '--',
-            }
-            for r in rows
-        ],
-    }), 200
-
-
 @api_bp.route('/root/configuracao-global/leitos/upload', methods=['POST'])
+@requer_permissao('configuracao_global')
 def upload_planilha_leitos_root():
-    if session.get('usuario_perfil') != 'ROOT':
-        return jsonify({'sucesso': False, 'mensagem': 'Acesso negado.'}), 403
-
     arquivo = request.files.get('arquivo')
     if not arquivo or not arquivo.filename:
         return jsonify({'sucesso': False, 'mensagem': 'Selecione uma planilha (.xlsx, .xls ou .csv).'}), 400
@@ -4060,14 +4283,41 @@ def upload_planilha_leitos_root():
     except Exception as e:
         db.rollback()
         return jsonify({'sucesso': False, 'mensagem': f'Erro ao importar planilha: {str(e)}'}), 500
+    
 
+
+
+
+
+@api_bp.route('/root/configuracao-global/leitos', methods=['GET'])
+@requer_permissao('configuracao_global')
+def listar_leitos_fisicos_root():
+    db = get_db()
+    rows = (
+        db.query(LeitoFisicoUnidade)
+        .order_by(LeitoFisicoUnidade.nome_setor.asc())
+        .all()
+    )
+    return jsonify({
+        'sucesso': True,
+        'leitos': [
+            {
+                'id': r.id,
+                'codigo_cc': r.codigo_cc or '--',
+                'nome_setor': r.nome_setor,
+                'qtd_leitos': r.qtd_leitos,
+                'qtd_leitos_pcp': r.qtd_leitos_pcp,
+                'total_leitos': r.total_leitos,
+                'atualizado_em': (r.atualizado_em - timedelta(hours=3)).strftime('%d/%m/%Y %H:%M') if r.atualizado_em else '--',
+            }
+            for r in rows
+        ],
+    }), 200
 
 @api_bp.route('/root/configuracao-global/mapeamento-cc', methods=['GET'])
+@requer_permissao('configuracao_global')
 def listar_mapeamento_cc_mapa():
     """Retorna todas as unidades agrupadas por Complexo e Andar com o status da chavinha do Mapa Assistencial."""
-    if session.get('usuario_perfil') != 'ROOT':
-        return jsonify({'sucesso': False, 'mensagem': 'Acesso negado.'}), 403
-
     db = get_db()
 
     nomes_censo = {r[0] for r in db.query(CensoInternacaoUnidade.nome_unidade).all() if r[0]}
@@ -4138,11 +4388,9 @@ def listar_mapeamento_cc_mapa():
 
 
 @api_bp.route('/root/configuracao-global/mapeamento-cc', methods=['PUT'])
+@requer_permissao('configuracao_global')
 def atualizar_mapeamento_cc_mapa():
     """Atualiza o status (ligado/desligado) de uma ou várias unidades no Mapa Assistencial."""
-    if session.get('usuario_perfil') != 'ROOT':
-        return jsonify({'sucesso': False, 'mensagem': 'Acesso negado.'}), 403
-
     data = request.json or {}
     itens = data.get('itens') or []
     if not isinstance(itens, list) or not itens:
@@ -4180,6 +4428,9 @@ def atualizar_mapeamento_cc_mapa():
     except Exception as e:
         db.rollback()
         return jsonify({'sucesso': False, 'mensagem': f'Erro ao salvar mapeamento: {str(e)}'}), 500
+
+
+
 
 
 def _gerar_codigo_conduta(nome: str) -> str:
@@ -4255,10 +4506,8 @@ def _serializar_conduta_assistencial(reg) -> dict | None:
 
 
 @api_bp.route('/root/configuracao-global/condutas', methods=['GET'])
+@requer_permissao('configuracao_global', 'mapa_registrar_ocorrencia')
 def listar_condutas_catalogo_root():
-    if session.get('usuario_perfil') != 'ROOT':
-        return jsonify({'sucesso': False, 'mensagem': 'Acesso negado.'}), 403
-
     db = get_db()
     try:
         rows = _garantir_e_listar_condutas_ativas(db)
@@ -4282,10 +4531,8 @@ def listar_condutas_catalogo_root():
 
 
 @api_bp.route('/root/configuracao-global/condutas', methods=['POST'])
+@requer_permissao('configuracao_global')
 def criar_conduta_catalogo_root():
-    if session.get('usuario_perfil') != 'ROOT':
-        return jsonify({'sucesso': False, 'mensagem': 'Acesso negado.'}), 403
-
     data = request.json or {}
     nome = str(data.get('nome') or '').strip()[:120]
     tipo_comp = str(data.get('tipo_complemento') or 'NENHUM').strip().upper()
@@ -4337,10 +4584,8 @@ def criar_conduta_catalogo_root():
 
 
 @api_bp.route('/root/configuracao-global/condutas/<int:conduta_id>', methods=['PUT', 'DELETE'])
+@requer_permissao('configuracao_global')
 def gerenciar_conduta_catalogo_item_root(conduta_id):
-    if session.get('usuario_perfil') != 'ROOT':
-        return jsonify({'sucesso': False, 'mensagem': 'Acesso negado.'}), 403
-
     db = get_db()
     item = db.query(CondutaAssistencialCatalogo).filter(CondutaAssistencialCatalogo.id == conduta_id).first()
     if not item:
@@ -4383,6 +4628,9 @@ def gerenciar_conduta_catalogo_item_root(conduta_id):
     except Exception as e:
         db.rollback()
         return jsonify({'sucesso': False, 'mensagem': f'Erro ao atualizar conduta: {str(e)}'}), 500
+
+
+
 
 AGRUPAMENTOS_SEED_INICIAL = [
     ('UTI', 'UTI', 'HB-7º UTI GERAL I', 1),
@@ -4488,11 +4736,9 @@ def listar_agrupamentos_mapa_assistencial():
 
 
 @api_bp.route('/root/configuracao-global/agrupamentos-kanban', methods=['PUT'])
+@requer_permissao('configuracao_global')
 def salvar_agrupamentos_kanban_root():
     """Persiste o estado completo das colunas do Kanban (arrastar e soltar unidades entre grupos)."""
-    if session.get('usuario_perfil') != 'ROOT':
-        return jsonify({'sucesso': False, 'mensagem': 'Acesso negado.'}), 403
-
     data = request.json or {}
     grupos = data.get('grupos') or []
     if not isinstance(grupos, list):
@@ -4537,11 +4783,9 @@ def salvar_agrupamentos_kanban_root():
 # FILA DE SOLICITAÇÕES DE HORA EXTRA (PERFIL ROOT / COORDENAÇÃO / PLANTÃO ADM)
 # ==============================================================================
 @api_bp.route('/root/solicitacoes-hora-extra', methods=['GET'])
+@requer_permissao('solicitacoes_he_aprovar')
 def listar_solicitacoes_hora_extra_root():
     id_user = session.get('usuario_id')
-    if not id_user or session.get('usuario_perfil') != 'ROOT':
-        return jsonify({'sucesso': False, 'mensagem': 'Acesso negado.'}), 403
-
     db = get_db()
     status_filtro = str(request.args.get('status') or 'PENDENTE').strip().upper()
     uid_atual = int(id_user)
@@ -4640,11 +4884,9 @@ def listar_solicitacoes_hora_extra_root():
 
 
 @api_bp.route('/root/solicitacoes-hora-extra/<int:sol_id>/responder', methods=['PUT'])
+@requer_permissao('solicitacoes_he_aprovar')
 def responder_solicitacao_hora_extra_root(sol_id):
     id_user = session.get('usuario_id')
-    if not id_user or session.get('usuario_perfil') != 'ROOT':
-        return jsonify({'sucesso': False, 'mensagem': 'Acesso negado.'}), 403
-
     data = request.json or {}
     decisao = str(data.get('decisao') or '').strip().upper()
     motivo = str(data.get('motivo') or '').strip() or None
@@ -4823,19 +5065,33 @@ def listar_aprovadores_hora_extra():
         return jsonify({'sucesso': False, 'mensagem': 'Não autenticado.'}), 401
 
     db = get_db()
+    garantir_perfis_sistema(db)
+
     rows = (
         db.query(
             Usuario.id,
             Usuario.role,
             Colaborador.cracha,
             Colaborador.nome,
+            PerfilAcesso.nome.label('perfil_nome'),
         )
         .join(Colaborador, Usuario.colaborador_id == Colaborador.id)
+        .outerjoin(PerfilAcesso, Usuario.perfil_id == PerfilAcesso.id)
+        .outerjoin(
+            PerfilPermissao,
+            (PerfilPermissao.perfil_id == PerfilAcesso.id)
+            & (PerfilPermissao.permissao_codigo == 'solicitacoes_he_aprovar'),
+        )
         .filter(
             Usuario.ativo.is_(True),
             Colaborador.ativo.is_(True),
-            Usuario.role == 'ROOT',
+            or_(
+                Usuario.role == 'ROOT',
+                PerfilAcesso.is_superadmin.is_(True),
+                PerfilPermissao.permissao_codigo == 'solicitacoes_he_aprovar',
+            ),
         )
+        .distinct()
         .order_by(Colaborador.nome.asc())
         .all()
     )
@@ -4848,18 +5104,16 @@ def listar_aprovadores_hora_extra():
                 'cracha': r.cracha,
                 'nome': r.nome,
                 'role': r.role,
-                'label': f"{r.cracha} — {r.nome}",
+                'label': f"{r.cracha} — {r.nome}" + (f" ({r.perfil_nome})" if r.perfil_nome else ""),
             }
             for r in rows
         ],
     }), 200        
     
 @api_bp.route('/root/mapa-assistencial/ocorrencia-conduta', methods=['POST'])
+@requer_permissao('mapa_registrar_ocorrencia')
 def salvar_ocorrencia_conduta_mapa():
     id_user = session.get('usuario_id')
-    if not id_user or session.get('usuario_perfil') != 'ROOT':
-        return jsonify({'sucesso': False, 'mensagem': 'Acesso negado.'}), 403
-
     data = request.json or {}
     nome_unidade = str(data.get('nome_unidade') or '').strip()
     data_str = str(data.get('data_programacao') or '').strip()
@@ -5015,12 +5269,10 @@ def salvar_ocorrencia_conduta_mapa():
                 if rem.origem_programacao_id:
                     progs_afetadas_ids.add(rem.origem_programacao_id)
 
-            # Remove os remanejamentos da unidade atual
             db.query(RemanejamentoAssistencial).filter(
                 RemanejamentoAssistencial.programacao_id == prog_alvo.id
             ).delete(synchronize_session=False)
 
-            # Remove os espelhos vinculados nas unidades contrapartes na mesma data/turno
             db.query(RemanejamentoAssistencial).filter(
                 RemanejamentoAssistencial.origem_programacao_id == prog_alvo.id
             ).delete(synchronize_session=False)
@@ -5114,13 +5366,11 @@ def salvar_ocorrencia_conduta_mapa():
         db.rollback()
         return jsonify({'sucesso': False, 'mensagem': f'Erro ao salvar ocorrência: {str(e)}'}), 500
 
+    
 @api_bp.route('/root/ccs-nao-mapeados', methods=['GET'])
+@requer_permissao('ocorrencia_cc_externo')
 def listar_ccs_nao_mapeados_root():
     """Retorna Centros de Custo ativos que NÃO pertencem a HCM ou HB (ex.: Copa, apoio, áreas externas)."""
-    id_user = session.get('usuario_id')
-    if not id_user or session.get('usuario_perfil') != 'ROOT':
-        return jsonify({'sucesso': False, 'mensagem': 'Acesso negado.'}), 403
-
     db = get_db()
     try:
         ccs_ativos = (
@@ -5191,12 +5441,10 @@ def listar_ccs_nao_mapeados_root():
         return jsonify({'sucesso': False, 'mensagem': f'Erro ao carregar Centros de Custo: {str(e)}'}), 500
 
 @api_bp.route('/root/registro-ocorrencia-cc-externo', methods=['POST'])
+@requer_permissao('ocorrencia_cc_externo')
 def salvar_registro_ocorrencia_cc_externo_root():
-    """Salva ocorrência registrada pelo ROOT para Centros de Custo não mapeados em HCM ou HB."""
+    """Salva ocorrência registrada para Centros de Custo não mapeados em HCM ou HB."""
     id_user = session.get('usuario_id')
-    if not id_user or session.get('usuario_perfil') != 'ROOT':
-        return jsonify({'sucesso': False, 'mensagem': 'Acesso negado.'}), 403
-
     data = request.json or {}
     cc_label = str(data.get('centro_custo_label') or '').strip()[:180]
     data_str = str(data.get('data_programacao') or '').strip()
@@ -5267,12 +5515,8 @@ def salvar_registro_ocorrencia_cc_externo_root():
 
 
 @api_bp.route('/root/historico-ocorrencias', methods=['GET'])
-@api_bp.route('/historico-ocorrencias', methods=['GET'])
+@requer_permissao('historico_ocorrencias')
 def historico_ocorrencias_root():
-    id_user = session.get('usuario_id')
-    if not id_user or session.get('usuario_perfil') not in ('ROOT', 'GESTOR'):
-        return jsonify({'sucesso': False, 'mensagem': 'Acesso negado.'}), 403
-
     db = get_db()
     try:
         _garantir_tabela_ocorrencia_conduta(db)
@@ -5335,19 +5579,14 @@ def historico_ocorrencias_root():
         return jsonify({'sucesso': True, 'ocorrencias': registros}), 200
     except Exception as e:
         db.rollback()
-        return jsonify({'sucesso': False, 'mensagem': f'Erro ao carregar histórico de ocorrências: {str(e)}'}), 500    
+        return jsonify({'sucesso': False, 'mensagem': f'Erro ao carregar histórico de ocorrências: {str(e)}'}), 500
 
     
 @api_bp.route('/gestor/mapa-integrado/remanejamento', methods=['POST'])
+@requer_permissao('mapa_integrada', 'mapa_executivo')
 def registrar_remanejamento_mapa_integrado():
-    """Registra empréstimo ou recebimento de colaborador diretamente pela tela Integrada (Gestor) com partida dobrada."""
+    """Registra empréstimo ou recebimento de colaborador diretamente pela tela Integrada com partida dobrada."""
     id_user = session.get('usuario_id')
-    if not id_user:
-        return jsonify({'sucesso': False, 'mensagem': 'Não autenticado.'}), 401
-
-    if session.get('usuario_perfil') not in ('GESTOR', 'ROOT'):
-        return jsonify({'sucesso': False, 'mensagem': 'Acesso negado.'}), 403
-
     data = request.json or {}
     nome_unidade = str(data.get('nome_unidade') or '').strip()
     data_str = str(data.get('data_programacao') or '').strip()
@@ -5452,4 +5691,3 @@ def registrar_remanejamento_mapa_integrado():
     except Exception as e:
         db.rollback()
         return jsonify({'sucesso': False, 'mensagem': f'Erro ao registrar movimentação: {str(e)}'}), 500
-    

@@ -6,17 +6,28 @@
     <title>Análise de Hora Extra | FUNFARME</title>
     <link rel="stylesheet" href="{{ url_for('static', filename='css/analise_he.css') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/visao_global.css') }}">
-    {% if perfil == 'GESTOR' %}
+    {% if tem_alguma_perm('prog_gerar_relatorio', 'prog_consultar_relatorios') %}
     <link rel="stylesheet" href="{{ url_for('static', filename='css/programacao_assistencial.css') }}">
+    {% endif %}
+    {% if tem_alguma_perm('mapa_integrada', 'mapa_executivo') %}
     <link rel="stylesheet" href="{{ url_for('static', filename='css/mapa_assistencial.css') }}">
     {% endif %}
-    {% if perfil == 'ROOT' %}
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/mapa_assistencial.css') }}">
+    {% if tem_perm('historico_ocorrencias') %}
     <link rel="stylesheet" href="{{ url_for('static', filename='css/historico_ocorrencias.css') }}?v=2">
+    {% endif %}
+    {% if tem_perm('convites_acesso') %}
     <link rel="stylesheet" href="{{ url_for('static', filename='css/convite.css') }}">
+    {% endif %}
+    {% if tem_perm('gestao_perfis') %}
     <link rel="stylesheet" href="{{ url_for('static', filename='css/gestao_perfis.css') }}">
+    {% endif %}
+    {% if tem_perm('integracao_senior') %}
     <link rel="stylesheet" href="{{ url_for('static', filename='css/integracao_senior.css') }}">
+    {% endif %}
+    {% if tem_perm('dashboard_powerbi') %}
     <link rel="stylesheet" href="{{ url_for('static', filename='css/dashboard_powerbi.css') }}">
+    {% endif %}
+    {% if tem_perm('solicitacoes_he_aprovar') %}
     <link rel="stylesheet" href="{{ url_for('static', filename='css/solicitacoes_he.css') }}">
     {% endif %}
     <link rel="stylesheet" href="{{ url_for('static', filename='css/responsive_ui.css') }}">
@@ -46,7 +57,12 @@
         }
     </style>
 </head>
-<body>
+<body
+    data-perfil="{{ perfil or '' }}"
+    data-permissoes='{{ ((g.permissoes | list) if (g is defined and g.permissoes is defined and g.permissoes) else []) | tojson }}'
+    data-escopo-global="{{ '1' if (escopo_global_ativo is defined and escopo_global_ativo()) else '0' }}"
+    data-superadmin="{{ '1' if (g is defined and g.is_superadmin is defined and g.is_superadmin) else '0' }}"
+>
 
     <div id="sidebar-overlay" class="sidebar-overlay" onclick="toggleSidebarMobile()"></div>
 
@@ -59,10 +75,11 @@
 
             <div>
                 <div class="nav-section-label">Menu</div>
-                <nav class="glass-menu">
-                    <button type="button" class="glass-nav-btn active" onclick="trocarAba('aba-faltas', this)">
+                <nav class="glass-menu" id="sidebar-nav-menu">
+                    {% if tem_alguma_perm('faltas_visao_global', 'faltas_analisar') %}
+                    <button type="button" id="btn-nav-aba-faltas" class="glass-nav-btn" data-tab="aba-faltas" onclick="trocarAba('aba-faltas', this)">
                         <span class="nav-icon-wrap">
-                            {% if perfil == 'ROOT' %}
+                            {% if tem_perm('faltas_visao_global') %}
                             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1.5"></rect><rect x="14" y="3" width="7" height="7" rx="1.5"></rect><rect x="14" y="14" width="7" height="7" rx="1.5"></rect><rect x="3" y="14" width="7" height="7" rx="1.5"></rect></svg>
                             {% else %}
                             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -73,12 +90,13 @@
                             </svg>
                             {% endif %}
                         </span>
-                        <span>{{ 'Visão Global' if perfil == 'ROOT' else 'Análise de Faltas' }}</span>
+                        <span>{{ 'Visão Global' if tem_perm('faltas_visao_global') else 'Análise de Faltas' }}</span>
                     </button>
+                    {% endif %}
 
-                    {% if perfil == 'GESTOR' %}
+                    {% if tem_alguma_perm('prog_gerar_relatorio', 'prog_consultar_relatorios') %}
                     <div class="nav-group-prog">
-                        <button type="button" id="btn-menu-prog-pai" class="glass-nav-btn" onclick="toggleSubmenuProgramacao(this)">
+                        <button type="button" id="btn-menu-prog-pai" class="glass-nav-btn" data-tab="aba-programacao" onclick="toggleSubmenuProgramacao(this)">
                             <span class="nav-icon-wrap">
                                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                                     <path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"></path>
@@ -93,6 +111,7 @@
                         </button>
 
                         <div id="submenu-programacao" class="glass-submenu" style="display: none; padding-left: 16px; margin-top: 6px; flex-direction: column; gap: 5px;">
+                            {% if tem_perm('prog_gerar_relatorio') %}
                             <button type="button" id="btn-sub-gerar-relatorio" class="glass-nav-btn glass-sub-btn" onclick="abrirGerarRelatorioProgramacao(this)">
                                 <span class="nav-icon-wrap" style="width:24px; height:24px;">
                                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4">
@@ -102,7 +121,9 @@
                                 </span>
                                 <span>Gerar Relatório</span>
                             </button>
+                            {% endif %}
 
+                            {% if tem_perm('prog_consultar_relatorios') %}
                             <button type="button" id="btn-sub-consultar-relatorios" class="glass-nav-btn glass-sub-btn" onclick="abrirConsultarRelatoriosProgramacao(this)">
                                 <span class="nav-icon-wrap" style="width:24px; height:24px;">
                                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
@@ -112,49 +133,44 @@
                                 </span>
                                 <span>Consultar Relatórios</span>
                             </button>
+                            {% endif %}
                         </div>
                     </div>
+                    {% endif %}
 
-                    <button type="button" class="glass-nav-btn" onclick="trocarAba('aba-mapa-assistencial', this)">
+                    {% if tem_perm('mapa_integrada') %}
+                    <button type="button" class="glass-nav-btn" data-tab="aba-mapa-assistencial" onclick="abrirModoMapaAssistencial('INTEGRADA', this)">
                         <span class="nav-icon-wrap">
                             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                                 <rect x="4" y="2" width="16" height="20" rx="2" ry="2"></rect>
                                 <path d="M9 22v-4h6v4"></path>
-                                <path d="M8 6h.01"></path>
-                                <path d="M16 6h.01"></path>
-                                <path d="M12 6h.01"></path>
-                                <path d="M12 10h.01"></path>
-                                <path d="M12 14h.01"></path>
-                                <path d="M16 10h.01"></path>
-                                <path d="M16 14h.01"></path>
-                                <path d="M8 10h.01"></path>
-                                <path d="M8 14h.01"></path>
+                                <path d="M8 6h.01"></path><path d="M16 6h.01"></path><path d="M12 6h.01"></path>
+                                <path d="M12 10h.01"></path><path d="M12 14h.01"></path>
+                                <path d="M16 10h.01"></path><path d="M16 14h.01"></path>
+                                <path d="M8 10h.01"></path><path d="M8 14h.01"></path>
                             </svg>
                         </span>
                         <span>Integrada</span>
                     </button>
                     {% endif %}
 
-                    {% if perfil == 'ROOT' %}
-                    <button type="button" class="glass-nav-btn" onclick="trocarAba('aba-mapa-assistencial', this)">
+                    {% if tem_perm('mapa_executivo') %}
+                    <button type="button" class="glass-nav-btn" data-tab="aba-mapa-assistencial" onclick="abrirModoMapaAssistencial('EXECUTIVO', this)">
                         <span class="nav-icon-wrap">
                             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                                 <rect x="4" y="2" width="16" height="20" rx="2" ry="2"></rect>
                                 <path d="M9 22v-4h6v4"></path>
-                                <path d="M8 6h.01"></path>
-                                <path d="M16 6h.01"></path>
-                                <path d="M12 6h.01"></path>
-                                <path d="M12 10h.01"></path>
-                                <path d="M12 14h.01"></path>
-                                <path d="M16 10h.01"></path>
-                                <path d="M16 14h.01"></path>
-                                <path d="M8 10h.01"></path>
-                                <path d="M8 14h.01"></path>
+                                <path d="M8 6h.01"></path><path d="M16 6h.01"></path><path d="M12 6h.01"></path>
+                                <path d="M12 10h.01"></path><path d="M12 14h.01"></path>
+                                <path d="M16 10h.01"></path><path d="M16 14h.01"></path>
+                                <path d="M8 10h.01"></path><path d="M8 14h.01"></path>
                             </svg>
                         </span>
                         <span>Mapa Assistencial</span>
                     </button>
+                    {% endif %}
 
+                    {% if tem_perm('ocorrencia_cc_externo') %}
                     <button type="button" id="btn-menu-registro-ocorrencia-root" class="glass-nav-btn" onclick="abrirModalRegistroOcorrenciaRoot()">
                         <span class="nav-icon-wrap">
                             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -164,8 +180,10 @@
                         </span>
                         <span>Registro Ocorrência</span>
                     </button>
+                    {% endif %}
 
-                    <button type="button" id="btn-menu-historico-ocorrencias" class="glass-nav-btn" onclick="abrirHistoricoOcorrenciasMapa(this)">
+                    {% if tem_perm('historico_ocorrencias') %}
+                    <button type="button" id="btn-menu-historico-ocorrencias" class="glass-nav-btn" data-tab="aba-historico-ocorrencias" onclick="abrirHistoricoOcorrenciasMapa(this)">
                         <span class="nav-icon-wrap">
                             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                                 <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
@@ -176,8 +194,10 @@
                         </span>
                         <span>Histórico de Ocorrência</span>
                     </button>
+                    {% endif %}
 
-                    <button type="button" id="btn-menu-solicitacoes-he" class="glass-nav-btn" onclick="trocarAba('aba-solicitacoes-he', this)">
+                    {% if tem_perm('solicitacoes_he_aprovar') %}
+                    <button type="button" id="btn-menu-solicitacoes-he" class="glass-nav-btn" data-tab="aba-solicitacoes-he" onclick="trocarAba('aba-solicitacoes-he', this)">
                         <span class="nav-icon-wrap">
                             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                                 <circle cx="12" cy="12" r="10"></circle>
@@ -187,36 +207,46 @@
                         <span>Solicitações de HE</span>
                         <span id="badge-nav-sol-he" class="nav-badge-count" style="display:none;">0</span>
                     </button>
+                    {% endif %}
 
-                    <button type="button" class="glass-nav-btn" onclick="trocarAba('aba-convites', this)">
+                    {% if tem_perm('convites_acesso') %}
+                    <button type="button" class="glass-nav-btn" data-tab="aba-convites" onclick="trocarAba('aba-convites', this)">
                         <span class="nav-icon-wrap">
                             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4"></path></svg>
                         </span>
                         <span>Convites de Acesso</span>
                     </button>
+                    {% endif %}
 
-                    <button type="button" class="glass-nav-btn" onclick="trocarAba('aba-gestores', this)">
+                    {% if tem_perm('gestao_perfis') %}
+                    <button type="button" class="glass-nav-btn" data-tab="aba-gestores" onclick="trocarAba('aba-gestores', this)">
                         <span class="nav-icon-wrap">
                             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M23 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path></svg>
                         </span>
                         <span>Gestão de Perfis</span>
                     </button>
+                    {% endif %}
 
-                    <button type="button" class="glass-nav-btn" onclick="trocarAba('aba-etl', this)">
+                    {% if tem_perm('integracao_senior') %}
+                    <button type="button" class="glass-nav-btn" data-tab="aba-etl" onclick="trocarAba('aba-etl', this)">
                         <span class="nav-icon-wrap">
                             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><ellipse cx="12" cy="5" rx="9" ry="3"></ellipse><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"></path><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"></path></svg>
                         </span>
                         <span>Integração Senior</span>
                     </button>
+                    {% endif %}
 
-                    <button type="button" class="glass-nav-btn" onclick="trocarAba('aba-dashboard', this)">
+                    {% if tem_perm('dashboard_powerbi') %}
+                    <button type="button" class="glass-nav-btn" data-tab="aba-dashboard" onclick="trocarAba('aba-dashboard', this)">
                         <span class="nav-icon-wrap">
                             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="20" x2="18" y2="10"></line><line x1="12" y1="20" x2="12" y2="4"></line><line x1="6" y1="20" x2="6" y2="14"></line></svg>
                         </span>
                         <span>Dashboard</span>
                     </button>
+                    {% endif %}
 
-                    <button type="button" id="btn-menu-config-global" class="glass-nav-btn" onclick="abrirHubConfigGlobal(this)">
+                    {% if tem_perm('configuracao_global') %}
+                    <button type="button" id="btn-menu-config-global" class="glass-nav-btn" data-tab="aba-configuracao-global" onclick="abrirHubConfigGlobal(this)">
                         <span class="nav-icon-wrap">
                             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
                         </span>
@@ -238,8 +268,8 @@
                 </div>
                 <div class="user-meta">
                     <span class="user-cracha">Crachá: {{ cracha }}</span>
-                    <span class="badge-role {{ 'badge-root' if perfil == 'ROOT' else 'badge-gestor' }}">
-                        {{ 'ADMIN' if perfil == 'ROOT' else 'GESTOR' }}
+                    <span id="sidebar-badge-perfil-nome" class="badge-role {{ 'badge-root' if perfil == 'ROOT' else 'badge-gestor' }}">
+                        {{ (g.perfil_nome if g is defined and g.perfil_nome is defined and g.perfil_nome else ('ADMIN' if perfil == 'ROOT' else 'GESTOR')) }}
                     </span>
                 </div>
                 <div id="sidebar-user-ccs-preview" style="margin-top: 8px; padding-top: 7px; border-top: 1px solid rgba(255,255,255,0.12); font-size: 0.7rem; color: #cbd5e1; line-height: 1.35;">
@@ -257,13 +287,14 @@
             </button>
             <span class="mobile-topbar-title" style="font-weight:700; font-size:0.95rem;">Análise de Hora Extra</span>
             <div class="mobile-topbar-actions">
-                <span class="badge-role {{ 'badge-root' if perfil == 'ROOT' else 'badge-gestor' }}" onclick="abrirModalMeuPerfil()" style="cursor:pointer;">{{ 'ADMIN' if perfil == 'ROOT' else 'GESTOR' }}</span>
+                <span class="badge-role {{ 'badge-root' if perfil == 'ROOT' else 'badge-gestor' }}" onclick="abrirModalMeuPerfil()" style="cursor:pointer;">{{ (g.perfil_nome if g is defined and g.perfil_nome is defined and g.perfil_nome else ('ADMIN' if perfil == 'ROOT' else 'GESTOR')) }}</span>
                 <a href="/logout" class="btn-logout-mobile" title="Encerrar sessão">Sair</a>
             </div>
         </div>
 
         <main class="container">
-            <div id="kpi-grid" class="{{ 'kpi-grid-root' if perfil == 'ROOT' else 'kpi-grid-gestor' }}">
+            {% if tem_alguma_perm('faltas_visao_global', 'faltas_analisar') %}
+            <div id="kpi-grid" class="{{ 'kpi-grid-root' if tem_perm('faltas_visao_global') else 'kpi-grid-gestor' }}">
 
                 <section class="premium-kpi-panel" style="margin-bottom: 0; border-top: 4px solid #1e3a8a;">
                     <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:10px;">
@@ -283,7 +314,7 @@
                             <span class="premium-kpi-num" id="kpi-analisadas">--</span>
                             <span class="premium-kpi-lbl">Analisadas</span>
                         </div>
-                        {% if perfil == 'ROOT' %}
+                        {% if tem_perm('faltas_visao_global') %}
                         <div class="premium-kpi-ring-card ring-info">
                             <span class="premium-kpi-num" id="kpi-gestores">--</span>
                             <span class="premium-kpi-lbl">Gestores Ativos</span>
@@ -297,7 +328,7 @@
                     <div class="premium-kpi-footer-pill">Controle de Absenteísmo e Hora Extra • FUNFARME</div>
                 </section>
 
-                {% if perfil == 'ROOT' %}
+                {% if tem_perm('faltas_visao_global') %}
                 <section class="premium-kpi-panel" style="margin-bottom: 0; border-top: 4px solid #059669; background: linear-gradient(180deg, #f0fdf4 0%, #ffffff 36%);">
                     <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:10px;">
                         <div class="premium-kpi-header" style="margin-bottom:0; color:#065f46;">
@@ -335,37 +366,51 @@
                 </section>
                 {% endif %}
             </div>
+            {% endif %}
 
+            {% if tem_alguma_perm('faltas_visao_global', 'faltas_analisar') %}
             {% include 'visao_global.html' %}
+            {% endif %}
 
-            {% if perfil == 'GESTOR' %}
+            {% if tem_alguma_perm('prog_gerar_relatorio', 'prog_consultar_relatorios') %}
             {% include 'programacao_assistencial.html' %}
+            {% endif %}
 
+            {% if tem_alguma_perm('mapa_integrada', 'mapa_executivo') %}
             {% include 'mapa_assistencial.html' %}
             {% endif %}
 
-            {% if perfil == 'ROOT' %}
-            {% include 'mapa_assistencial.html' %}
-
+            {% if tem_perm('historico_ocorrencias') %}
             {% include 'historico_ocorrencias.html' %}
+            {% endif %}
 
+            {% if tem_perm('solicitacoes_he_aprovar') %}
             {% include 'solicitacoes_he.html' %}
+            {% endif %}
 
+            {% if tem_perm('convites_acesso') %}
             {% include 'convite.html' %}
+            {% endif %}
 
+            {% if tem_perm('gestao_perfis') %}
             {% include 'gestao_perfis.html' %}
+            {% endif %}
 
+            {% if tem_perm('integracao_senior') %}
             {% include 'integracao_senior.html' %}
+            {% endif %}
 
+            {% if tem_perm('dashboard_powerbi') %}
             {% include 'dashboard_powerbi.html' %}
+            {% endif %}
 
+            {% if tem_perm('configuracao_global') %}
             {% include 'configuracao_global.html' %}
             {% endif %}
         </main>
     </div>
 
-    {% if perfil == 'ROOT' %}
-    <!-- MODAL REGISTRO DE OCORRÊNCIA (CENTROS DE CUSTO NÃO MAPEADOS EM HCM OU HB) -->
+    {% if tem_perm('ocorrencia_cc_externo') %}
     <div id="modal-registro-ocorrencia-root" class="modal-backdrop modal-top">
         <div class="modal-card" style="max-width: 560px;" onclick="event.stopPropagation()">
             <div class="modal-header">
@@ -447,7 +492,7 @@
             <div class="modal-body-scroll">
                 <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; padding: 12px 14px; margin-bottom: 16px;">
                     <div style="font-size: 0.76rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.03em; color: #475569; margin-bottom: 8px;">
-                        {{ 'Acesso Global (Administrador)' if perfil == 'ROOT' else 'Centros de Custo Vinculados ao Meu Perfil' }}
+                        {{ 'Acesso Global (Todos os Setores)' if (escopo_global_ativo is defined and escopo_global_ativo()) else 'Centros de Custo Vinculados ao Meu Perfil' }}
                     </div>
                     <div id="meu-perfil-lista-ccs" style="display: flex; flex-wrap: wrap; gap: 6px;">
                         <span style="font-size:0.82rem; color:#64748b;">Carregando vínculos...</span>
@@ -570,6 +615,29 @@
         let meuPerfilCache = null;
         let ccsNaoMapeadosRootCache = [];
 
+        const _bodyDataset = document.body ? document.body.dataset : {};
+        const PERFIL_LOGADO = _bodyDataset.perfil || "";
+
+        let _permissoesArray = [];
+        try {
+            const _rawPerms = (_bodyDataset.permissoes || "").trim();
+            if (_rawPerms) {
+                const _parsed = JSON.parse(_rawPerms);
+                if (Array.isArray(_parsed)) _permissoesArray = _parsed;
+            }
+        } catch (_) {
+            _permissoesArray = [];
+        }
+
+        const PERMISSOES_USUARIO = new Set(_permissoesArray);
+        const ESCOPO_GLOBAL_USUARIO = _bodyDataset.escopoGlobal === "1";
+        const IS_SUPERADMIN_USUARIO = _bodyDataset.superadmin === "1" || PERFIL_LOGADO === "ROOT";
+
+        function temPermissaoUI(codigo) {
+            if (IS_SUPERADMIN_USUARIO) return true;
+            return PERMISSOES_USUARIO.has(codigo);
+        }
+
         function redirecionarLoginImediato() {
             clearInterval(intervaloContagem);
             window.location.href = `/login?motivo=${encodeURIComponent(motivoDesconexaoAtual)}`;
@@ -633,9 +701,7 @@
         intervaloHeartbeat = setInterval(checarSessaoAtiva, 25000);
 
         window.addEventListener("pageshow", (event) => {
-            if (event.persisted) {
-                checarSessaoAtiva();
-            }
+            if (event.persisted) checarSessaoAtiva();
         });
 
         (function () {
@@ -661,7 +727,6 @@
             resetarTimerInatividade();
         })();
 
-        const PERFIL_LOGADO = "{{ perfil }}";
         let listaCCsGlobal = [];
 
         function toggleSidebarMobile() {
@@ -704,10 +769,15 @@
                 if (!d.sucesso || !d.perfil) return null;
                 meuPerfilCache = d.perfil;
 
+                const badgeSidebar = document.getElementById("sidebar-badge-perfil-nome");
+                if (badgeSidebar && d.perfil.perfil_nome) {
+                    badgeSidebar.innerText = d.perfil.perfil_nome;
+                }
+
                 const sidebarPreview = document.getElementById("sidebar-user-ccs-preview");
                 const bannerGestorCCs = document.getElementById("lbl-gestor-ccs-vinculados");
 
-                if (d.perfil.role === "ROOT") {
+                if (d.perfil.escopo_global || d.perfil.is_superadmin) {
                     if (sidebarPreview) {
                         sidebarPreview.innerHTML = "<span>Setor: <strong>Todos (Visão Global)</strong></span>";
                     }
@@ -723,12 +793,8 @@
                         bannerGestorCCs.innerText = d.perfil.centros_custo.map(c => c.label).join(" • ");
                     }
                 } else {
-                    if (sidebarPreview) {
-                        sidebarPreview.innerHTML = "<span>Nenhum CC vinculado</span>";
-                    }
-                    if (bannerGestorCCs) {
-                        bannerGestorCCs.innerText = "Nenhum Centro de Custo vinculado";
-                    }
+                    if (sidebarPreview) sidebarPreview.innerHTML = "<span>Nenhum CC vinculado</span>";
+                    if (bannerGestorCCs) bannerGestorCCs.innerText = "Nenhum Centro de Custo vinculado";
                 }
 
                 return d.perfil;
@@ -751,8 +817,8 @@
                 return;
             }
 
-            if (perfilData.role === "ROOT") {
-                containerCCs.innerHTML = '<span class="status-pill pill-analisada">Administrador ROOT • Acesso a todos os Centros de Custo</span>';
+            if (perfilData.escopo_global || perfilData.is_superadmin) {
+                containerCCs.innerHTML = `<span class="status-pill pill-analisada">${perfilData.perfil_nome || "Acesso Global"} • Todos os Centros de Custo</span>`;
             } else if (perfilData.centros_custo && perfilData.centros_custo.length) {
                 containerCCs.innerHTML = perfilData.centros_custo.map(cc => `
                     <span style="display:inline-flex; align-items:center; padding:5px 10px; border-radius:999px; background:#eff6ff; border:1px solid #bfdbfe; color:#1e40af; font-size:0.76rem; font-weight:700;">
@@ -783,7 +849,6 @@
                 mostrarToast("Senha não combina", true);
                 return;
             }
-
             if (novaSenha.length < 6) {
                 exibirErroMeuPerfil("A nova senha deve ter no mínimo 6 caracteres.");
                 mostrarToast("A nova senha deve ter no mínimo 6 caracteres.", true);
@@ -798,21 +863,14 @@
                 const res = await fetch("/api/meu-perfil/alterar-senha", {
                     method: "PUT",
                     headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({
-                        cpf,
-                        senha_antiga: senhaAntiga,
-                        nova_senha: novaSenha,
-                        confirmar_senha: confirmarSenha,
-                    }),
+                    body: JSON.stringify({ cpf, senha_antiga: senhaAntiga, nova_senha: novaSenha, confirmar_senha: confirmarSenha }),
                 });
                 const d = await res.json();
                 if (!d.sucesso) {
-                    const msgErro = d.mensagem || "Erro ao alterar senha.";
-                    exibirErroMeuPerfil(msgErro);
-                    mostrarToast(msgErro, true);
+                    exibirErroMeuPerfil(d.mensagem || "Erro ao alterar senha.");
+                    mostrarToast(d.mensagem || "Erro ao alterar senha.", true);
                     return;
                 }
-
                 mostrarToast(d.mensagem || "Senha alterada com sucesso!");
                 fecharModalMeuPerfil();
             } catch (err) {
@@ -824,11 +882,8 @@
             }
         }
 
-        /* ==========================================================================
-           REGISTRO DE OCORRÊNCIA (ROOT) — CENTROS DE CUSTO FORA DE HCM / HB
-           ========================================================================== */
         async function abrirModalRegistroOcorrenciaRoot() {
-            if (PERFIL_LOGADO !== "ROOT") return;
+            if (!temPermissaoUI("ocorrencia_cc_externo")) return;
             const modal = document.getElementById("modal-registro-ocorrencia-root");
             if (!modal) return;
 
@@ -853,9 +908,7 @@
                 }
                 ccsNaoMapeadosRootCache = d.centros_custo || [];
                 const inpData = document.getElementById("ror-data");
-                if (inpData && d.data_padrao) {
-                    inpData.value = d.data_padrao;
-                }
+                if (inpData && d.data_padrao) inpData.value = d.data_padrao;
                 filtrarSelectCCsNaoMapeadosRoot();
             } catch (_) {
                 mostrarToast("Erro de conexão ao carregar Centros de Custo.", true);
@@ -890,23 +943,15 @@
 
         async function salvarRegistroOcorrenciaRoot(e) {
             e.preventDefault();
-            if (PERFIL_LOGADO !== "ROOT") return;
+            if (!temPermissaoUI("ocorrencia_cc_externo")) return;
 
             const ccLabel = (document.getElementById("ror-select-cc")?.value || "").trim();
             const dataProg = (document.getElementById("ror-data")?.value || "").trim();
             const turno = (document.getElementById("ror-turno")?.value || "DIURNO").trim().toUpperCase();
             const relato = (document.getElementById("ror-relato")?.value || "").trim();
 
-            if (!ccLabel) {
-                mostrarToast("Selecione o Centro de Custo.", true);
-                return;
-            }
-            if (!dataProg) {
-                mostrarToast("Selecione a data da ocorrência.", true);
-                return;
-            }
-            if (relato.length < 5) {
-                mostrarToast("Descreva a ocorrência com pelo menos 5 caracteres.", true);
+            if (!ccLabel || !dataProg || relato.length < 5) {
+                mostrarToast("Preencha o Centro de Custo, data e relato (mínimo 5 caracteres).", true);
                 return;
             }
 
@@ -918,12 +963,7 @@
                 const res = await fetch("/api/root/registro-ocorrencia-cc-externo", {
                     method: "POST",
                     headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({
-                        centro_custo_label: ccLabel,
-                        data_programacao: dataProg,
-                        turno,
-                        relato,
-                    }),
+                    body: JSON.stringify({ centro_custo_label: ccLabel, data_programacao: dataProg, turno, relato }),
                 });
                 const d = await res.json();
                 mostrarToast(d.mensagem, !d.sucesso);
@@ -949,7 +989,15 @@
             if (chevron) chevron.style.transform = "rotate(0deg)";
         }
 
+        function abrirModoMapaAssistencial(modo, btn) {
+            window.MODO_MAPA_ASSISTENCIAL_ATIVO = modo;
+            trocarAba("aba-mapa-assistencial", btn);
+        }
+
         function trocarAba(idAba, btn) {
+            const secao = document.getElementById(idAba);
+            if (!secao) return;
+
             if (typeof fecharTodosMenusPerfil === "function") fecharTodosMenusPerfil();
             if (idAba !== "aba-programacao") fecharSubmenuProgramacao();
 
@@ -960,7 +1008,7 @@
 
             document.querySelectorAll(".tab-content").forEach(el => el.classList.remove("active"));
             document.querySelectorAll(".glass-nav-btn").forEach(el => el.classList.remove("active"));
-            document.getElementById(idAba).classList.add("active");
+            secao.classList.add("active");
             if (btn) btn.classList.add("active");
 
             const kpiGrid = document.getElementById("kpi-grid");
@@ -1006,18 +1054,14 @@
             trocarAba("aba-programacao", btnSub);
             const btnPai = document.getElementById("btn-menu-prog-pai");
             if (btnPai) btnPai.classList.add("active");
-            if (typeof alternarVisaoProgramacao === "function") {
-                alternarVisaoProgramacao("GERAR");
-            }
+            if (typeof alternarVisaoProgramacao === "function") alternarVisaoProgramacao("GERAR");
         }
 
         function abrirConsultarRelatoriosProgramacao(btnSub) {
             trocarAba("aba-programacao", btnSub);
             const btnPai = document.getElementById("btn-menu-prog-pai");
             if (btnPai) btnPai.classList.add("active");
-            if (typeof alternarVisaoProgramacao === "function") {
-                alternarVisaoProgramacao("CONSULTAR");
-            }
+            if (typeof alternarVisaoProgramacao === "function") alternarVisaoProgramacao("CONSULTAR");
         }
 
         function abrirModalConfirmacao({ titulo, mensagem, textoBotao = "Confirmar", onConfirm }) {
@@ -1093,7 +1137,7 @@
         }
 
         async function carregarMetricasRoot() {
-            if (PERFIL_LOGADO !== "ROOT") return;
+            if (!temPermissaoUI("faltas_visao_global")) return;
             try {
                 const [resFaltas, resMapa] = await Promise.all([
                     fetch("/api/dashboard/metricas", { cache: "no-store" }),
@@ -1101,10 +1145,14 @@
                 ]);
                 const dF = await resFaltas.json();
                 if (dF.sucesso) {
-                    document.getElementById("kpi-pendentes").innerText = dF.kpis.pendentes;
-                    document.getElementById("kpi-analisadas").innerText = dF.kpis.analisadas;
-                    document.getElementById("kpi-gestores").innerText = dF.kpis.gestores_ativos;
-                    document.getElementById("kpi-convites").innerText = dF.kpis.convites_disponiveis;
+                    const elP = document.getElementById("kpi-pendentes");
+                    const elA = document.getElementById("kpi-analisadas");
+                    const elG = document.getElementById("kpi-gestores");
+                    const elC = document.getElementById("kpi-convites");
+                    if (elP) elP.innerText = dF.kpis.pendentes;
+                    if (elA) elA.innerText = dF.kpis.analisadas;
+                    if (elG) elG.innerText = dF.kpis.gestores_ativos;
+                    if (elC) elC.innerText = dF.kpis.convites_disponiveis;
                     atualizarBadgeNavSolicitacoesHE(dF.kpis.solicitacoes_he_pendentes);
                 }
                 const dM = await resMapa.json();
@@ -1112,6 +1160,25 @@
                     atualizarCardsAssistenciaisVisaoGlobal(dM);
                 }
             } catch (_) {}
+        }
+
+        function inicializarPrimeiraAbaPermitida() {
+            const btnFaltas = document.getElementById("btn-nav-aba-faltas");
+            if (btnFaltas) {
+                trocarAba("aba-faltas", btnFaltas);
+                return;
+            }
+            const primeiroBtnComAba = document.querySelector("#sidebar-nav-menu .glass-nav-btn[data-tab]");
+            if (primeiroBtnComAba) {
+                const tabId = primeiroBtnComAba.getAttribute("data-tab");
+                if (tabId === "aba-programacao") {
+                    toggleSubmenuProgramacao(primeiroBtnComAba);
+                    const subBtn = document.querySelector("#submenu-programacao button");
+                    if (subBtn) subBtn.click();
+                } else {
+                    primeiroBtnComAba.click();
+                }
+            }
         }
 
         (function iniciarCamadaResponsivaGlobal() {
@@ -1170,9 +1237,7 @@
                 const tipo = (el.type || "text").toLowerCase();
                 if (["text", "search", "email"].includes(tipo) && !el.readOnly && !el.disabled) {
                     const limpo = el.value.replace(/\s{2,}/g, " ").trim();
-                    if (el.value !== limpo) {
-                        el.value = limpo;
-                    }
+                    if (el.value !== limpo) el.value = limpo;
                 }
             }, true);
 
@@ -1197,10 +1262,7 @@
 
             document.addEventListener("DOMContentLoaded", () => {
                 processarTodasTabelas(document);
-                observador.observe(document.body, {
-                    childList: true,
-                    subtree: true
-                });
+                observador.observe(document.body, { childList: true, subtree: true });
             });
 
             window.atualizarTabelasResponsivas = () => processarTodasTabelas(document);
@@ -1208,8 +1270,7 @@
 
         document.addEventListener("DOMContentLoaded", () => {
             carregarDadosMeuPerfil();
-            carregarMetricasRoot();
-            if (typeof carregarFaltas === "function") carregarFaltas();
+            inicializarPrimeiraAbaPermitida();
         });
     </script>
 </body>
