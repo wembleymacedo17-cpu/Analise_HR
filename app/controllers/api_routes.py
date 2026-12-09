@@ -5086,12 +5086,12 @@ def salvar_ocorrencia_conduta_mapa():
         db.rollback()
         return jsonify({'sucesso': False, 'mensagem': f'Erro ao salvar ocorrência: {str(e)}'}), 500
 
-@api_bp.route('/gestor/ccs-nao-mapeados', methods=['GET'])
-def listar_ccs_nao_mapeados_gestor():
+@api_bp.route('/root/ccs-nao-mapeados', methods=['GET'])
+def listar_ccs_nao_mapeados_root():
     """Retorna Centros de Custo ativos que NÃO pertencem a HCM ou HB (ex.: Copa, apoio, áreas externas)."""
     id_user = session.get('usuario_id')
-    if not id_user:
-        return jsonify({'sucesso': False, 'mensagem': 'Não autenticado.'}), 401
+    if not id_user or session.get('usuario_perfil') != 'ROOT':
+        return jsonify({'sucesso': False, 'mensagem': 'Acesso negado.'}), 403
 
     db = get_db()
     try:
@@ -5162,12 +5162,12 @@ def listar_ccs_nao_mapeados_gestor():
     except Exception as e:
         return jsonify({'sucesso': False, 'mensagem': f'Erro ao carregar Centros de Custo: {str(e)}'}), 500
 
-@api_bp.route('/gestor/registro-ocorrencia', methods=['POST'])
-def salvar_registro_ocorrencia_gestor():
-    """Salva ocorrência registrada pelo Gestor para Centros de Custo não mapeados em HCM ou HB."""
+@api_bp.route('/root/registro-ocorrencia-cc-externo', methods=['POST'])
+def salvar_registro_ocorrencia_cc_externo_root():
+    """Salva ocorrência registrada pelo ROOT para Centros de Custo não mapeados em HCM ou HB."""
     id_user = session.get('usuario_id')
-    if not id_user:
-        return jsonify({'sucesso': False, 'mensagem': 'Não autenticado.'}), 401
+    if not id_user or session.get('usuario_perfil') != 'ROOT':
+        return jsonify({'sucesso': False, 'mensagem': 'Acesso negado.'}), 403
 
     data = request.json or {}
     cc_label = str(data.get('centro_custo_label') or '').strip()[:180]
@@ -5234,6 +5234,77 @@ def salvar_registro_ocorrencia_gestor():
     except Exception as e:
         db.rollback()
         return jsonify({'sucesso': False, 'mensagem': f'Erro ao registrar ocorrência: {str(e)}'}), 500
+
+
+@api_bp.route('/root/historico-ocorrencias', methods=['GET'])
+def historico_ocorrencias_root():
+    id_user = session.get('usuario_id')
+    if not id_user or session.get('usuario_perfil') != 'ROOT':
+        return jsonify({'sucesso': False, 'mensagem': 'Acesso negado.'}), 403
+
+    db = get_db()
+    try:
+        _garantir_tabela_ocorrencia_conduta(db)
+        rows = db.execute(text("""
+            SELECT
+                oc.id,
+                oc.nome_unidade,
+                oc.data_programacao,
+                oc.turno,
+                COALESCE(oc.categoria_ocorrencia, 'ADMINISTRATIVA') AS categoria_ocorrencia,
+                oc.relato_assistencial,
+                oc.ocorrencia_ausencia,
+                oc.ocorrencia_cancelamento_emprestimo,
+                oc.conduta_tipo,
+                oc.conduta_label,
+                oc.conduta_detalhe,
+                oc.atualizado_em,
+                COALESCE(c.nome, 'Administrador') AS autor_nome
+            FROM ocorrencias_condutas_assistenciais oc
+            LEFT JOIN usuarios u ON u.id = oc.registrado_por_id
+            LEFT JOIN colaboradores c ON c.id = u.colaborador_id
+            ORDER BY oc.data_programacao DESC, oc.atualizado_em DESC, oc.id DESC
+            LIMIT 300
+        """)).fetchall()
+
+        registros = []
+        for row in rows:
+            cat = (row.categoria_ocorrencia or 'ADMINISTRATIVA').upper()
+            ocorr_lista = []
+            if cat == 'ASSISTENCIAL':
+                if row.conduta_tipo == 'OCORRENCIA_CC_EXTERNO':
+                    ocorr_lista.append('CC Não Mapeado (Fora HCM/HB)')
+                else:
+                    ocorr_lista.append('Ocorrência Assistencial')
+                resumo_txt = row.relato_assistencial or row.conduta_detalhe or row.conduta_label
+            else:
+                if row.ocorrencia_ausencia:
+                    ocorr_lista.append('Ausência')
+                if row.ocorrencia_cancelamento_emprestimo:
+                    ocorr_lista.append('Cancelamento de empréstimo')
+                resumo_txt = f"{row.conduta_label} ({row.conduta_detalhe})" if row.conduta_detalhe else row.conduta_label
+
+            dt_fmt = (row.atualizado_em - timedelta(hours=3)).strftime('%d/%m/%Y %H:%M') if row.atualizado_em else '--'
+            registros.append({
+                'id': row.id,
+                'nome_unidade': row.nome_unidade,
+                'data_iso': row.data_programacao.strftime('%Y-%m-%d') if row.data_programacao else '',
+                'data_br': row.data_programacao.strftime('%d/%m/%Y') if row.data_programacao else '--',
+                'turno': row.turno,
+                'categoria_ocorrencia': cat,
+                'categoria_label': 'Ocorrência Assistencial' if cat == 'ASSISTENCIAL' else 'Ocorrência Administrativa',
+                'ocorrencias_lista': ocorr_lista,
+                'resumo_completo': resumo_txt,
+                'conduta_label': row.conduta_label,
+                'conduta_detalhe': row.conduta_detalhe or '',
+                'registrado_por': row.autor_nome,
+                'atualizado_em': dt_fmt,
+            })
+
+        return jsonify({'sucesso': True, 'ocorrencias': registros}), 200
+    except Exception as e:
+        db.rollback()
+        return jsonify({'sucesso': False, 'mensagem': f'Erro ao carregar histórico de ocorrências: {str(e)}'}), 500
 
 @api_bp.route('/root/historico-ocorrencias', methods=['GET'])
 @api_bp.route('/historico-ocorrencias', methods=['GET'])
