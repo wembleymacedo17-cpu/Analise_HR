@@ -1,5 +1,5 @@
 # Contexto do Projeto: Analise_Hr (Completo)
-- **Gerado em:** 04/12/2026 14:00
+- **Gerado em:** 09/12/2026 08:30
 - **Total de arquivos:** 66
 
 ## Estrutura de Diretórios
@@ -8460,9 +8460,12 @@ tr:hover td { background: #f8fafc; }
 .hist-ocorr-panel {
     background: #ffffff;
     border: 1px solid #e2e8f0;
-    border-radius: 18px;
-    padding: 22px 24px;
-    box-shadow: 0 6px 24px -8px rgba(15, 23, 42, 0.07);
+    border-radius: 20px;
+    padding: 24px 26px;
+    box-shadow: 0 10px 30px -12px rgba(15, 23, 42, 0.08);
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
 }
 
 .hist-ocorr-header {
@@ -8470,22 +8473,41 @@ tr:hover td { background: #f8fafc; }
     align-items: center;
     justify-content: space-between;
     flex-wrap: wrap;
-    gap: 14px;
-    padding-bottom: 16px;
+    gap: 16px;
+    padding-bottom: 18px;
     border-bottom: 1px solid #f1f5f9;
-    margin-bottom: 16px;
+}
+
+.hist-ocorr-title-wrap {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+
+.hist-ocorr-title-icon {
+    width: 44px;
+    height: 44px;
+    border-radius: 13px;
+    background: linear-gradient(135deg, #1e3a8a 0%, #1d4ed8 100%);
+    color: #ffffff;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    box-shadow: 0 6px 14px -4px rgba(30, 58, 138, 0.35);
 }
 
 .hist-ocorr-title {
     margin: 0;
-    font-size: 1.15rem;
+    font-size: 1.2rem;
     font-weight: 800;
     color: #0f172a;
+    letter-spacing: -0.02em;
 }
 
 .hist-ocorr-subtitle {
     margin-top: 3px;
-    font-size: 0.8rem;
+    font-size: 0.82rem;
     color: #64748b;
 }
 
@@ -8496,132 +8518,298 @@ tr:hover td { background: #f8fafc; }
     gap: 10px;
 }
 
-.hist-ocorr-folders {
-    display: flex;
-    flex-direction: column;
-    gap: 18px;
-    margin-top: 12px;
+.hist-ocorr-filters .input-control,
+.hist-ocorr-filters .select-control,
+.hist-ocorr-filters .btn {
+    min-height: 42px;
 }
 
-.hist-ocorr-folder {
-    position: relative;
-    padding-top: 14px;
+.hist-ocorr-bento-summary {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 14px;
 }
 
-.hist-ocorr-folder-tab {
-    position: absolute;
-    top: 0;
-    left: 14px;
-    height: 26px;
-    padding: 0 14px;
-    background: linear-gradient(180deg, #dbeafe 0%, #bfdbfe 100%);
-    border: 1.5px solid #93c5fd;
-    border-bottom: none;
-    border-radius: 10px 14px 0 0;
-    display: inline-flex;
-    align-items: center;
-    font-size: 0.72rem;
-    font-weight: 800;
-    color: #1e3a8a;
-    z-index: 2;
-}
-
-.hist-ocorr-folder.is-open .hist-ocorr-folder-tab {
-    background: linear-gradient(180deg, #2563eb 0%, #1d4ed8 100%);
-    border-color: #1d4ed8;
-    color: #ffffff;
-}
-
-.hist-ocorr-folder-body {
-    background: #ffffff;
-    border: 1.5px solid #cbd5e1;
-    border-radius: 16px;
-    overflow: hidden;
-    box-shadow: 0 8px 20px -10px rgba(15, 23, 42, 0.1);
-}
-
-.hist-ocorr-folder.is-open .hist-ocorr-folder-body {
-    border-color: #93c5fd;
-}
-
-.hist-ocorr-folder-header {
+.hist-ocorr-kpi-tile {
+    appearance: none;
+    -webkit-appearance: none;
     width: 100%;
-    border: none;
+    text-align: left;
     background: #f8fafc;
-    padding: 15px 18px;
+    border: 1.5px solid #e2e8f0;
+    border-radius: 16px;
+    padding: 16px 18px;
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 12px;
     cursor: pointer;
+    transition: transform 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease, background-color 0.16s ease;
+}
+
+.hist-ocorr-kpi-tile:hover {
+    transform: translateY(-2px);
+    border-color: #93c5fd;
+    box-shadow: 0 8px 20px -10px rgba(30, 58, 138, 0.2);
+}
+
+.hist-ocorr-kpi-tile:focus-visible {
+    outline: 3px solid rgba(37, 99, 235, 0.35);
+    outline-offset: 2px;
+}
+
+.hist-ocorr-kpi-tile.is-active {
+    background: linear-gradient(135deg, #eff6ff 0%, #ffffff 100%);
+    border-color: #2563eb;
+    box-shadow: 0 8px 22px -10px rgba(37, 99, 235, 0.28);
+}
+
+.hist-ocorr-kpi-tile.kpi-assist.is-active {
+    background: linear-gradient(135deg, #ecfdf5 0%, #ffffff 100%);
+    border-color: #10b981;
+}
+
+.hist-ocorr-kpi-tile.kpi-adm.is-active {
+    background: linear-gradient(135deg, #eff6ff 0%, #ffffff 100%);
+    border-color: #1d4ed8;
+}
+
+.hist-ocorr-kpi-label {
+    font-size: 0.74rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: #64748b;
+}
+
+.hist-ocorr-kpi-value {
+    margin-top: 4px;
+    font-size: 1.65rem;
+    font-weight: 800;
+    color: #0f172a;
+    line-height: 1.1;
+    font-variant-numeric: tabular-nums;
+}
+
+.hist-ocorr-kpi-tile.kpi-assist .hist-ocorr-kpi-value {
+    color: #059669;
+}
+
+.hist-ocorr-kpi-tile.kpi-adm .hist-ocorr-kpi-value {
+    color: #1d4ed8;
+}
+
+.hist-ocorr-kpi-badge {
+    width: 40px;
+    height: 40px;
+    border-radius: 12px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: #e2e8f0;
+    color: #1e3a8a;
+    flex-shrink: 0;
+}
+
+.hist-ocorr-kpi-tile.kpi-assist .hist-ocorr-kpi-badge {
+    background: #d1fae5;
+    color: #059669;
+}
+
+.hist-ocorr-kpi-tile.kpi-adm .hist-ocorr-kpi-badge {
+    background: #dbeafe;
+    color: #1d4ed8;
+}
+
+.hist-ocorr-bento-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 10px;
+    font-size: 0.8rem;
+    color: #64748b;
+}
+
+.hist-ocorr-folders {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+    gap: 16px;
+    align-items: start;
+}
+
+.hist-ocorr-folder {
+    background: #ffffff;
+    border: 1.5px solid #dbe4f0;
+    border-radius: 18px;
+    overflow: hidden;
+    box-shadow: 0 6px 18px -10px rgba(15, 23, 42, 0.12);
+    transition: border-color 0.18s ease, box-shadow 0.18s ease, transform 0.18s ease;
+    display: flex;
+    flex-direction: column;
+}
+
+.hist-ocorr-folder:hover {
+    border-color: #93c5fd;
+    box-shadow: 0 12px 24px -12px rgba(30, 58, 138, 0.18);
+}
+
+.hist-ocorr-folder.is-open {
+    grid-column: 1 / -1;
+    border-color: #2563eb;
+    box-shadow: 0 14px 30px -14px rgba(30, 58, 138, 0.22);
+}
+
+.hist-ocorr-folder-header {
+    appearance: none;
+    -webkit-appearance: none;
+    width: 100%;
+    border: none;
+    background: linear-gradient(180deg, #f8fafc 0%, #ffffff 100%);
+    padding: 16px 18px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    cursor: pointer;
     text-align: left;
-    min-height: 54px;
+    min-height: 74px;
+    transition: background-color 0.16s ease;
 }
 
 .hist-ocorr-folder-header:hover {
     background: #eff6ff;
 }
 
+.hist-ocorr-folder-header:focus-visible {
+    outline: 3px solid rgba(37, 99, 235, 0.35);
+    outline-offset: -3px;
+}
+
+.hist-ocorr-folder.is-open .hist-ocorr-folder-header {
+    background: linear-gradient(135deg, #1e3a8a 0%, #1d4ed8 100%);
+    color: #ffffff;
+}
+
+.hist-ocorr-folder-left {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-width: 0;
+}
+
+.hist-ocorr-date-chip {
+    padding: 8px 12px;
+    border-radius: 12px;
+    background: #dbeafe;
+    color: #1e3a8a;
+    font-size: 0.8rem;
+    font-weight: 800;
+    white-space: nowrap;
+    flex-shrink: 0;
+    font-variant-numeric: tabular-nums;
+}
+
+.hist-ocorr-folder.is-open .hist-ocorr-date-chip {
+    background: rgba(255, 255, 255, 0.18);
+    color: #ffffff;
+    border: 1px solid rgba(255, 255, 255, 0.26);
+}
+
 .hist-ocorr-folder-title {
-    font-size: 0.98rem;
+    font-size: 0.95rem;
     font-weight: 800;
     color: #0f172a;
+    line-height: 1.25;
+}
+
+.hist-ocorr-folder.is-open .hist-ocorr-folder-title {
+    color: #ffffff;
 }
 
 .hist-ocorr-folder-meta {
     font-size: 0.76rem;
     font-weight: 600;
     color: #64748b;
-    margin-top: 2px;
+    margin-top: 3px;
+}
+
+.hist-ocorr-folder.is-open .hist-ocorr-folder-meta {
+    color: #dbeafe;
 }
 
 .hist-ocorr-folder-right {
     display: flex;
     align-items: center;
     gap: 10px;
+    flex-shrink: 0;
 }
 
 .hist-ocorr-count-pill {
-    padding: 4px 11px;
+    padding: 5px 12px;
     border-radius: 999px;
     background: #eff6ff;
     border: 1px solid #bfdbfe;
     color: #1e40af;
     font-size: 0.74rem;
     font-weight: 800;
+    white-space: nowrap;
+}
+
+.hist-ocorr-folder.is-open .hist-ocorr-count-pill {
+    background: rgba(255, 255, 255, 0.16);
+    border-color: rgba(255, 255, 255, 0.3);
+    color: #ffffff;
 }
 
 .hist-ocorr-chevron {
     color: #475569;
     transition: transform 0.2s ease;
+    flex-shrink: 0;
 }
 
 .hist-ocorr-folder.is-open .hist-ocorr-chevron {
     transform: rotate(180deg);
-    color: #1d4ed8;
+    color: #ffffff;
 }
 
 .hist-ocorr-folder-content {
-    padding: 16px 18px 18px;
-    border-top: 1px dashed #cbd5e1;
+    padding: 18px;
+    border-top: 1px solid #e2e8f0;
     background: #f8fafc;
 }
 
 .hist-ocorr-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+    grid-auto-flow: dense;
     gap: 14px;
 }
 
 .hist-ocorr-card {
     background: #ffffff;
     border: 1.5px solid #e2e8f0;
-    border-radius: 14px;
-    padding: 15px 16px;
+    border-top: 4px solid #1d4ed8;
+    border-radius: 16px;
+    padding: 16px 18px;
     display: flex;
     flex-direction: column;
-    gap: 10px;
-    box-shadow: 0 3px 10px rgba(15, 23, 42, 0.04);
+    gap: 11px;
+    box-shadow: 0 4px 14px -8px rgba(15, 23, 42, 0.12);
+    transition: transform 0.16s ease, box-shadow 0.16s ease;
+}
+
+.hist-ocorr-card:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 10px 22px -10px rgba(15, 23, 42, 0.18);
+}
+
+.hist-ocorr-card.is-assistencial {
+    border-top-color: #10b981;
+}
+
+.hist-ocorr-card.is-wide {
+    grid-column: span 2;
 }
 
 .hist-ocorr-card-top {
@@ -8629,54 +8817,120 @@ tr:hover td { background: #f8fafc; }
     align-items: center;
     justify-content: space-between;
     gap: 8px;
+    flex-wrap: wrap;
 }
 
 .hist-ocorr-card-date {
-    font-size: 0.95rem;
-    font-weight: 800;
-    color: #0f172a;
+    font-size: 0.78rem;
+    font-weight: 700;
+    color: #64748b;
 }
 
 .hist-ocorr-turno {
-    padding: 3px 10px;
+    padding: 4px 10px;
     border-radius: 999px;
     font-size: 0.7rem;
     font-weight: 800;
+    letter-spacing: 0.03em;
 }
 
 .hist-ocorr-turno.is-diurno {
     background: #fef3c7;
     color: #b45309;
+    border: 1px solid #fde68a;
 }
 
 .hist-ocorr-turno.is-noturno {
     background: #e0e7ff;
     color: #3730a3;
+    border: 1px solid #c7d2fe;
 }
 
 .hist-ocorr-unidade {
-    font-size: 0.88rem;
+    font-size: 0.96rem;
     font-weight: 800;
-    color: #1e3a8a;
+    color: #0f172a;
     line-height: 1.3;
     word-break: break-word;
 }
 
+.hist-ocorr-tags-row {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.hist-ocorr-subtag {
+    padding: 3px 9px;
+    border-radius: 999px;
+    font-size: 0.7rem;
+    font-weight: 700;
+    background: #f1f5f9;
+    color: #334155;
+    border: 1px solid #e2e8f0;
+}
+
 .hist-ocorr-relato {
-    font-size: 0.82rem;
+    font-size: 0.84rem;
     color: #1e293b;
-    line-height: 1.45;
+    line-height: 1.5;
     background: #f8fafc;
     border: 1px solid #e2e8f0;
-    border-radius: 10px;
-    padding: 10px 12px;
+    border-radius: 12px;
+    padding: 12px 14px;
     word-break: break-word;
+    flex: 1;
 }
 
 .hist-ocorr-autor {
-    font-size: 0.74rem;
+    font-size: 0.75rem;
     color: #64748b;
     line-height: 1.35;
+    padding-top: 6px;
+    border-top: 1px dashed #e2e8f0;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.hist-ocorr-empty,
+.hist-ocorr-loading {
+    background: #f8fafc;
+    border: 1.5px dashed #cbd5e1;
+    border-radius: 16px;
+    padding: 36px 20px;
+    text-align: center;
+    color: #64748b;
+    font-size: 0.88rem;
+    font-weight: 600;
+}
+
+.hist-ocorr-error {
+    background: #fef2f2;
+    border: 1.5px solid #fecaca;
+    border-radius: 16px;
+    padding: 24px 20px;
+    text-align: center;
+    color: #b91c1c;
+    font-size: 0.88rem;
+    font-weight: 600;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 12px;
+}
+
+@media (max-width: 960px) {
+    .hist-ocorr-bento-summary {
+        grid-template-columns: 1fr;
+    }
+
+    .hist-ocorr-card.is-wide {
+        grid-column: span 1;
+    }
 }
 
 @media (max-width: 768px) {
@@ -8691,8 +8945,19 @@ tr:hover td { background: #f8fafc; }
         width: 100%;
     }
 
+    .hist-ocorr-folders,
     .hist-ocorr-grid {
         grid-template-columns: 1fr;
+    }
+
+    .hist-ocorr-folder-header {
+        flex-direction: column;
+        align-items: flex-start;
+    }
+
+    .hist-ocorr-folder-right {
+        width: 100%;
+        justify-content: space-between;
     }
 }
 ```
@@ -13847,20 +14112,28 @@ body {
 ### Arquivo: `app/views/html/historico_ocorrencias.html`
 ```html
 {% if perfil == 'ROOT' %}
-<link rel="stylesheet" href="{{ url_for('static', filename='css/historico_ocorrencias.css') }}">
-
 <section id="aba-historico-ocorrencias" class="tab-content">
     <div class="hist-ocorr-panel">
         <div class="hist-ocorr-header">
-            <div>
-                <h2 class="hist-ocorr-title">Histórico de Ocorrência</h2>
-                <div class="hist-ocorr-subtitle">
-                    Registros acumulados por data — Ocorrências Assistenciais e Administrativas
+            <div class="hist-ocorr-title-wrap">
+                <div class="hist-ocorr-title-icon" aria-hidden="true">
+                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+                        <rect x="3" y="3" width="7" height="7" rx="1.5"></rect>
+                        <rect x="14" y="3" width="7" height="7" rx="1.5"></rect>
+                        <rect x="14" y="14" width="7" height="7" rx="1.5"></rect>
+                        <rect x="3" y="14" width="7" height="7" rx="1.5"></rect>
+                    </svg>
+                </div>
+                <div>
+                    <h2 class="hist-ocorr-title">Histórico de Ocorrência</h2>
+                    <div class="hist-ocorr-subtitle">
+                        Registros acumulados por data — Ocorrências Assistenciais e Administrativas
+                    </div>
                 </div>
             </div>
 
             <div class="hist-ocorr-filters">
-                <select id="hist-ocorr-categoria" class="select-control" style="min-height: 40px;" onchange="filtrarHistoricoOcorrenciasMapa()">
+                <select id="hist-ocorr-categoria" class="select-control" onchange="filtrarHistoricoOcorrenciasMapa()">
                     <option value="TODOS" selected>Todas ocorrências</option>
                     <option value="ASSISTENCIAL">Ocorrência Assistencial</option>
                     <option value="ADMINISTRATIVA">Ocorrência Administrativa</option>
@@ -13869,20 +14142,58 @@ body {
                     type="text"
                     id="hist-ocorr-busca"
                     class="input-control"
-                    style="width: 230px; min-height: 40px;"
-                    placeholder="Buscar data, setor ou relato..."
+                    style="width: 240px;"
+                    placeholder="Buscar data, setor, relato ou autor..."
                     oninput="filtrarHistoricoOcorrenciasMapa()"
                 >
-                <button type="button" class="btn btn-outline btn-sm" style="min-height: 40px;" onclick="carregarHistoricoOcorrenciasMapa()">
+                <button type="button" id="btn-hist-ocorr-atualizar" class="btn btn-outline btn-sm" onclick="carregarHistoricoOcorrenciasMapa()">
                     Atualizar
                 </button>
             </div>
         </div>
 
-        <div id="grid-historico-ocorrencias-bento">
-            <div style="text-align: center; padding: 28px; color: #64748b;">
-                Carregando histórico de ocorrências...
+        <div class="hist-ocorr-bento-summary" aria-label="Resumo das ocorrências">
+            <button type="button" id="hist-kpi-btn-todos" class="hist-ocorr-kpi-tile is-active" onclick="selecionarCategoriaHistoricoOcorr('TODOS')">
+                <div>
+                    <div class="hist-ocorr-kpi-label">Total de Registros</div>
+                    <div class="hist-ocorr-kpi-value" id="hist-ocorr-kpi-total">0</div>
+                </div>
+                <div class="hist-ocorr-kpi-badge" aria-hidden="true">
+                    <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline></svg>
+                </div>
+            </button>
+
+            <button type="button" id="hist-kpi-btn-assist" class="hist-ocorr-kpi-tile kpi-assist" onclick="selecionarCategoriaHistoricoOcorr('ASSISTENCIAL')">
+                <div>
+                    <div class="hist-ocorr-kpi-label">Assistenciais</div>
+                    <div class="hist-ocorr-kpi-value" id="hist-ocorr-kpi-assist">0</div>
+                </div>
+                <div class="hist-ocorr-kpi-badge" aria-hidden="true">
+                    <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M22 12h-4l-3 9L9 3l-3 9H2"></path></svg>
+                </div>
+            </button>
+
+            <button type="button" id="hist-kpi-btn-adm" class="hist-ocorr-kpi-tile kpi-adm" onclick="selecionarCategoriaHistoricoOcorr('ADMINISTRATIVA')">
+                <div>
+                    <div class="hist-ocorr-kpi-label">Administrativas</div>
+                    <div class="hist-ocorr-kpi-value" id="hist-ocorr-kpi-adm">0</div>
+                </div>
+                <div class="hist-ocorr-kpi-badge" aria-hidden="true">
+                    <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="2" y="7" width="20" height="14" rx="2"></rect><path d="M16 7V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2"></path></svg>
+                </div>
+            </button>
+        </div>
+
+        <div class="hist-ocorr-bento-toolbar">
+            <span id="hist-ocorr-resumo-exibicao">Clique em uma data para expandir os registros em Bento Grid.</span>
+            <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+                <button type="button" class="btn btn-outline btn-sm" onclick="expandirTodasPastasOcorr()">Expandir todas</button>
+                <button type="button" class="btn btn-secondary btn-sm" onclick="recolherTodasPastasOcorr()">Recolher todas</button>
             </div>
+        </div>
+
+        <div id="grid-historico-ocorrencias-bento">
+            <div class="hist-ocorr-loading">Carregando histórico de ocorrências...</div>
         </div>
     </div>
 </section>
@@ -13908,13 +14219,28 @@ body {
             .replace(/"/g, "&quot;");
     }
 
-    function abrirHistoricoOcorrenciasMapa() {
+    function _normalizarBuscaHistOcorr(texto) {
+        return String(texto ?? "")
+            .normalize("NFD")
+            .replace(/[\u0300-\u036f]/g, "")
+            .toLowerCase()
+            .replace(/\s+/g, " ")
+            .trim();
+    }
+
+    function abrirHistoricoOcorrenciasMapa(btn) {
         const secao = document.getElementById("aba-historico-ocorrencias");
         if (!secao) return;
+
+        if (typeof fecharTodosMenusPerfil === "function") fecharTodosMenusPerfil();
+        if (typeof fecharSubmenuProgramacao === "function") fecharSubmenuProgramacao();
 
         document.querySelectorAll(".tab-content").forEach(el => el.classList.remove("active"));
         document.querySelectorAll(".glass-nav-btn").forEach(el => el.classList.remove("active"));
         secao.classList.add("active");
+
+        const btnAlvo = btn || document.getElementById("btn-menu-historico-ocorrencias");
+        if (btnAlvo) btnAlvo.classList.add("active");
 
         const kpiGrid = document.getElementById("kpi-grid");
         if (kpiGrid) kpiGrid.style.display = "none";
@@ -13927,22 +14253,68 @@ body {
         carregarHistoricoOcorrenciasMapa();
     }
 
+    function selecionarCategoriaHistoricoOcorr(categoria) {
+        const sel = document.getElementById("hist-ocorr-categoria");
+        if (sel) sel.value = categoria;
+        filtrarHistoricoOcorrenciasMapa();
+    }
+
+    function _atualizarKpisHistoricoOcorr() {
+        const total = _histOcorrListaCache.length;
+        const assist = _histOcorrListaCache.filter(i => i.categoria_ocorrencia === "ASSISTENCIAL").length;
+        const adm = total - assist;
+
+        const elTotal = document.getElementById("hist-ocorr-kpi-total");
+        const elAssist = document.getElementById("hist-ocorr-kpi-assist");
+        const elAdm = document.getElementById("hist-ocorr-kpi-adm");
+        if (elTotal) elTotal.innerText = total;
+        if (elAssist) elAssist.innerText = assist;
+        if (elAdm) elAdm.innerText = adm;
+
+        const catAtual = document.getElementById("hist-ocorr-categoria")?.value || "TODOS";
+        document.getElementById("hist-kpi-btn-todos")?.classList.toggle("is-active", catAtual === "TODOS");
+        document.getElementById("hist-kpi-btn-assist")?.classList.toggle("is-active", catAtual === "ASSISTENCIAL");
+        document.getElementById("hist-kpi-btn-adm")?.classList.toggle("is-active", catAtual === "ADMINISTRATIVA");
+    }
+
     async function carregarHistoricoOcorrenciasMapa() {
         const grid = document.getElementById("grid-historico-ocorrencias-bento");
+        const btnAtualizar = document.getElementById("btn-hist-ocorr-atualizar");
         if (!grid) return;
 
-        grid.innerHTML = '<div style="text-align: center; padding: 28px; color: #64748b;">Carregando histórico de ocorrências...</div>';
+        if (btnAtualizar) {
+            btnAtualizar.disabled = true;
+            btnAtualizar.innerText = "Atualizando...";
+        }
+        grid.innerHTML = '<div class="hist-ocorr-loading">Carregando histórico de ocorrências...</div>';
+
         try {
             const res = await fetch("/api/root/historico-ocorrencias", { cache: "no-store" });
             const d = await res.json();
             if (!d.sucesso) {
-                grid.innerHTML = `<div style="text-align: center; padding: 24px; color: #dc2626;">${_escHistOcorr(d.mensagem)}</div>`;
+                grid.innerHTML = `
+                    <div class="hist-ocorr-error">
+                        <span>${_escHistOcorr(d.mensagem || "Não foi possível carregar o histórico.")}</span>
+                        <button type="button" class="btn btn-outline btn-sm" onclick="carregarHistoricoOcorrenciasMapa()">Tentar novamente</button>
+                    </div>
+                `;
                 return;
             }
             _histOcorrListaCache = Array.isArray(d.ocorrencias) ? d.ocorrencias : [];
+            _atualizarKpisHistoricoOcorr();
             filtrarHistoricoOcorrenciasMapa();
         } catch (err) {
-            grid.innerHTML = '<div style="text-align: center; padding: 24px; color: #dc2626;">Erro ao carregar histórico de ocorrências.</div>';
+            grid.innerHTML = `
+                <div class="hist-ocorr-error">
+                    <span>Erro de conexão ao carregar o histórico de ocorrências.</span>
+                    <button type="button" class="btn btn-outline btn-sm" onclick="carregarHistoricoOcorrenciasMapa()">Tentar novamente</button>
+                </div>
+            `;
+        } finally {
+            if (btnAtualizar) {
+                btnAtualizar.disabled = false;
+                btnAtualizar.innerText = "Atualizar";
+            }
         }
     }
 
@@ -13955,19 +14327,38 @@ body {
         filtrarHistoricoOcorrenciasMapa();
     }
 
+    function expandirTodasPastasOcorr() {
+        _histOcorrListaCache.forEach(item => {
+            const chave = item.data_iso || item.data_br;
+            if (chave) _histOcorrPastasAbertas.add(chave);
+        });
+        filtrarHistoricoOcorrenciasMapa();
+    }
+
+    function recolherTodasPastasOcorr() {
+        _histOcorrPastasAbertas.clear();
+        filtrarHistoricoOcorrenciasMapa();
+    }
+
     function filtrarHistoricoOcorrenciasMapa() {
+        _atualizarKpisHistoricoOcorr();
+
         const catFiltro = document.getElementById("hist-ocorr-categoria")?.value || "TODOS";
-        const termo = (document.getElementById("hist-ocorr-busca")?.value || "").toLowerCase().trim();
+        const termo = _normalizarBuscaHistOcorr(document.getElementById("hist-ocorr-busca")?.value || "");
 
         const filtrada = _histOcorrListaCache.filter(item => {
             if (catFiltro !== "TODOS" && item.categoria_ocorrencia !== catFiltro) return false;
             if (!termo) return true;
-            return (
-                String(item.data_br || "").toLowerCase().includes(termo) ||
-                String(item.nome_unidade || "").toLowerCase().includes(termo) ||
-                String(item.resumo_completo || "").toLowerCase().includes(termo) ||
-                String(item.registrado_por || "").toLowerCase().includes(termo)
-            );
+            const alvo = _normalizarBuscaHistOcorr([
+                item.data_br,
+                item.turno,
+                item.nome_unidade,
+                item.categoria_label,
+                item.resumo_completo,
+                item.registrado_por,
+                ...(Array.isArray(item.ocorrencias_lista) ? item.ocorrencias_lista : [])
+            ].join(" "));
+            return alvo.includes(termo);
         });
 
         renderizarHistoricoOcorrenciasBento(filtrada, Boolean(termo || catFiltro !== "TODOS"));
@@ -13975,10 +14366,12 @@ body {
 
     function renderizarHistoricoOcorrenciasBento(lista, temFiltro = false) {
         const grid = document.getElementById("grid-historico-ocorrencias-bento");
+        const elResumo = document.getElementById("hist-ocorr-resumo-exibicao");
         if (!grid) return;
 
         if (!lista.length) {
-            grid.innerHTML = '<div style="text-align: center; padding: 28px; color: #64748b;">Nenhuma ocorrência encontrada.</div>';
+            if (elResumo) elResumo.innerText = "Nenhum registro encontrado com os filtros atuais.";
+            grid.innerHTML = '<div class="hist-ocorr-empty">Nenhuma ocorrência encontrada.</div>';
             return;
         }
 
@@ -14001,6 +14394,10 @@ body {
             _histOcorrPrimeiraCarga = false;
         }
 
+        if (elResumo) {
+            elResumo.innerText = `Exibindo ${lista.length} ${lista.length === 1 ? "registro" : "registros"} em ${pastas.length} ${pastas.length === 1 ? "data" : "datas"}.`;
+        }
+
         grid.innerHTML = `
             <div class="hist-ocorr-folders">
                 ${pastas.map(pasta => {
@@ -14011,21 +14408,32 @@ body {
                     const cardsHtml = pasta.itens.map(item => {
                         const isAssist = item.categoria_ocorrencia === "ASSISTENCIAL";
                         const isNoturno = String(item.turno || "").toUpperCase() === "NOTURNO";
+                        const relatoTexto = String(item.resumo_completo || "");
+                        const cardLargo = relatoTexto.length > 140 && pasta.itens.length > 1;
+                        const subtags = Array.isArray(item.ocorrencias_lista)
+                            ? item.ocorrencias_lista
+                                .filter(t => t && t !== item.categoria_label)
+                                .map(t => `<span class="hist-ocorr-subtag">${_escHistOcorr(t)}</span>`)
+                                .join("")
+                            : "";
+
                         return `
-                            <article class="hist-ocorr-card">
+                            <article class="hist-ocorr-card ${isAssist ? "is-assistencial" : "is-administrativa"} ${cardLargo ? "is-wide" : ""}">
                                 <div class="hist-ocorr-card-top">
                                     <span class="hist-ocorr-card-date">${_escHistOcorr(item.data_br)}</span>
                                     <span class="hist-ocorr-turno ${isNoturno ? "is-noturno" : "is-diurno"}">${_escHistOcorr(item.turno || "DIURNO")}</span>
                                 </div>
                                 <div class="hist-ocorr-unidade">${_escHistOcorr(item.nome_unidade)}</div>
-                                <div>
+                                <div class="hist-ocorr-tags-row">
                                     <span class="status-pill ${isAssist ? "pill-analisada" : "pill-utilizado"}">
                                         ${_escHistOcorr(item.categoria_label)}
                                     </span>
+                                    ${subtags}
                                 </div>
-                                <div class="hist-ocorr-relato">${_escHistOcorr(item.resumo_completo)}</div>
+                                <div class="hist-ocorr-relato">${_escHistOcorr(relatoTexto || "--")}</div>
                                 <div class="hist-ocorr-autor">
-                                    Por <strong>${_escHistOcorr(item.registrado_por)}</strong> • ${_escHistOcorr(item.atualizado_em)}
+                                    <span>Por <strong>${_escHistOcorr(item.registrado_por)}</strong></span>
+                                    <span>${_escHistOcorr(item.atualizado_em)}</span>
                                 </div>
                             </article>
                         `;
@@ -14033,26 +14441,31 @@ body {
 
                     return `
                         <div class="hist-ocorr-folder ${aberta ? "is-open" : ""}">
-                            <div class="hist-ocorr-folder-tab">${_escHistOcorr(pasta.data_br)}</div>
-                            <div class="hist-ocorr-folder-body">
-                                <button type="button" class="hist-ocorr-folder-header" onclick="togglePastaDataOcorr('${_escJsHistOcorr(pasta.data_chave)}')">
+                            <button
+                                type="button"
+                                class="hist-ocorr-folder-header"
+                                aria-expanded="${aberta ? "true" : "false"}"
+                                onclick="togglePastaDataOcorr('${_escJsHistOcorr(pasta.data_chave)}')"
+                            >
+                                <div class="hist-ocorr-folder-left">
+                                    <span class="hist-ocorr-date-chip">${_escHistOcorr(pasta.data_br)}</span>
                                     <div>
                                         <div class="hist-ocorr-folder-title">Ocorrências de ${_escHistOcorr(pasta.data_br)}</div>
                                         <div class="hist-ocorr-folder-meta">${qtdAssist} Assistencial • ${qtdAdm} Administrativa</div>
                                     </div>
-                                    <div class="hist-ocorr-folder-right">
-                                        <span class="hist-ocorr-count-pill">${pasta.itens.length} ${pasta.itens.length === 1 ? "registro" : "registros"}</span>
-                                        <svg class="hist-ocorr-chevron" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4">
-                                            <polyline points="6 9 12 15 18 9"></polyline>
-                                        </svg>
-                                    </div>
-                                </button>
-                                ${aberta ? `
-                                    <div class="hist-ocorr-folder-content">
-                                        <div class="hist-ocorr-grid">${cardsHtml}</div>
-                                    </div>
-                                ` : ""}
-                            </div>
+                                </div>
+                                <div class="hist-ocorr-folder-right">
+                                    <span class="hist-ocorr-count-pill">${pasta.itens.length} ${pasta.itens.length === 1 ? "registro" : "registros"}</span>
+                                    <svg class="hist-ocorr-chevron" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4">
+                                        <polyline points="6 9 12 15 18 9"></polyline>
+                                    </svg>
+                                </div>
+                            </button>
+                            ${aberta ? `
+                                <div class="hist-ocorr-folder-content">
+                                    <div class="hist-ocorr-grid">${cardsHtml}</div>
+                                </div>
+                            ` : ""}
                         </div>
                     `;
                 }).join("")}
@@ -14079,6 +14492,7 @@ body {
     {% endif %}
     {% if perfil == 'ROOT' %}
     <link rel="stylesheet" href="{{ url_for('static', filename='css/mapa_assistencial.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/historico_ocorrencias.css') }}?v=2">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/convite.css') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/gestao_perfis.css') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/integracao_senior.css') }}">
@@ -14221,7 +14635,7 @@ body {
                         <span>Mapa Assistencial</span>
                     </button>
 
-                    <button type="button" class="glass-nav-btn" onclick="abrirHistoricoOcorrenciasMapa()">
+                    <button type="button" id="btn-menu-historico-ocorrencias" class="glass-nav-btn" onclick="abrirHistoricoOcorrenciasMapa(this)">
                         <span class="nav-icon-wrap">
                             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                                 <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
@@ -14274,7 +14688,7 @@ body {
 
                     <button type="button" id="btn-menu-config-global" class="glass-nav-btn" onclick="abrirHubConfigGlobal(this)">
                         <span class="nav-icon-wrap">
-                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06-.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
                         </span>
                         <span>Configuração Global</span>
                     </button>
@@ -14289,7 +14703,7 @@ body {
                     <div class="user-name">{{ usuario }}</div>
                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" style="opacity:0.8; flex-shrink:0;">
                         <circle cx="12" cy="12" r="3"></circle>
-                        <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06-.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+                        <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
                     </svg>
                 </div>
                 <div class="user-meta">
@@ -14402,6 +14816,8 @@ body {
 
             {% if perfil == 'ROOT' %}
             {% include 'mapa_assistencial.html' %}
+
+            {% include 'historico_ocorrencias.html' %}
 
             {% include 'solicitacoes_he.html' %}
 
@@ -16183,44 +16599,6 @@ body {
     </div>
 </section>
 
-{% if perfil == 'ROOT' %}
-<section id="aba-historico-ocorrencias" class="tab-content">
-    <div class="panel">
-        <div class="panel-header">
-            <div>
-                <h2 class="panel-title" style="margin-bottom:4px;">Histórico de Ocorrência</h2>
-                <div style="font-size:0.8rem; color:#64748b;">
-                    Registros acumulados por data — Ocorrências Assistenciais e Administrativas
-                </div>
-            </div>
-
-            <div class="filters-row">
-                <select id="hist-ocorr-categoria" class="select-control" onchange="filtrarHistoricoOcorrenciasMapa()">
-                    <option value="TODOS" selected>Todas ocorrências</option>
-                    <option value="ASSISTENCIAL">Ocorrência Assistencial</option>
-                    <option value="ADMINISTRATIVA">Ocorrência Administrativa</option>
-                </select>
-                <input
-                    type="text"
-                    id="hist-ocorr-busca"
-                    class="input-control"
-                    style="width:220px;"
-                    placeholder="Buscar data, setor ou relato..."
-                    oninput="filtrarHistoricoOcorrenciasMapa()"
-                >
-                <button type="button" class="btn btn-outline btn-sm" onclick="carregarHistoricoOcorrenciasMapa()">
-                    Atualizar
-                </button>
-            </div>
-        </div>
-
-        <div id="grid-historico-ocorrencias-bento">
-            <div style="text-align:center; padding:28px; color:#64748b;">Carregando histórico de ocorrências...</div>
-        </div>
-    </div>
-</section>
-{% endif %}
-
 <div id="modal-detalhe-unidade-mapa" class="modal-backdrop">
     <div class="modal-card" style="max-width: 630px;" onclick="event.stopPropagation()">
         <div class="modal-header">
@@ -16337,9 +16715,6 @@ body {
     let filtroPillAtivo = "TODOS";
     let unidadesMapaIndex = new Map();
     let unidadeModalAtual = null;
-    let historicoOcorrenciasCache = [];
-    let pastasOcorrenciasAbertas = new Set();
-    let primeiraCargaPastasOcorr = true;
 
     const PESO_ALERTA = {
         ALTO: 1,
@@ -16660,21 +17035,6 @@ body {
         return '<div style="text-align:center; padding: 32px; color:#64748b;">Nenhuma unidade encontrada com o filtro aplicado.</div>';
     }
 
-    function _obterContadoresOcorrenciasUnidade(u) {
-        const lista = Array.isArray(u?.ocorrencias_dia) ? u.ocorrencias_dia : [];
-        let assist = lista.filter(o => (o.categoria_ocorrencia || "ADMINISTRATIVA").toUpperCase() === "ASSISTENCIAL").length;
-        let adm = lista.filter(o => (o.categoria_ocorrencia || "ADMINISTRATIVA").toUpperCase() !== "ASSISTENCIAL").length;
-
-        if (!lista.length && u?.conduta_assistencial) {
-            if ((u.conduta_assistencial.categoria_ocorrencia || "ADMINISTRATIVA").toUpperCase() === "ASSISTENCIAL") {
-                assist = 1;
-            } else {
-                adm = 1;
-            }
-        }
-        return { assist, adm };
-    }
-
     function renderizarMatrizCriticidade(complexosFiltrados) {
         const container = document.getElementById("mapa-predios-container");
         const termo = (document.getElementById("mapa-filtro-busca")?.value || "").toLowerCase().trim();
@@ -16735,18 +17095,10 @@ body {
             const oc = av.ocupacao;
             const nomeExibicao = _formatarNomeUnidadeMatriz(u.nome_unidade);
             const ca = u.conduta_assistencial;
-            const cntOcorr = _obterContadoresOcorrenciasUnidade(u);
 
             const condutaBadgeMatriz = ca
                 ? `<span class="matriz-conduta-pill" title="Conduta Aplicada: ${_escaparHtmlMapa(ca.resumo_completo)}">✓ Conduta Aplicada</span>`
                 : "";
-
-            const contadoresRodapeHtml = `
-                <div style="width:100%; margin-top:4px; padding-top:5px; border-top:1px solid rgba(148, 163, 184, 0.25); display:flex; flex-direction:column; gap:2px; font-size:0.62rem; font-weight:800; line-height:1.25; text-align:left;">
-                    <span style="color:#6ee7b7;">Ocorrência Assistencial: ${cntOcorr.assist}</span>
-                    <span style="color:#93c5fd;">Ocorrência Adm: ${cntOcorr.adm}</span>
-                </div>
-            `;
 
             let indicadorTopo = rp;
             if (focoMetricaMapa === "OCUPACAO") {
@@ -16762,8 +17114,8 @@ body {
             const unidadeAttr = _escaparJsMapa(u.nome_unidade);
 
             const tooltip = u.programado
-                ? `${u.nome_unidade} (${u.andar_label}) • Ocupação: ${u.taxa_ocupacao}% • Pac/Colab: ${u.pacientes_por_colaborador} • Assist: ${cntOcorr.assist} • Adm: ${cntOcorr.adm}`
-                : `${u.nome_unidade} (${u.andar_label}) • Sem programação no turno • Assist: ${cntOcorr.assist} • Adm: ${cntOcorr.adm}`;
+                ? `${u.nome_unidade} (${u.andar_label}) • Ocupação: ${u.taxa_ocupacao}% • Pac/Colab: ${u.pacientes_por_colaborador}`
+                : `${u.nome_unidade} (${u.andar_label}) • Sem programação no turno`;
 
             const colOcupHtml = `
                 <div class="dot-col-box">
@@ -16810,7 +17162,6 @@ body {
 
                     <span class="dot-node-label">${_escaparHtmlMapa(nomeExibicao)}</span>
                     ${condutaBadgeMatriz}
-                    ${contadoresRodapeHtml}
                 </button>
             `;
         }).join("");
@@ -17337,166 +17688,6 @@ body {
             btn.disabled = false;
             btn.innerText = "Salvar Ocorrência";
         }
-    }
-
-    function abrirHistoricoOcorrenciasMapa() {
-        const secao = document.getElementById("aba-historico-ocorrencias");
-        if (!secao) return;
-
-        document.querySelectorAll(".tab-content").forEach(el => el.classList.remove("active"));
-        document.querySelectorAll(".glass-nav-btn").forEach(el => el.classList.remove("active"));
-        secao.classList.add("active");
-
-        const kpiGrid = document.getElementById("kpi-grid");
-        if (kpiGrid) kpiGrid.style.display = "none";
-
-        if (window.innerWidth <= 920) {
-            document.getElementById("sidebar")?.classList.remove("open");
-            document.getElementById("sidebar-overlay")?.classList.remove("open");
-        }
-
-        carregarHistoricoOcorrenciasMapa();
-    }
-
-    async function carregarHistoricoOcorrenciasMapa() {
-        const grid = document.getElementById("grid-historico-ocorrencias-bento");
-        if (!grid) return;
-
-        grid.innerHTML = '<div style="text-align:center; padding:28px; color:#64748b;">Carregando histórico de ocorrências...</div>';
-        try {
-            const res = await fetch("/api/root/historico-ocorrencias", { cache: "no-store" });
-            const d = await res.json();
-            if (!d.sucesso) {
-                grid.innerHTML = `<div style="text-align:center; padding:24px; color:#dc2626;">${_escaparHtmlMapa(d.mensagem)}</div>`;
-                return;
-            }
-            historicoOcorrenciasCache = d.ocorrencias || [];
-            filtrarHistoricoOcorrenciasMapa();
-        } catch (err) {
-            grid.innerHTML = '<div style="text-align:center; padding:24px; color:#dc2626;">Erro ao carregar histórico de ocorrências.</div>';
-        }
-    }
-
-    function togglePastaDataOcorr(dataChave) {
-        if (pastasOcorrenciasAbertas.has(dataChave)) {
-            pastasOcorrenciasAbertas.delete(dataChave);
-        } else {
-            pastasOcorrenciasAbertas.add(dataChave);
-        }
-        filtrarHistoricoOcorrenciasMapa();
-    }
-
-    function filtrarHistoricoOcorrenciasMapa() {
-        const catFiltro = document.getElementById("hist-ocorr-categoria")?.value || "TODOS";
-        const termo = (document.getElementById("hist-ocorr-busca")?.value || "").toLowerCase().trim();
-
-        const filtrada = historicoOcorrenciasCache.filter(item => {
-            if (catFiltro !== "TODOS" && item.categoria_ocorrencia !== catFiltro) return false;
-            if (!termo) return true;
-            return (
-                String(item.data_br || "").toLowerCase().includes(termo) ||
-                String(item.nome_unidade || "").toLowerCase().includes(termo) ||
-                String(item.resumo_completo || "").toLowerCase().includes(termo) ||
-                String(item.registrado_por || "").toLowerCase().includes(termo)
-            );
-        });
-
-        renderizarHistoricoOcorrenciasBento(filtrada, Boolean(termo || catFiltro !== "TODOS"));
-    }
-
-    function renderizarHistoricoOcorrenciasBento(lista, temFiltro = false) {
-        const grid = document.getElementById("grid-historico-ocorrencias-bento");
-        if (!grid) return;
-
-        if (!lista.length) {
-            grid.innerHTML = '<div style="text-align:center; padding:28px; color:#64748b;">Nenhuma ocorrência encontrada.</div>';
-            return;
-        }
-
-        const grupos = new Map();
-        lista.forEach(item => {
-            const chave = item.data_iso || item.data_br;
-            if (!grupos.has(chave)) {
-                grupos.set(chave, {
-                    data_chave: chave,
-                    data_br: item.data_br,
-                    itens: [],
-                });
-            }
-            grupos.get(chave).itens.push(item);
-        });
-
-        const pastas = Array.from(grupos.values());
-        if (primeiraCargaPastasOcorr && pastas.length > 0) {
-            pastasOcorrenciasAbertas.add(pastas[0].data_chave);
-            primeiraCargaPastasOcorr = false;
-        }
-
-        grid.innerHTML = `
-            <div class="pastas-datas-stack">
-                ${pastas.map(pasta => {
-                    const aberta = temFiltro || pastasOcorrenciasAbertas.has(pasta.data_chave);
-                    const qtdAssist = pasta.itens.filter(i => i.categoria_ocorrencia === "ASSISTENCIAL").length;
-                    const qtdAdm = pasta.itens.filter(i => i.categoria_ocorrencia !== "ASSISTENCIAL").length;
-
-                    const cardsHtml = pasta.itens.map(item => {
-                        const isAssist = item.categoria_ocorrencia === "ASSISTENCIAL";
-                        return `
-                            <div class="prog-bento-card" style="cursor:default;">
-                                <div class="prog-bento-top">
-                                    <span class="prog-bento-date">${_escaparHtmlMapa(item.data_br)}</span>
-                                    <span class="prog-bento-turno ${item.turno === "NOTURNO" ? "turno-noturno" : "turno-diurno"}">${_escaparHtmlMapa(item.turno)}</span>
-                                </div>
-                                <div class="prog-bento-unidade">${_escaparHtmlMapa(item.nome_unidade)}</div>
-                                <span class="status-pill ${isAssist ? "pill-analisada" : "pill-utilizado"}">
-                                    ${_escaparHtmlMapa(item.categoria_label)}
-                                </span>
-                                <div style="font-size:0.82rem; color:#1e293b; line-height:1.45; background:#f8fafc; border:1px solid #e2e8f0; border-radius:10px; padding:10px;">
-                                    ${_escaparHtmlMapa(item.resumo_completo)}
-                                </div>
-                                <div style="font-size:0.72rem; color:#64748b;">
-                                    Por <strong>${_escaparHtmlMapa(item.registrado_por)}</strong> • ${_escaparHtmlMapa(item.atualizado_em)}
-                                </div>
-                            </div>
-                        `;
-                    }).join("");
-
-                    return `
-                        <div class="pasta-data-wrapper ${aberta ? "is-open" : ""}">
-                            <div class="pasta-data-tab">
-                                <span>${_escaparHtmlMapa(pasta.data_br)}</span>
-                            </div>
-                            <div class="pasta-data-body">
-                                <button type="button" class="pasta-data-header" onclick="togglePastaDataOcorr('${_escaparJsMapa(pasta.data_chave)}')">
-                                    <div class="pasta-header-left">
-                                        <div class="pasta-folder-icon">
-                                            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
-                                                <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path>
-                                            </svg>
-                                        </div>
-                                        <div>
-                                            <div class="pasta-data-titulo">Ocorrências de ${_escaparHtmlMapa(pasta.data_br)}</div>
-                                            <div class="pasta-data-sub">${qtdAssist} Assistencial • ${qtdAdm} Administrativa</div>
-                                        </div>
-                                    </div>
-                                    <div class="pasta-header-right">
-                                        <span class="pasta-qtd-pill">${pasta.itens.length} ${pasta.itens.length === 1 ? "registro" : "registros"}</span>
-                                        <svg class="pasta-chevron" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4">
-                                            <polyline points="6 9 12 15 18 9"></polyline>
-                                        </svg>
-                                    </div>
-                                </button>
-                                ${aberta ? `
-                                    <div class="pasta-data-content">
-                                        <div class="pasta-cards-grid">${cardsHtml}</div>
-                                    </div>
-                                ` : ""}
-                            </div>
-                        </div>
-                    `;
-                }).join("")}
-            </div>
-        `;
     }
 </script>
 ```

@@ -2541,16 +2541,21 @@ def salvar_programacao_assistencial():
     try:
         data_prog = datetime.strptime(data_str, '%Y-%m-%d').date()
         qtd_aux_12h = max(0, int(data.get('qtd_aux_12h') or 0))
-        qtd_aux_6h_manha = max(0, int(data.get('qtd_aux_6h_manha') or 0))
-        qtd_aux_6h_tarde = max(0, int(data.get('qtd_aux_6h_tarde') or 0))
-        qtd_prog = int(data.get('qtd_colaboradores_programados') or (qtd_aux_12h + qtd_aux_6h_manha + qtd_aux_6h_tarde))
+        if turno == 'NOTURNO':
+            qtd_aux_6h_manha = 0
+            qtd_aux_6h_tarde = 0
+            qtd_prog = qtd_aux_12h
+        else:
+            qtd_aux_6h_manha = max(0, int(data.get('qtd_aux_6h_manha') or 0))
+            qtd_aux_6h_tarde = max(0, int(data.get('qtd_aux_6h_tarde') or 0))
+            qtd_prog = int(data.get('qtd_colaboradores_programados') or (qtd_aux_12h + qtd_aux_6h_manha + qtd_aux_6h_tarde))
         leitos_fisicos = int(data.get('leitos_fisicos') or 0)
         leitos_bloqueados = int(data.get('leitos_bloqueados') or 0)
     except (TypeError, ValueError):
         return jsonify({'sucesso': False, 'mensagem': 'Valores numéricos inválidos.'}), 400
 
     if qtd_prog < 1 or leitos_fisicos < 1:
-        return jsonify({'sucesso': False, 'mensagem': 'Informe a equipe de Aux/Tec Enfermagem e os leitos disponíveis.'}), 400
+        return jsonify({'sucesso': False, 'mensagem': 'Informe a equipe de Aux/Téc Enfermagem e os leitos disponíveis.'}), 400
 
     if leitos_bloqueados < 0 or leitos_bloqueados > leitos_fisicos:
         return jsonify({'sucesso': False, 'mensagem': 'Leitos bloqueados não pode exceder os leitos disponíveis.'}), 400

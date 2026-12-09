@@ -596,21 +596,6 @@
         return '<div style="text-align:center; padding: 32px; color:#64748b;">Nenhuma unidade encontrada com o filtro aplicado.</div>';
     }
 
-    function _obterContadoresOcorrenciasUnidade(u) {
-        const lista = Array.isArray(u?.ocorrencias_dia) ? u.ocorrencias_dia : [];
-        let assist = lista.filter(o => (o.categoria_ocorrencia || "ADMINISTRATIVA").toUpperCase() === "ASSISTENCIAL").length;
-        let adm = lista.filter(o => (o.categoria_ocorrencia || "ADMINISTRATIVA").toUpperCase() !== "ASSISTENCIAL").length;
-
-        if (!lista.length && u?.conduta_assistencial) {
-            if ((u.conduta_assistencial.categoria_ocorrencia || "ADMINISTRATIVA").toUpperCase() === "ASSISTENCIAL") {
-                assist = 1;
-            } else {
-                adm = 1;
-            }
-        }
-        return { assist, adm };
-    }
-
     function renderizarMatrizCriticidade(complexosFiltrados) {
         const container = document.getElementById("mapa-predios-container");
         const termo = (document.getElementById("mapa-filtro-busca")?.value || "").toLowerCase().trim();
@@ -671,18 +656,10 @@
             const oc = av.ocupacao;
             const nomeExibicao = _formatarNomeUnidadeMatriz(u.nome_unidade);
             const ca = u.conduta_assistencial;
-            const cntOcorr = _obterContadoresOcorrenciasUnidade(u);
 
             const condutaBadgeMatriz = ca
                 ? `<span class="matriz-conduta-pill" title="Conduta Aplicada: ${_escaparHtmlMapa(ca.resumo_completo)}">✓ Conduta Aplicada</span>`
                 : "";
-
-            const contadoresRodapeHtml = `
-                <div style="width:100%; margin-top:4px; padding-top:5px; border-top:1px solid rgba(148, 163, 184, 0.25); display:flex; flex-direction:column; gap:2px; font-size:0.62rem; font-weight:800; line-height:1.25; text-align:left;">
-                    <span style="color:#6ee7b7;">Ocorrência Assistencial: ${cntOcorr.assist}</span>
-                    <span style="color:#93c5fd;">Ocorrência Adm: ${cntOcorr.adm}</span>
-                </div>
-            `;
 
             let indicadorTopo = rp;
             if (focoMetricaMapa === "OCUPACAO") {
@@ -698,8 +675,8 @@
             const unidadeAttr = _escaparJsMapa(u.nome_unidade);
 
             const tooltip = u.programado
-                ? `${u.nome_unidade} (${u.andar_label}) • Ocupação: ${u.taxa_ocupacao}% • Pac/Colab: ${u.pacientes_por_colaborador} • Assist: ${cntOcorr.assist} • Adm: ${cntOcorr.adm}`
-                : `${u.nome_unidade} (${u.andar_label}) • Sem programação no turno • Assist: ${cntOcorr.assist} • Adm: ${cntOcorr.adm}`;
+                ? `${u.nome_unidade} (${u.andar_label}) • Ocupação: ${u.taxa_ocupacao}% • Pac/Colab: ${u.pacientes_por_colaborador}`
+                : `${u.nome_unidade} (${u.andar_label}) • Sem programação no turno`;
 
             const colOcupHtml = `
                 <div class="dot-col-box">
@@ -746,7 +723,6 @@
 
                     <span class="dot-node-label">${_escaparHtmlMapa(nomeExibicao)}</span>
                     ${condutaBadgeMatriz}
-                    ${contadoresRodapeHtml}
                 </button>
             `;
         }).join("");

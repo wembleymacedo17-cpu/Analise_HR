@@ -145,7 +145,7 @@
                             </div>
                         </div>
 
-                        <div class="prog-grid-2-step2">
+                        <div id="box-aux-6h-diurno" class="prog-grid-2-step2">
                             <div class="prog-field">
                                 <label for="prog-aux-6h-manha">Aux/Téc. Enfermagem — 6h Manhã</label>
                                 <input
@@ -553,11 +553,11 @@
                                     <span style="display:block; font-size:0.68rem; font-weight:700; color:#64748b; text-transform:uppercase;">Plantão 12h</span>
                                     <strong id="stat-prog-12h-val" style="font-size:0.95rem; font-weight:800; color:#0f172a;">0 colab.</strong>
                                 </div>
-                                <div style="background:#f1f5f9; border:1px solid #e2e8f0; border-radius:10px; padding:7px 12px; text-align:center; min-width:102px;">
+                                <div id="card-resumo-6hm" style="background:#f1f5f9; border:1px solid #e2e8f0; border-radius:10px; padding:7px 12px; text-align:center; min-width:102px;">
                                     <span style="display:block; font-size:0.68rem; font-weight:700; color:#64748b; text-transform:uppercase;">6h Manhã</span>
                                     <strong id="stat-prog-6hm-val" style="font-size:0.95rem; font-weight:800; color:#0f172a;">0 colab.</strong>
                                 </div>
-                                <div style="background:#f1f5f9; border:1px solid #e2e8f0; border-radius:10px; padding:7px 12px; text-align:center; min-width:102px;">
+                                <div id="card-resumo-6ht" style="background:#f1f5f9; border:1px solid #e2e8f0; border-radius:10px; padding:7px 12px; text-align:center; min-width:102px;">
                                     <span style="display:block; font-size:0.68rem; font-weight:700; color:#64748b; text-transform:uppercase;">6h Tarde</span>
                                     <strong id="stat-prog-6ht-val" style="font-size:0.95rem; font-weight:800; color:#0f172a;">0 colab.</strong>
                                 </div>
@@ -820,8 +820,31 @@
         return Number(valor || 0).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     }
 
+    function aplicarVisibilidadeTurnoNoturno() {
+        const isNoturno = progTurnoAtual === "NOTURNO";
+        const box6h = document.getElementById("box-aux-6h-diurno");
+        const inp6m = document.getElementById("prog-aux-6h-manha");
+        const inp6t = document.getElementById("prog-aux-6h-tarde");
+
+        if (box6h) {
+            box6h.style.display = isNoturno ? "none" : "grid";
+        }
+        if (isNoturno) {
+            if (inp6m) inp6m.value = "0";
+            if (inp6t) inp6t.value = "0";
+        }
+
+        const cardRes6m = document.getElementById("card-resumo-6hm");
+        const cardRes6t = document.getElementById("card-resumo-6ht");
+        if (cardRes6m) cardRes6m.style.display = isNoturno ? "none" : "block";
+        if (cardRes6t) cardRes6t.style.display = isNoturno ? "none" : "block";
+    }
+
     function obterTotalAuxiliaresStep2() {
         const v12 = Math.max(0, parseInt(document.getElementById("prog-aux-12h")?.value || "0", 10));
+        if (progTurnoAtual === "NOTURNO") {
+            return v12;
+        }
         const v6m = Math.max(0, parseInt(document.getElementById("prog-aux-6h-manha")?.value || "0", 10));
         const v6t = Math.max(0, parseInt(document.getElementById("prog-aux-6h-tarde")?.value || "0", 10));
         return v12 + v6m + v6t;
@@ -1482,6 +1505,8 @@
             if (el) el.value = "0";
         });
 
+        aplicarVisibilidadeTurnoNoturno();
+
         const inpQtdNovos = document.getElementById("prog-qtd-colab-novos");
         if (inpQtdNovos) inpQtdNovos.value = "1";
         const radioNaoNovos = document.querySelector('input[name="prog_tem_novos"][value="0"]');
@@ -1567,7 +1592,7 @@
             }
             if (qtdProg < 1) {
                 marcarErroCampo(inp12);
-                mostrarToast("Informe a quantidade de Aux/Téc. Enfermagem (12h ou 6h).", true);
+                mostrarToast("Informe a quantidade de Aux/Téc. Enfermagem.", true);
                 return false;
             }
             if (leitosFisicos < 1) {
@@ -1644,6 +1669,8 @@
         const barraFill = document.getElementById("barra-prog-step-fill");
         if (barraFill) barraFill.style.width = `${meta.pct}%`;
 
+        aplicarVisibilidadeTurnoNoturno();
+
         if (destino === 3) {
             irParaSubstep3(1);
         } else if (destino === 4) {
@@ -1665,6 +1692,8 @@
         _setTextSafe("resumo-unidade-nome", unidade);
         _setTextSafe("resumo-data-turno", `${dataBr} • ${progTurnoAtual || "--"}`);
         _setTextSafe("resumo-enfermeiros-nomes", enfTexto);
+
+        aplicarVisibilidadeTurnoNoturno();
 
         const boxNovos = document.getElementById("resumo-box-novos");
         const cardsNovosEl = document.getElementById("resumo-novos-cards");
@@ -1728,6 +1757,9 @@
         document.getElementById("btn-turno-pendente")?.classList.toggle("active", progTurnoAtual === "");
         document.getElementById("btn-turno-diurno")?.classList.toggle("active", progTurnoAtual === "DIURNO");
         document.getElementById("btn-turno-noturno")?.classList.toggle("active", progTurnoAtual === "NOTURNO");
+
+        aplicarVisibilidadeTurnoNoturno();
+        atualizarTotalAuxiliaresStep2();
 
         if (recarregarContexto && (progTurnoAtual === "DIURNO" || progTurnoAtual === "NOTURNO")) {
             carregarContextoProgramacao();
@@ -1925,8 +1957,9 @@
                 renderizarEnfermeirosSelecionados();
 
                 document.getElementById("prog-aux-12h").value = pe.eh_rascunho ? "" : (pe.qtd_aux_12h ?? pe.qtd_colaboradores_programados);
-                document.getElementById("prog-aux-6h-manha").value = pe.qtd_aux_6h_manha ?? 0;
-                document.getElementById("prog-aux-6h-tarde").value = pe.qtd_aux_6h_tarde ?? 0;
+                document.getElementById("prog-aux-6h-manha").value = progTurnoAtual === "NOTURNO" ? 0 : (pe.qtd_aux_6h_manha ?? 0);
+                document.getElementById("prog-aux-6h-tarde").value = progTurnoAtual === "NOTURNO" ? 0 : (pe.qtd_aux_6h_tarde ?? 0);
+                aplicarVisibilidadeTurnoNoturno();
                 atualizarTotalAuxiliaresStep2();
 
                 const radioNovos = document.querySelector(`input[name="prog_tem_novos"][value="${pe.tem_colaboradores_novos ? "1" : "0"}"]`);
@@ -2003,6 +2036,7 @@
                 if (bannerEdicao) bannerEdicao.style.display = "none";
             }
 
+            aplicarVisibilidadeTurnoNoturno();
             renderizarListaRemanejamentos();
             recalcularIndicadoresProgramacao();
             if (progStepAtual === 4) atualizarResumoCabecalhoStep4();
@@ -2068,9 +2102,10 @@
     }
 
     function recalcularIndicadoresProgramacao() {
+        const isNoturno = progTurnoAtual === "NOTURNO";
         const qtd12h = Math.max(0, parseInt(document.getElementById("prog-aux-12h")?.value || "0", 10));
-        const qtd6m = Math.max(0, parseInt(document.getElementById("prog-aux-6h-manha")?.value || "0", 10));
-        const qtd6t = Math.max(0, parseInt(document.getElementById("prog-aux-6h-tarde")?.value || "0", 10));
+        const qtd6m = isNoturno ? 0 : Math.max(0, parseInt(document.getElementById("prog-aux-6h-manha")?.value || "0", 10));
+        const qtd6t = isNoturno ? 0 : Math.max(0, parseInt(document.getElementById("prog-aux-6h-tarde")?.value || "0", 10));
         const qtdProg = qtd12h + qtd6m + qtd6t;
 
         const leitosFisicos = Math.max(0, parseInt(document.getElementById("prog-leitos-fisicos")?.value || "0", 10));
@@ -2133,9 +2168,10 @@
         const nomeUnidade = document.getElementById("prog-select-unidade")?.value || "";
         const dataProg = document.getElementById("prog-data")?.value || "";
         const turnoSalvar = (progTurnoAtual || "").trim().toUpperCase();
+        const isNoturno = turnoSalvar === "NOTURNO";
         const qtd12h = Math.max(0, parseInt(document.getElementById("prog-aux-12h")?.value || "0", 10));
-        const qtd6m = Math.max(0, parseInt(document.getElementById("prog-aux-6h-manha")?.value || "0", 10));
-        const qtd6t = Math.max(0, parseInt(document.getElementById("prog-aux-6h-tarde")?.value || "0", 10));
+        const qtd6m = isNoturno ? 0 : Math.max(0, parseInt(document.getElementById("prog-aux-6h-manha")?.value || "0", 10));
+        const qtd6t = isNoturno ? 0 : Math.max(0, parseInt(document.getElementById("prog-aux-6h-tarde")?.value || "0", 10));
         const qtdProg = qtd12h + qtd6m + qtd6t;
         const leitosFisicos = parseInt(document.getElementById("prog-leitos-fisicos")?.value || "0", 10);
         const leitosBloq = parseInt(document.getElementById("prog-leitos-bloqueados")?.value || "0", 10);
@@ -2456,6 +2492,7 @@
         if (!r) return;
 
         const turnoNorm = (r.turno || "DIURNO").trim().toUpperCase();
+        const isNoturno = turnoNorm === "NOTURNO";
         _setTextSafe("det-rel-titulo", `${r.nome_unidade} • ${r.data_br} (${turnoNorm})`);
         _setTextSafe("det-rel-subtitulo", `Registrado por ${r.gestor_nome} • Atualizado em ${r.atualizado_em}`);
 
@@ -2591,6 +2628,12 @@
                </div>`
             : "";
 
+        const badgesEscalaHtml = isNoturno
+            ? `<span style="background:#f1f5f9; border:1px solid #e2e8f0; border-radius:8px; padding:5px 10px; font-size:0.78rem; font-weight:700; color:#0f172a;">Plantão 12h: <strong>${r.qtd_aux_12h || 0}</strong></span>`
+            : `<span style="background:#f1f5f9; border:1px solid #e2e8f0; border-radius:8px; padding:5px 10px; font-size:0.78rem; font-weight:700; color:#0f172a;">Plantão 12h: <strong>${r.qtd_aux_12h || 0}</strong></span>
+               <span style="background:#f1f5f9; border:1px solid #e2e8f0; border-radius:8px; padding:5px 10px; font-size:0.78rem; font-weight:700; color:#0f172a;">6h Manhã: <strong>${r.qtd_aux_6h_manha || 0}</strong></span>
+               <span style="background:#f1f5f9; border:1px solid #e2e8f0; border-radius:8px; padding:5px 10px; font-size:0.78rem; font-weight:700; color:#0f172a;">6h Tarde: <strong>${r.qtd_aux_6h_tarde || 0}</strong></span>`;
+
         document.getElementById("det-rel-conteudo").innerHTML = `
             <div style="display:flex; flex-direction:column; gap:16px;">
                 <div style="background:#f0fdf4; border:1px solid #bbf7d0; border-radius:14px; padding:12px 16px;">
@@ -2608,9 +2651,7 @@
                             <strong style="display:block; font-size:1.5rem; font-weight:800; color:#0f172a;">${r.qtd_programados} colab.</strong>
                         </div>
                         <div style="display:flex; gap:8px; flex-wrap:wrap;">
-                            <span style="background:#f1f5f9; border:1px solid #e2e8f0; border-radius:8px; padding:5px 10px; font-size:0.78rem; font-weight:700; color:#0f172a;">Plantão 12h: <strong>${r.qtd_aux_12h || 0}</strong></span>
-                            <span style="background:#f1f5f9; border:1px solid #e2e8f0; border-radius:8px; padding:5px 10px; font-size:0.78rem; font-weight:700; color:#0f172a;">6h Manhã: <strong>${r.qtd_aux_6h_manha || 0}</strong></span>
-                            <span style="background:#f1f5f9; border:1px solid #e2e8f0; border-radius:8px; padding:5px 10px; font-size:0.78rem; font-weight:700; color:#0f172a;">6h Tarde: <strong>${r.qtd_aux_6h_tarde || 0}</strong></span>
+                            ${badgesEscalaHtml}
                         </div>
                     </div>
 
