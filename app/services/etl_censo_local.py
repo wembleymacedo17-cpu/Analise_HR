@@ -3,11 +3,12 @@ import glob
 import time
 import shutil
 import tempfile
+import unicodedata
 from datetime import datetime, timezone
 import pandas as pd
 import requests
 from dotenv import load_dotenv
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, text
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
@@ -20,6 +21,11 @@ PADRAO_ARQUIVO = os.getenv("CENSO_PADRAO_ARQUIVO", "CENSO_FUNFARME*.xls*").strip
 API_URL_CENSO = os.getenv("CENSO_API_URL", "").strip()
 API_KEY_CENSO = os.getenv("CENSO_SYNC_KEY", "").strip().strip("'\"")
 INTERVALO_MINUTOS = int(os.getenv("CENSO_INTERVALO_MINUTOS", "30"))
+
+
+def _normalizar_texto_censo(texto: str) -> str:
+    nfd = unicodedata.normalize("NFD", str(texto or "").replace("\xa0", " ").strip())
+    return "".join(c for c in nfd if unicodedata.category(c) != "Mn").upper()
 
 
 def localizar_planilha_censo_funfarme(pasta: str, padrao: str) -> str:
@@ -48,7 +54,10 @@ def localizar_planilha_censo_funfarme(pasta: str, padrao: str) -> str:
 def processar_planilha_censo(caminho_original: str) -> tuple[str, list[dict]]:
     """
     Copia CENSO_FUNFARME.XLSX para temp, localiza o cabeçalho ('Unidade de internação')
-    e conta exatamente quantas linhas existem por unidade.
+    e consolida por unidade:
+    - qtd_internacao (total de pacientes internados na unidade)
+    - qtd_altas (coluna 'Alta Médica' preenchida)
+    - qtd_leitos_cedidos e qtd_leitos_regulados (coluna 'Regulação NIR')
     """
     nome_arquivo = os.path.basename(caminho_original)
     fd, caminho_temp = tempfile.mkstemp(suffix=os.path.splitext(nome_arquivo)[1])
@@ -64,7 +73,7 @@ def processar_planilha_censo(caminho_original: str) -> tuple[str, list[dict]]:
     linha_cabecalho = None
     for idx in range(min(25, len(df_bruto))):
         valores_linha = [
-            str(v).replace("\xa0", " ").strip().lower()
+            _normalizar_texto_censo(v).lower()
             for v in df_bruto.iloc[idx].tolist()
             if pd.notna(v)
         ]
@@ -82,33 +91,74 @@ def processar_planilha_censo(caminho_original: str) -> tuple[str, list[dict]]:
     df = df_bruto.iloc[linha_cabecalho + 1 :].copy()
     df.columns = colunas
 
-    col_unidade = next((c for c in df.columns if "unidade de intern" in c.lower() or c.lower() == "unidade"), None)
+    col_unidade = None
+    col_alta = None
+    col_nir = None
+
+    for c in df.columns:
+        c_norm = _normalizar_texto_censo(c)
+        if not col_unidade and ("UNIDADE DE INTERN" in c_norm or c_norm == "UNIDADE"):
+            col_unidade = c
+        elif not col_alta and ("ALTA MEDICA" in c_norm or c_norm == "ALTA"):
+            col_alta = c
+        elif not col_nir and ("REGULACAO NIR" in c_norm or "REGULACAO" in c_norm or c_norm == "NIR"):
+            col_nir = c
+
     if not col_unidade:
         raise ValueError(f"Coluna 'Unidade de internação' não identificada em '{nome_arquivo}'.")
 
-    serie_unidades = (
-        df[col_unidade]
-        .dropna()
-        .astype(str)
-        .str.replace("\xa0", " ", regex=False)
-        .str.strip()
-    )
-    serie_unidades = serie_unidades[
-        (serie_unidades != "")
-        & (serie_unidades.str.lower() != "unidade de internação")
-        & (~serie_unidades.str.lower().str.startswith("total"))
-    ]
+    agrupado: dict[str, dict] = {}
 
-    contagem = serie_unidades.value_counts().sort_index()
-    registros = [
-        {"nome_unidade": str(unidade), "qtd_internacao": int(qtd)}
-        for unidade, qtd in contagem.items()
-    ]
+    for _, row in df.iterrows():
+        raw_un = row.get(col_unidade)
+        if pd.isna(raw_un):
+            continue
+        unidade_str = str(raw_un).replace("\xa0", " ").strip()
+        unidade_lower = unidade_str.lower()
+        if (
+            not unidade_str
+            or unidade_lower == "unidade de internação"
+            or unidade_lower == "unidade de internacao"
+            or unidade_lower.startswith("total")
+        ):
+            continue
+
+        item = agrupado.setdefault(
+            unidade_str,
+            {
+                "nome_unidade": unidade_str,
+                "qtd_internacao": 0,
+                "qtd_altas": 0,
+                "qtd_leitos_cedidos": 0,
+                "qtd_leitos_regulados": 0,
+            },
+        )
+        item["qtd_internacao"] += 1
+
+        # Coluna Alta Médica
+        if col_alta is not None:
+            raw_alta = row.get(col_alta)
+            if pd.notna(raw_alta):
+                alta_norm = _normalizar_texto_censo(raw_alta)
+                if alta_norm not in ("", "NAN", "NONE", "NULL", "NAO", "N", "-", "0"):
+                    item["qtd_altas"] += 1
+
+        # Coluna Regulação NIR (Leitos Cedidos / Leitos Regulados)
+        if col_nir is not None:
+            raw_nir = row.get(col_nir)
+            if pd.notna(raw_nir):
+                nir_norm = _normalizar_texto_censo(raw_nir)
+                if "CEDID" in nir_norm:
+                    item["qtd_leitos_cedidos"] += 1
+                if "REGULAD" in nir_norm:
+                    item["qtd_leitos_regulados"] += 1
+
+    registros = [agrupado[k] for k in sorted(agrupado.keys())]
     return nome_arquivo, registros
 
 
 def persistir_censo_no_banco(db, itens: list[dict]) -> dict:
-    """Garante a existência da tabela e grava nome_unidade + qtd_internacao no PostgreSQL."""
+    """Garante a existência da tabela e grava nome_unidade, qtd_internacao, altas e NIR no PostgreSQL."""
     from app.models.models import Base, CensoInternacaoUnidade
 
     # Garante que censo_internacao_unidades (e programacoes_assistenciais) existam no banco
@@ -116,13 +166,38 @@ def persistir_censo_no_banco(db, itens: list[dict]) -> dict:
     if bind_engine is not None:
         Base.metadata.create_all(bind=bind_engine)
 
+    db.execute(text("""
+        ALTER TABLE censo_internacao_unidades
+        ADD COLUMN IF NOT EXISTS qtd_altas INTEGER NOT NULL DEFAULT 0
+    """))
+    db.execute(text("""
+        ALTER TABLE censo_internacao_unidades
+        ADD COLUMN IF NOT EXISTS qtd_leitos_cedidos INTEGER NOT NULL DEFAULT 0
+    """))
+    db.execute(text("""
+        ALTER TABLE censo_internacao_unidades
+        ADD COLUMN IF NOT EXISTS qtd_leitos_regulados INTEGER NOT NULL DEFAULT 0
+    """))
+
     agora_utc = datetime.now(timezone.utc)
-    mapa_unidades = {}
+    mapa_unidades: dict[str, dict] = {}
     for item in itens:
         nome = str(item.get("nome_unidade") or "").replace("\xa0", " ").strip()
-        qtd = int(item.get("qtd_internacao") or 0)
-        if nome:
-            mapa_unidades[nome] = mapa_unidades.get(nome, 0) + qtd
+        if not nome:
+            continue
+        atual = mapa_unidades.setdefault(
+            nome,
+            {
+                "qtd_internacao": 0,
+                "qtd_altas": 0,
+                "qtd_leitos_cedidos": 0,
+                "qtd_leitos_regulados": 0,
+            },
+        )
+        atual["qtd_internacao"] += int(item.get("qtd_internacao") or 0)
+        atual["qtd_altas"] += int(item.get("qtd_altas") or 0)
+        atual["qtd_leitos_cedidos"] += int(item.get("qtd_leitos_cedidos") or 0)
+        atual["qtd_leitos_regulados"] += int(item.get("qtd_leitos_regulados") or 0)
 
     nomes_atuais = set(mapa_unidades.keys())
 
@@ -130,7 +205,13 @@ def persistir_censo_no_banco(db, itens: list[dict]) -> dict:
         db.query(CensoInternacaoUnidade).filter(
             CensoInternacaoUnidade.nome_unidade.notin_(list(nomes_atuais))
         ).update(
-            {"qtd_internacao": 0, "atualizado_em": agora_utc},
+            {
+                "qtd_internacao": 0,
+                "qtd_altas": 0,
+                "qtd_leitos_cedidos": 0,
+                "qtd_leitos_regulados": 0,
+                "atualizado_em": agora_utc,
+            },
             synchronize_session=False,
         )
 
@@ -138,16 +219,22 @@ def persistir_censo_no_banco(db, itens: list[dict]) -> dict:
         valores_upsert = [
             {
                 "nome_unidade": nome,
-                "qtd_internacao": qtd,
+                "qtd_internacao": dados["qtd_internacao"],
+                "qtd_altas": dados["qtd_altas"],
+                "qtd_leitos_cedidos": dados["qtd_leitos_cedidos"],
+                "qtd_leitos_regulados": dados["qtd_leitos_regulados"],
                 "atualizado_em": agora_utc,
             }
-            for nome, qtd in mapa_unidades.items()
+            for nome, dados in mapa_unidades.items()
         ]
         stmt = pg_insert(CensoInternacaoUnidade.__table__).values(valores_upsert)
         stmt = stmt.on_conflict_do_update(
             index_elements=["nome_unidade"],
             set_={
                 "qtd_internacao": stmt.excluded.qtd_internacao,
+                "qtd_altas": stmt.excluded.qtd_altas,
+                "qtd_leitos_cedidos": stmt.excluded.qtd_leitos_cedidos,
+                "qtd_leitos_regulados": stmt.excluded.qtd_leitos_regulados,
                 "atualizado_em": stmt.excluded.atualizado_em,
             },
         )
@@ -157,7 +244,7 @@ def persistir_censo_no_banco(db, itens: list[dict]) -> dict:
     return {
         "sucesso": True,
         "unidades_atualizadas": len(mapa_unidades),
-        "total_internados": sum(mapa_unidades.values()),
+        "total_internados": sum(d["qtd_internacao"] for d in mapa_unidades.values()),
     }
 
 
@@ -208,5 +295,3 @@ def iniciar_daemon_censo_30min():
         except Exception as e:
             print(f"❌ Erro no job do censo: {e}")
         time.sleep(INTERVALO_MINUTOS * 60)
-
-

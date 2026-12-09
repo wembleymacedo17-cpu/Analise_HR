@@ -3215,11 +3215,36 @@ def _garantir_tabela_ocorrencia_conduta(db):
     _TABELA_CONDUTA_GARANTIDA = True
 
 
+_COLUNAS_CENSO_EXTRAS_GARANTIDAS = False
+
+
+def _garantir_colunas_censo_extras(db):
+    global _COLUNAS_CENSO_EXTRAS_GARANTIDAS
+    if _COLUNAS_CENSO_EXTRAS_GARANTIDAS:
+        return
+    db.execute(text("""
+        ALTER TABLE censo_internacao_unidades
+        ADD COLUMN IF NOT EXISTS qtd_altas INTEGER NOT NULL DEFAULT 0
+    """))
+    db.execute(text("""
+        ALTER TABLE censo_internacao_unidades
+        ADD COLUMN IF NOT EXISTS qtd_leitos_cedidos INTEGER NOT NULL DEFAULT 0
+    """))
+    db.execute(text("""
+        ALTER TABLE censo_internacao_unidades
+        ADD COLUMN IF NOT EXISTS qtd_leitos_regulados INTEGER NOT NULL DEFAULT 0
+    """))
+    db.commit()
+    _COLUNAS_CENSO_EXTRAS_GARANTIDAS = True
+
+
 def _montar_payload_mapa_assistencial(db, data_str: str, turno_raw: str) -> dict:
     """
     Consolida o Censo em tempo real (CENSO_FUNFARME.XLSX) com os resumos enviados
     na Programação Assistencial por Data e Turno.
     """
+    _garantir_colunas_censo_extras(db)
+
     turno = turno_raw if turno_raw in ('DIURNO', 'NOTURNO') else 'DIURNO'
     hoje_br = (datetime.now(timezone.utc) - timedelta(hours=3)).date()
     try:
@@ -3335,6 +3360,9 @@ def _montar_payload_mapa_assistencial(db, data_str: str, turno_raw: str) -> dict
         prog_obj = prog_por_unidade.get(nome_un)
 
         internados_censo = censo_obj.qtd_internacao if censo_obj else 0
+        qtd_altas_censo = int(getattr(censo_obj, 'qtd_altas', 0) or 0) if censo_obj else 0
+        qtd_cedidos_censo = int(getattr(censo_obj, 'qtd_leitos_cedidos', 0) or 0) if censo_obj else 0
+        qtd_regulados_censo = int(getattr(censo_obj, 'qtd_leitos_regulados', 0) or 0) if censo_obj else 0
 
         if prog_obj:
             resumo_geral['unidades_programadas'] += 1
@@ -3425,6 +3453,9 @@ def _montar_payload_mapa_assistencial(db, data_str: str, turno_raw: str) -> dict
             'nome_unidade': nome_un,
             'pacientes_internados': internados,
             'internados_censo_atual': internados_censo,
+            'qtd_altas': qtd_altas_censo,
+            'qtd_leitos_cedidos': qtd_cedidos_censo,
+            'qtd_leitos_regulados': qtd_regulados_censo,
             'status_criticidade': status_criticidade,
             'bloco_cod': meta['bloco_cod'],
             'bloco_label': meta['bloco_label'],
@@ -3494,8 +3525,6 @@ def _montar_payload_mapa_assistencial(db, data_str: str, turno_raw: str) -> dict
         'todas_unidades_nomes': [u.nome_unidade for u in unidades_censo_todas],
         'condutas_catalogo': condutas_catalogo,
     }
-
-
 @api_bp.route('/root/mapa-assistencial', methods=['GET'])
 def root_mapa_assistencial():
     if session.get('usuario_perfil') != 'ROOT':
@@ -3505,7 +3534,6 @@ def root_mapa_assistencial():
     turno_raw = str(request.args.get('turno') or 'DIURNO').strip().upper()
     db = get_db()
     return jsonify(_montar_payload_mapa_assistencial(db, data_str, turno_raw)), 200
-
 
 @api_bp.route('/gestor/mapa-integrado', methods=['GET'])
 def gestor_mapa_integrado():
@@ -5236,75 +5264,7 @@ def salvar_registro_ocorrencia_cc_externo_root():
         return jsonify({'sucesso': False, 'mensagem': f'Erro ao registrar ocorrência: {str(e)}'}), 500
 
 
-@api_bp.route('/root/historico-ocorrencias', methods=['GET'])
-def historico_ocorrencias_root():
-    id_user = session.get('usuario_id')
-    if not id_user or session.get('usuario_perfil') != 'ROOT':
-        return jsonify({'sucesso': False, 'mensagem': 'Acesso negado.'}), 403
 
-    db = get_db()
-    try:
-        _garantir_tabela_ocorrencia_conduta(db)
-        rows = db.execute(text("""
-            SELECT
-                oc.id,
-                oc.nome_unidade,
-                oc.data_programacao,
-                oc.turno,
-                COALESCE(oc.categoria_ocorrencia, 'ADMINISTRATIVA') AS categoria_ocorrencia,
-                oc.relato_assistencial,
-                oc.ocorrencia_ausencia,
-                oc.ocorrencia_cancelamento_emprestimo,
-                oc.conduta_tipo,
-                oc.conduta_label,
-                oc.conduta_detalhe,
-                oc.atualizado_em,
-                COALESCE(c.nome, 'Administrador') AS autor_nome
-            FROM ocorrencias_condutas_assistenciais oc
-            LEFT JOIN usuarios u ON u.id = oc.registrado_por_id
-            LEFT JOIN colaboradores c ON c.id = u.colaborador_id
-            ORDER BY oc.data_programacao DESC, oc.atualizado_em DESC, oc.id DESC
-            LIMIT 300
-        """)).fetchall()
-
-        registros = []
-        for row in rows:
-            cat = (row.categoria_ocorrencia or 'ADMINISTRATIVA').upper()
-            ocorr_lista = []
-            if cat == 'ASSISTENCIAL':
-                if row.conduta_tipo == 'OCORRENCIA_CC_EXTERNO':
-                    ocorr_lista.append('CC Não Mapeado (Fora HCM/HB)')
-                else:
-                    ocorr_lista.append('Ocorrência Assistencial')
-                resumo_txt = row.relato_assistencial or row.conduta_detalhe or row.conduta_label
-            else:
-                if row.ocorrencia_ausencia:
-                    ocorr_lista.append('Ausência')
-                if row.ocorrencia_cancelamento_emprestimo:
-                    ocorr_lista.append('Cancelamento de empréstimo')
-                resumo_txt = f"{row.conduta_label} ({row.conduta_detalhe})" if row.conduta_detalhe else row.conduta_label
-
-            dt_fmt = (row.atualizado_em - timedelta(hours=3)).strftime('%d/%m/%Y %H:%M') if row.atualizado_em else '--'
-            registros.append({
-                'id': row.id,
-                'nome_unidade': row.nome_unidade,
-                'data_iso': row.data_programacao.strftime('%Y-%m-%d') if row.data_programacao else '',
-                'data_br': row.data_programacao.strftime('%d/%m/%Y') if row.data_programacao else '--',
-                'turno': row.turno,
-                'categoria_ocorrencia': cat,
-                'categoria_label': 'Ocorrência Assistencial' if cat == 'ASSISTENCIAL' else 'Ocorrência Administrativa',
-                'ocorrencias_lista': ocorr_lista,
-                'resumo_completo': resumo_txt,
-                'conduta_label': row.conduta_label,
-                'conduta_detalhe': row.conduta_detalhe or '',
-                'registrado_por': row.autor_nome,
-                'atualizado_em': dt_fmt,
-            })
-
-        return jsonify({'sucesso': True, 'ocorrencias': registros}), 200
-    except Exception as e:
-        db.rollback()
-        return jsonify({'sucesso': False, 'mensagem': f'Erro ao carregar histórico de ocorrências: {str(e)}'}), 500
 
 @api_bp.route('/root/historico-ocorrencias', methods=['GET'])
 @api_bp.route('/historico-ocorrencias', methods=['GET'])

@@ -263,6 +263,9 @@ class CensoInternacaoUnidade(Base):
     id = Column(Integer, primary_key=True)
     nome_unidade = Column(String(180), unique=True, nullable=False, index=True)
     qtd_internacao = Column(Integer, default=0, nullable=False)
+    qtd_altas = Column(Integer, default=0, nullable=False)
+    qtd_leitos_cedidos = Column(Integer, default=0, nullable=False)
+    qtd_leitos_regulados = Column(Integer, default=0, nullable=False)
     atualizado_em = Column(
         DateTime(timezone=True),
         default=lambda: datetime.now(timezone.utc),
@@ -468,12 +471,13 @@ class MapaAssistencialUnidadeConfig(Base):
 class OcorrenciaCondutaAssistencial(Base):
     __tablename__ = "ocorrencias_condutas_assistenciais"
     __table_args__ = (
-        UniqueConstraint(
-            "nome_unidade", "data_programacao", "turno",
-            name="uq_ocorr_conduta_unidade_data_turno",
-        ),
         CheckConstraint("turno IN ('DIURNO', 'NOTURNO')", name="ck_ocorr_conduta_turno"),
+        CheckConstraint(
+            "categoria_ocorrencia IN ('ASSISTENCIAL', 'ADMINISTRATIVA')",
+            name="ck_ocorr_conduta_categoria",
+        ),
         Index("ix_ocorr_conduta_data_turno", "data_programacao", "turno"),
+        Index("ix_ocorr_conduta_categoria", "categoria_ocorrencia"),
     )
 
     id = Column(Integer, primary_key=True)
@@ -481,10 +485,13 @@ class OcorrenciaCondutaAssistencial(Base):
     data_programacao = Column(Date, nullable=False, index=True)
     turno = Column(String(15), nullable=False)
 
+    categoria_ocorrencia = Column(String(20), default="ADMINISTRATIVA", server_default="ADMINISTRATIVA", nullable=False)
+    relato_assistencial = Column(Text, nullable=True)
+
     ocorrencia_ausencia = Column(Boolean, default=False, nullable=False)
     ocorrencia_cancelamento_emprestimo = Column(Boolean, default=False, nullable=False)
 
-    conduta_tipo = Column(String(50), nullable=False)
+    conduta_tipo = Column(String(60), nullable=False)
     conduta_label = Column(String(120), nullable=False)
     conduta_detalhe = Column(Text, nullable=True)
 
