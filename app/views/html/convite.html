@@ -27,7 +27,7 @@
                 </div>
                 <div class="field-group">
                     <label for="conv-perfil-id">Perfil de Acesso *</label>
-                    <select id="conv-perfil-id" class="select-control">
+                    <select id="conv-perfil-id" class="select-control" onchange="sincronizarAvisoEscopoGlobalConvite()">
                         <option value="">Carregando perfis...</option>
                     </select>
                 </div>
@@ -54,7 +54,7 @@
         <div id="step-pane-2" class="step-pane">
             <div class="gestor-pill-banner" id="banner-gestor-validado"><span id="lbl-gestor-validado">--</span></div>
             <div id="aviso-perfil-global-convite" style="display:none; margin-bottom:12px; padding:10px 14px; border-radius:10px; background:#eff6ff; border:1px solid #bfdbfe; color:#1e40af; font-size:0.82rem; font-weight:700;">
-                Este perfil possui Visão Global (todos os setores). A seleção de Centros de Custo abaixo é opcional.
+                Este perfil possui Visão Global (todos os setores). A seleção de Centros de Custo abaixo é opcional — você pode avançar direto.
             </div>
             <div class="field-group">
                 <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom: 8px;">
@@ -68,7 +68,7 @@
             </div>
             <div class="step-actions">
                 <button type="button" class="btn btn-secondary" onclick="irParaStep(1)">Voltar</button>
-                <button type="button" class="btn btn-primary" onclick="irParaStep(3)">Próximo: Conferir</button>
+                <button type="button" class="btn btn-primary" id="btn-step2-next" onclick="irParaStep(3)">Próximo: Conferir</button>
             </div>
         </div>
 
@@ -137,6 +137,40 @@
             .trim();
     }
 
+    function _obterPerfilSelecionadoConvite() {
+        const perfilIdSel = parseInt(document.getElementById("conv-perfil-id")?.value || "0", 10);
+        return perfisConviteCache.find(p => Number(p.id) === perfilIdSel) || null;
+    }
+
+    function _perfilTemEscopoGlobalConvite(perfilObj) {
+        if (perfilObj && (perfilObj.escopo_global || perfilObj.is_superadmin || perfilObj.codigo === "ROOT")) {
+            return true;
+        }
+        const avisoEl = document.getElementById("aviso-perfil-global-convite");
+        return Boolean(avisoEl && avisoEl.style.display === "block");
+    }
+
+    function sincronizarAvisoEscopoGlobalConvite() {
+        const perfilObj = _obterPerfilSelecionadoConvite();
+        const ehGlobal = Boolean(perfilObj && (perfilObj.escopo_global || perfilObj.is_superadmin || perfilObj.codigo === "ROOT"));
+        const avisoGlobal = document.getElementById("aviso-perfil-global-convite");
+        const btnNextStep2 = document.getElementById("btn-step2-next");
+
+        if (avisoGlobal) {
+            avisoGlobal.style.display = ehGlobal ? "block" : "none";
+        }
+        if (btnNextStep2) {
+            btnNextStep2.innerText = ehGlobal
+                ? "Próximo: Conferir (Acesso Global)"
+                : "Próximo: Conferir";
+        }
+        if (gestorValidadoAtual) {
+            document.getElementById("lbl-gestor-validado").innerText =
+                `${gestorValidadoAtual.cracha} — ${gestorValidadoAtual.nome} • Perfil: ${perfilObj ? perfilObj.nome : "Gestor Operacional"}` +
+                (ehGlobal ? " (Visão Global)" : "");
+        }
+    }
+
     function ocultarAlertaDuplicado() {
         const box = document.getElementById("alerta-convite-duplicado");
         if (box) box.style.display = "none";
@@ -145,6 +179,7 @@
     async function carregarPerfisParaConvite() {
         const sel = document.getElementById("conv-perfil-id");
         if (!sel) return;
+        const valorAnterior = sel.value;
         try {
             const res = await fetch("/api/root/perfis-acesso", { cache: "no-store" });
             const d = await res.json();
@@ -152,8 +187,12 @@
                 perfisConviteCache = d.perfis;
                 const perfilGestor = perfisConviteCache.find(p => p.codigo === "GESTOR");
                 sel.innerHTML = perfisConviteCache.map(p =>
-                    `<option value="${p.id}" ${perfilGestor && p.id === perfilGestor.id ? "selected" : ""}>${p.nome}</option>`
+                    `<option value="${p.id}" ${(!valorAnterior && perfilGestor && p.id === perfilGestor.id) ? "selected" : ""}>${p.nome}</option>`
                 ).join("");
+                if (valorAnterior && perfisConviteCache.some(p => String(p.id) === String(valorAnterior))) {
+                    sel.value = valorAnterior;
+                }
+                sincronizarAvisoEscopoGlobalConvite();
             }
         } catch (_) {}
     }
@@ -203,18 +242,8 @@
             }
 
             gestorValidadoAtual = d.colaborador;
-            const perfilIdSel = parseInt(document.getElementById("conv-perfil-id")?.value || "0", 10);
-            const perfilObj = perfisConviteCache.find(p => p.id === perfilIdSel);
-
-            document.getElementById("lbl-gestor-validado").innerText =
-                `${gestorValidadoAtual.cracha} — ${gestorValidadoAtual.nome} • Perfil: ${perfilObj ? perfilObj.nome : "Gestor Operacional"}`;
-
-            const avisoGlobal = document.getElementById("aviso-perfil-global-convite");
-            if (avisoGlobal) {
-                avisoGlobal.style.display = (perfilObj && (perfilObj.escopo_global || perfilObj.is_superadmin)) ? "block" : "none";
-            }
-
             await carregarCentrosCusto();
+            sincronizarAvisoEscopoGlobalConvite();
             irParaStep(2);
         } catch (e) {
             mostrarToast("Falha de comunicação ao validar crachá.", true);
@@ -224,11 +253,13 @@
         }
     }
 
-    function irParaStep(step) {
+    async function irParaStep(step) {
         if (step === 3) {
-            const perfilIdSel = parseInt(document.getElementById("conv-perfil-id")?.value || "0", 10);
-            const perfilObj = perfisConviteCache.find(p => p.id === perfilIdSel);
-            const ehGlobal = perfilObj && (perfilObj.escopo_global || perfilObj.is_superadmin);
+            if (!perfisConviteCache.length) {
+                await carregarPerfisParaConvite();
+            }
+            const perfilObj = _obterPerfilSelecionadoConvite();
+            const ehGlobal = _perfilTemEscopoGlobalConvite(perfilObj);
             const selecionados = Array.from(document.querySelectorAll('input[name="ccs_selecionados"]:checked'));
 
             if (!ehGlobal && !selecionados.length) {
@@ -245,7 +276,9 @@
             document.getElementById("rev-validade").innerText = `${validadeDias} dias`;
             document.getElementById("rev-ccs-lista").innerHTML = selecionados.length
                 ? selecionados.map(cb => `<span class="review-chip">${cb.parentElement.querySelector("span").innerText}</span>`).join("")
-                : '<span class="review-chip">Acesso Global (Todos os Setores)</span>';
+                : (ehGlobal
+                    ? '<span class="review-chip">Acesso Global (Todos os Setores)</span>'
+                    : '<span class="review-chip">Nenhum setor selecionado</span>');
         }
 
         for (let i = 1; i <= 4; i++) {
@@ -268,6 +301,7 @@
         ocultarAlertaDuplicado();
         alternarTodosCCs(false);
         filtrarCheckboxesCC();
+        sincronizarAvisoEscopoGlobalConvite();
         irParaStep(1);
     }
 
