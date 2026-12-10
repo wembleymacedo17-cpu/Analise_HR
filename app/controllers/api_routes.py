@@ -2790,6 +2790,22 @@ def contexto_programacao_assistencial():
     }), 200
 
 
+def _buscar_censo_por_nome_unidade(db, nome_unidade: str):
+    censo = (
+        db.query(CensoInternacaoUnidade)
+        .filter(CensoInternacaoUnidade.nome_unidade == nome_unidade)
+        .first()
+    )
+    if censo:
+        return censo
+
+    alvo_norm = _normalizar_texto_setor(nome_unidade).replace('°', 'º')
+    for item in db.query(CensoInternacaoUnidade).all():
+        item_norm = _normalizar_texto_setor(item.nome_unidade).replace('°', 'º')
+        if item_norm == alvo_norm:
+            return item
+    return None
+
 @api_bp.route('/programacao-assistencial', methods=['POST'])
 def salvar_programacao_assistencial():
     id_user = session.get('usuario_id')
@@ -2928,8 +2944,14 @@ def salvar_programacao_assistencial():
                 'respondido_em': None,
             }]
 
-    censo = db.query(CensoInternacaoUnidade).filter(CensoInternacaoUnidade.nome_unidade == nome_unidade).first()
-    pacientes_internados = censo.qtd_internacao if censo else 0
+    censo = _buscar_censo_por_nome_unidade(db, nome_unidade)
+    pacientes_censo = int(censo.qtd_internacao or 0) if censo else 0
+    try:
+        pacientes_manual = max(0, int(data.get('pacientes_internados_manual') or 0))
+    except (TypeError, ValueError):
+        pacientes_manual = 0
+
+    pacientes_internados = pacientes_censo if pacientes_censo > 0 else pacientes_manual
     observacao_txt = str(data.get('observacao') or '').strip() or None
     detalhe_novos_json = json.dumps(detalhes_novos_limpos) if tem_colab_novos else None
 

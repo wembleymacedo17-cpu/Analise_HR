@@ -31,6 +31,7 @@
                             <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
                         </svg>
                         <span>Consultar Relatórios</span>
+                        <span id="badge-btn-consultar-inline" class="nav-badge-count" style="display:none; margin-left:4px;">0</span>
                     </button>
                     {% endif %}
                 </div>
@@ -180,8 +181,11 @@
                     </div>
 
                     <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:14px; padding:16px 18px;">
-                        <div style="font-size:0.88rem; font-weight:800; color:#0f172a; margin-bottom:12px;">
-                            Leitos da unidade
+                        <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px; margin-bottom:12px;">
+                            <span style="font-size:0.88rem; font-weight:800; color:#0f172a;">Leitos e ocupação da unidade</span>
+                            <span id="lbl-censo-step2-info" style="font-size:0.75rem; font-weight:700; color:#1e40af; background:#eff6ff; border:1px solid #bfdbfe; padding:3px 10px; border-radius:999px;">
+                                Censo MV: 0 internados
+                            </span>
                         </div>
 
                         <div class="prog-grid-2-step2">
@@ -210,6 +214,27 @@
                                     placeholder="0"
                                     oninput="limparErroCampo(this); recalcularIndicadoresProgramacao()"
                                 >
+                            </div>
+                        </div>
+
+                        <div id="box-pacientes-manual-step2" style="display:none; margin-top:12px; padding-top:12px; border-top:1px dashed #cbd5e1;">
+                            <div class="prog-grid-2-step2" style="align-items:center;">
+                                <div class="prog-field">
+                                    <label for="prog-pacientes-internados-manual">Pacientes internados no turno (Censo sem dados) *</label>
+                                    <input
+                                        type="number"
+                                        id="prog-pacientes-internados-manual"
+                                        class="prog-input-pill"
+                                        min="0"
+                                        step="1"
+                                        value="0"
+                                        placeholder="Ex: 28"
+                                        oninput="limparErroCampo(this); recalcularIndicadoresProgramacao()"
+                                    >
+                                </div>
+                                <div style="font-size:0.76rem; color:#475569; line-height:1.4;">
+                                    Esta unidade não possui internados ativos no Censo MV automático no momento. Informe a quantidade atual de pacientes para calcular a taxa de ocupação.
+                                </div>
                             </div>
                         </div>
                     </div>
@@ -612,7 +637,7 @@
                                 <strong class="prog-kpi-val" id="ind-leitos-fisicos">0</strong>
                             </div>
                             <div class="prog-kpi-box" style="background:#ffffff;">
-                                <span class="prog-kpi-lbl">Internados (Censo MV)</span>
+                                <span class="prog-kpi-lbl">Internados</span>
                                 <strong class="prog-kpi-val" id="ind-pacientes-internados">0</strong>
                             </div>
                             <div class="prog-kpi-box" style="background:#ffffff;">
@@ -699,7 +724,14 @@
                 </div>
 
                 <div class="prog-header-actions">
-                    <select id="filtro-bento-turno" class="prog-input-pill" style="width: 145px; padding: 8px 12px; font-size: 0.82rem;" onchange="filtrarBentoRelatoriosProg()">
+                    <select id="filtro-bento-he-status" class="prog-input-pill" style="width: 190px; padding: 8px 12px; font-size: 0.82rem;" onchange="filtrarBentoRelatoriosProg()">
+                        <option value="TODOS">HE: Todos os status</option>
+                        <option value="RESPONDIDAS">HE: Respondidas (Aprov/Rec)</option>
+                        <option value="PENDENTE">HE: Em Análise</option>
+                        <option value="APROVADA">HE: Aprovadas</option>
+                        <option value="RECUSADA">HE: Recusadas</option>
+                    </select>
+                    <select id="filtro-bento-turno" class="prog-input-pill" style="width: 140px; padding: 8px 12px; font-size: 0.82rem;" onchange="filtrarBentoRelatoriosProg()">
                         <option value="TODOS">Todos turnos</option>
                         <option value="DIURNO">Diurno</option>
                         <option value="NOTURNO">Noturno</option>
@@ -708,7 +740,7 @@
                         type="text"
                         id="filtro-bento-relatorios"
                         class="prog-input-pill"
-                        style="width: 210px; padding: 8px 14px; font-size: 0.82rem;"
+                        style="width: 200px; padding: 8px 14px; font-size: 0.82rem;"
                         placeholder="Filtrar data ou unidade..."
                         oninput="filtrarBentoRelatoriosProg()"
                     >
@@ -717,6 +749,21 @@
                         + Novo Relatório
                     </button>
                     {% endif %}
+                </div>
+            </div>
+
+            <div id="banner-notificacao-he-respondida" style="display:none; margin-bottom:14px; padding:12px 16px; border-radius:14px; background:#eff6ff; border:1.5px solid #93c5fd; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px;">
+                <div style="display:flex; align-items:center; gap:10px; font-size:0.84rem; color:#1e3a8a;">
+                    <span style="display:inline-flex; align-items:center; justify-content:center; width:28px; height:28px; border-radius:50%; background:#2563eb; color:#ffffff; font-weight:800;">!</span>
+                    <span id="lbl-notificacao-he-respondida">--</span>
+                </div>
+                <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                    <button type="button" class="btn btn-primary btn-sm" onclick="document.getElementById('filtro-bento-he-status').value='RESPONDIDAS'; filtrarBentoRelatoriosProg();">
+                        Ver Respondidas
+                    </button>
+                    <button type="button" class="btn btn-outline btn-sm" onclick="marcarRespostasHEComoVistas()">
+                        Marcar como lidas
+                    </button>
                 </div>
             </div>
 
@@ -786,6 +833,9 @@
     let _abortControllerProgCtx = null;
     let _timerRealtimeBentoProg = null;
     let _ultimoHashBentoProg = "";
+    let _mapaStatusHEConhecido = null;
+
+    const STORAGE_KEY_HE_VISTAS = "funfarme_he_respostas_vistas_v1";
 
     const PROG_STEPS_META = {
         1: { titulo: "Etapa 1 de 4 • Unidade e Turno", pct: 25 },
@@ -808,6 +858,112 @@
         if (el) el.innerText = texto;
     }
 
+    function _obterChavesRespostasVistas() {
+        try {
+            const raw = localStorage.getItem(STORAGE_KEY_HE_VISTAS);
+            const arr = raw ? JSON.parse(raw) : [];
+            return new Set(Array.isArray(arr) ? arr : []);
+        } catch (_) {
+            return new Set();
+        }
+    }
+
+    function _salvarChavesRespostasVistas(setChaves) {
+        try {
+            localStorage.setItem(STORAGE_KEY_HE_VISTAS, JSON.stringify(Array.from(setChaves).slice(-300)));
+        } catch (_) {}
+    }
+
+    function _extrairRespostasHE(relatorios) {
+        const respostas = [];
+        (relatorios || []).forEach(r => {
+            const sol = r.solicitacao_hora_extra;
+            if (!sol) return;
+            const itens = Array.isArray(sol.justificativas) && sol.justificativas.length
+                ? sol.justificativas
+                : [{ numero: "01", status: sol.status, justificativa: "" }];
+
+            itens.forEach((it, idx) => {
+                const st = String(it.status || sol.status || "PENDENTE").toUpperCase();
+                const num = String(it.numero || String(idx + 1).padStart(2, "0")).padStart(2, "0");
+                const chave = `${sol.id}:${num}:${st}`;
+                respostas.push({
+                    chave,
+                    sol_id: sol.id,
+                    numero: num,
+                    status: st,
+                    unidade: r.nome_unidade,
+                    data_br: r.data_br,
+                    turno: r.turno,
+                    aprovador: it.respondido_por || sol.respondido_por || sol.aprovador_nome || "Aprovador",
+                });
+            });
+        });
+        return respostas;
+    }
+
+    function _atualizarNotificacoesRespostasHE(relatorios, notificarNovas = false) {
+        const todas = _extrairRespostasHE(relatorios);
+        const respondidas = todas.filter(x => x.status === "APROVADA" || x.status === "RECUSADA");
+        const vistas = _obterChavesRespostasVistas();
+        const naoVistas = respondidas.filter(x => !vistas.has(x.chave));
+
+        if (notificarNovas && _mapaStatusHEConhecido instanceof Map) {
+            naoVistas.forEach(item => {
+                const idUnicoItem = `${item.sol_id}:${item.numero}`;
+                const stAnterior = _mapaStatusHEConhecido.get(idUnicoItem);
+                if (stAnterior === "PENDENTE" || stAnterior === undefined) {
+                    const acaoTxt = item.status === "APROVADA" ? "APROVADA" : "RECUSADA";
+                    mostrarToast(
+                        `Solicitação HE ${item.numero} (${item.unidade} • ${item.data_br}) foi ${acaoTxt} por ${item.aprovador}!`,
+                        item.status === "RECUSADA"
+                    );
+                }
+            });
+        }
+
+        const novoMapa = new Map();
+        todas.forEach(item => novoMapa.set(`${item.sol_id}:${item.numero}`, item.status));
+        _mapaStatusHEConhecido = novoMapa;
+
+        const qtdNovas = naoVistas.length;
+        ["badge-nav-prog-pai", "badge-nav-prog-consultar", "badge-btn-consultar-inline"].forEach(id => {
+            const el = document.getElementById(id);
+            if (!el) return;
+            if (qtdNovas > 0) {
+                el.innerText = qtdNovas;
+                el.style.display = "inline-block";
+            } else {
+                el.style.display = "none";
+            }
+        });
+
+        const banner = document.getElementById("banner-notificacao-he-respondida");
+        const lblBanner = document.getElementById("lbl-notificacao-he-respondida");
+        if (banner && lblBanner) {
+            if (qtdNovas > 0) {
+                const aprovCount = naoVistas.filter(x => x.status === "APROVADA").length;
+                const recCount = naoVistas.filter(x => x.status === "RECUSADA").length;
+                const resumoPartes = [];
+                if (aprovCount > 0) resumoPartes.push(`${aprovCount} aprovada(s)`);
+                if (recCount > 0) resumoPartes.push(`${recCount} recusada(s)`);
+                lblBanner.innerHTML = `Você possui <strong>${qtdNovas} resposta(s)</strong> de Solicitação de Hora Extra (${resumoPartes.join(" • ")}).`;
+                banner.style.display = "flex";
+            } else {
+                banner.style.display = "none";
+            }
+        }
+    }
+
+    function marcarRespostasHEComoVistas() {
+        const vistas = _obterChavesRespostasVistas();
+        _extrairRespostasHE(progRelatoriosAnterioresCache)
+            .filter(x => x.status === "APROVADA" || x.status === "RECUSADA")
+            .forEach(x => vistas.add(x.chave));
+        _salvarChavesRespostasVistas(vistas);
+        _atualizarNotificacoesRespostasHE(progRelatoriosAnterioresCache, false);
+    }
+
     function marcarErroCampo(elOrId) {
         const el = typeof elOrId === "string" ? document.getElementById(elOrId) : elOrId;
         if (!el) return;
@@ -828,6 +984,28 @@
 
     function formatarDecimalBR(valor) {
         return Number(valor || 0).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    }
+
+    function obterPacientesInternadosEfetivo() {
+        if (progPacientesInternadosAtual > 0) {
+            return progPacientesInternadosAtual;
+        }
+        return Math.max(0, parseInt(document.getElementById("prog-pacientes-internados-manual")?.value || "0", 10));
+    }
+
+    function atualizarVisibilidadePacientesManual() {
+        const boxManual = document.getElementById("box-pacientes-manual-step2");
+        const lblCenso = document.getElementById("lbl-censo-step2-info");
+        const precisaManual = progPacientesInternadosAtual <= 0;
+
+        if (boxManual) {
+            boxManual.style.display = precisaManual ? "block" : "none";
+        }
+        if (lblCenso) {
+            lblCenso.innerText = progPacientesInternadosAtual > 0
+                ? `Censo MV: ${progPacientesInternadosAtual} internados`
+                : "Censo MV: 0 internados (preenchimento manual)";
+        }
     }
 
     function aplicarVisibilidadeTurnoNoturno() {
@@ -1489,7 +1667,7 @@
             viewConsultar.hidden = false;
             viewConsultar.style.display = "block";
             _ultimoHashBentoProg = "";
-            await carregarBentoRelatoriosProg(false);
+            await carregarBentoRelatoriosProg(false, false);
         } else if (podeGerar) {
             if (viewConsultar) {
                 viewConsultar.hidden = true;
@@ -1502,7 +1680,7 @@
             viewConsultar.hidden = false;
             viewConsultar.style.display = "block";
             _ultimoHashBentoProg = "";
-            await carregarBentoRelatoriosProg(false);
+            await carregarBentoRelatoriosProg(false, false);
         }
     }
 
@@ -1521,13 +1699,14 @@
             if (el) el.value = "";
         });
 
-        const idsZerarZero = ["prog-aux-6h-manha", "prog-aux-6h-tarde", "prog-leitos-bloqueados"];
+        const idsZerarZero = ["prog-aux-6h-manha", "prog-aux-6h-tarde", "prog-leitos-bloqueados", "prog-pacientes-internados-manual"];
         idsZerarZero.forEach(id => {
             const el = document.getElementById(id);
             if (el) el.value = "0";
         });
 
         aplicarVisibilidadeTurnoNoturno();
+        atualizarVisibilidadePacientesManual();
 
         const inpQtdNovos = document.getElementById("prog-qtd-colab-novos");
         if (inpQtdNovos) inpQtdNovos.value = "1";
@@ -1692,6 +1871,7 @@
         if (barraFill) barraFill.style.width = `${meta.pct}%`;
 
         aplicarVisibilidadeTurnoNoturno();
+        atualizarVisibilidadePacientesManual();
 
         if (destino === 3) {
             irParaSubstep3(1);
@@ -1904,6 +2084,7 @@
         if (unidadeCache) {
             progPacientesInternadosAtual = Number(unidadeCache.qtd_internacao || 0);
             _setTextSafe("lbl-prog-censo-sync", `Censo MV: ${progPacientesInternadosAtual} internados`);
+            atualizarVisibilidadePacientesManual();
             recalcularIndicadoresProgramacao();
         }
 
@@ -1964,11 +2145,13 @@
                     ? `Censo MV: ${progPacientesInternadosAtual} internados (${censo.atualizado_em})`
                     : `Censo MV: ${progPacientesInternadosAtual} internados`
             );
+            atualizarVisibilidadePacientesManual();
 
             const leitosCadastrados = Number(
                 d.leitos_fisicos_cadastrados ?? d.leitos_fisicos_sugeridos ?? 0
             );
             const inpLeitosFisicos = document.getElementById("prog-leitos-fisicos");
+            const inpPacManual = document.getElementById("prog-pacientes-internados-manual");
 
             const bannerEdicao = document.getElementById("prog-banner-edicao");
             if (progTurnoAtual && d.programacao_existente) {
@@ -1994,6 +2177,9 @@
 
                 if (inpLeitosFisicos) inpLeitosFisicos.value = pe.leitos_fisicos || leitosCadastrados || "";
                 document.getElementById("prog-leitos-bloqueados").value = pe.leitos_bloqueados || 0;
+                if (inpPacManual && progPacientesInternadosAtual <= 0) {
+                    inpPacManual.value = pe.pacientes_internados || 0;
+                }
                 document.getElementById("prog-observacao").value = parsedObs.obsLivre.join("\n");
                 atualizarPreviewObservacaoResumo();
 
@@ -2059,6 +2245,7 @@
             }
 
             aplicarVisibilidadeTurnoNoturno();
+            atualizarVisibilidadePacientesManual();
             renderizarListaRemanejamentos();
             recalcularIndicadoresProgramacao();
             if (progStepAtual === 4) atualizarResumoCabecalhoStep4();
@@ -2132,6 +2319,7 @@
 
         const leitosFisicos = Math.max(0, parseInt(document.getElementById("prog-leitos-fisicos")?.value || "0", 10));
         const leitosBloq = Math.max(0, parseInt(document.getElementById("prog-leitos-bloqueados")?.value || "0", 10));
+        const pacientesEfetivos = obterPacientesInternadosEfetivo();
 
         const emprestados = progRemanejamentosLista
             .filter(r => r.tipo === "EMPRESTIMO")
@@ -2147,12 +2335,12 @@
 
         const efetivos = Math.max(0, qtdProg - emprestados + recebidos);
         const leitosOperacionais = Math.max(0, leitosFisicos - leitosBloq);
-        const leitosVagos = Math.max(0, leitosOperacionais - progPacientesInternadosAtual);
+        const leitosVagos = Math.max(0, leitosOperacionais - pacientesEfetivos);
 
         const taxaOcupacao = leitosOperacionais > 0
-            ? (progPacientesInternadosAtual / leitosOperacionais) * 100
+            ? (pacientesEfetivos / leitosOperacionais) * 100
             : 0;
-        const pacPorColab = efetivos > 0 ? (progPacientesInternadosAtual / efetivos) : 0;
+        const pacPorColab = efetivos > 0 ? (pacientesEfetivos / efetivos) : 0;
         const leitosPorColab = efetivos > 0 ? (leitosOperacionais / efetivos) : 0;
 
         _setTextSafe("stat-prog-base", qtdProg);
@@ -2166,7 +2354,7 @@
         _setTextSafe("stat-prog-he", qtdHE > 0 ? `${qtdHE} ped.` : "0");
 
         _setTextSafe("ind-leitos-fisicos", leitosFisicos);
-        _setTextSafe("ind-pacientes-internados", progPacientesInternadosAtual);
+        _setTextSafe("ind-pacientes-internados", pacientesEfetivos);
         _setTextSafe("ind-leitos-vagos", leitosVagos);
         _setTextSafe("ind-taxa-ocupacao", `${formatarDecimalBR(taxaOcupacao)}%`);
         _setTextSafe("ind-pac-por-colab", formatarDecimalBR(pacPorColab));
@@ -2174,7 +2362,7 @@
 
         _setTextSafe(
             "lbl-ocupacao-detalhe",
-            `${progPacientesInternadosAtual} pacientes / ${leitosOperacionais} leitos`
+            `${pacientesEfetivos} pacientes / ${leitosOperacionais} leitos`
             + (leitosBloq > 0 ? ` (${leitosBloq} bloq.)` : "")
         );
 
@@ -2198,6 +2386,7 @@
         const qtdProg = qtd12h + qtd6m + qtd6t;
         const leitosFisicos = parseInt(document.getElementById("prog-leitos-fisicos")?.value || "0", 10);
         const leitosBloq = parseInt(document.getElementById("prog-leitos-bloqueados")?.value || "0", 10);
+        const pacientesManual = Math.max(0, parseInt(document.getElementById("prog-pacientes-internados-manual")?.value || "0", 10));
         const obsLivre = (document.getElementById("prog-observacao")?.value || "").trim();
 
         if (!nomeUnidade || !dataProg || (turnoSalvar !== "DIURNO" && turnoSalvar !== "NOTURNO") || qtdProg < 1 || leitosFisicos < 1) {
@@ -2258,6 +2447,7 @@
                     detalhe_colaboradores_novos: infoNovos.lista,
                     leitos_fisicos: leitosFisicos,
                     leitos_bloqueados: leitosBloq,
+                    pacientes_internados_manual: pacientesManual,
                     remanejamentos: progRemanejamentosLista,
                     hora_extra: payloadHE,
                     enfermeiros: progEnfermeirosSelecionados,
@@ -2295,11 +2485,10 @@
         filtrarBentoRelatoriosProg();
     }
 
-    async function carregarBentoRelatoriosProg(silencioso = false) {
+    async function carregarBentoRelatoriosProg(silencioso = false, notificarNovas = false) {
         const grid = document.getElementById("grid-bento-relatorios-prog");
-        if (!grid) return;
 
-        if (!silencioso) {
+        if (!silencioso && grid) {
             grid.innerHTML = '<div style="text-align:center; color:#64748b; padding:28px;">Carregando relatórios...</div>';
         }
 
@@ -2307,21 +2496,25 @@
             const res = await fetch("/api/programacao-assistencial/historico", { cache: "no-store" });
             const d = await res.json();
             if (!d.sucesso) {
-                if (!silencioso) {
+                if (!silencioso && grid) {
                     grid.innerHTML = `<div style="text-align:center; color:#dc2626; padding:24px;">${_escaparHtmlProg(d.mensagem)}</div>`;
                 }
                 return;
             }
             const novosRelatorios = d.relatorios || [];
+            _atualizarNotificacoesRespostasHE(novosRelatorios, notificarNovas);
+
             const novoHash = JSON.stringify(novosRelatorios);
             if (silencioso && novoHash === _ultimoHashBentoProg) {
                 return;
             }
             _ultimoHashBentoProg = novoHash;
             progRelatoriosAnterioresCache = novosRelatorios;
-            filtrarBentoRelatoriosProg();
+            if (grid) {
+                filtrarBentoRelatoriosProg();
+            }
         } catch (err) {
-            if (!silencioso) {
+            if (!silencioso && grid) {
                 grid.innerHTML = '<div style="text-align:center; color:#dc2626; padding:24px;">Erro ao carregar relatórios.</div>';
             }
         }
@@ -2330,10 +2523,26 @@
     function filtrarBentoRelatoriosProg() {
         const termo = (document.getElementById("filtro-bento-relatorios")?.value || "").toLowerCase().trim();
         const turnoFiltro = (document.getElementById("filtro-bento-turno")?.value || "TODOS").toUpperCase();
+        const heFiltro = (document.getElementById("filtro-bento-he-status")?.value || "TODOS").toUpperCase();
 
         const lista = progRelatoriosAnterioresCache.filter(r => {
             const turnoItem = (r.turno || "").trim().toUpperCase();
             if (turnoFiltro !== "TODOS" && turnoItem !== turnoFiltro) return false;
+
+            if (heFiltro !== "TODOS") {
+                const sol = r.solicitacao_hora_extra;
+                if (!sol) return false;
+                const itens = Array.isArray(sol.justificativas) && sol.justificativas.length
+                    ? sol.justificativas
+                    : [{ status: sol.status }];
+                const statuses = itens.map(i => String(i.status || sol.status || "PENDENTE").toUpperCase());
+
+                if (heFiltro === "RESPONDIDAS" && !statuses.some(s => s === "APROVADA" || s === "RECUSADA")) return false;
+                if (heFiltro === "PENDENTE" && !statuses.includes("PENDENTE")) return false;
+                if (heFiltro === "APROVADA" && !statuses.includes("APROVADA")) return false;
+                if (heFiltro === "RECUSADA" && !statuses.includes("RECUSADA")) return false;
+            }
+
             if (!termo) return true;
             return (
                 r.data_br.toLowerCase().includes(termo) ||
@@ -2342,7 +2551,7 @@
             );
         });
 
-        renderizarBentoRelatoriosProg(lista, Boolean(termo || turnoFiltro !== "TODOS"));
+        renderizarBentoRelatoriosProg(lista, Boolean(termo || turnoFiltro !== "TODOS" || heFiltro !== "TODOS"));
     }
 
     function _renderizarSeloStatusSolHE(solHe) {
@@ -2351,13 +2560,13 @@
         if (!itens.length) {
             const st = (solHe.status || "PENDENTE").toUpperCase();
             if (st === "APROVADA") {
-                return `<span class="status-pill pill-analisada" style="justify-content:space-between; width:100%;"><span>Solicitação 01</span><strong>Aprovada</strong></span>`;
+                return `<span class="status-pill pill-analisada" style="justify-content:space-between; width:100%; gap:6px;"><span>Solicitação 01</span><strong>Aprovada</strong></span>`;
             }
             if (st === "RECUSADA") {
                 const condCurta = _formatarCondutaRecusaCurta(solHe);
-                return `<span class="status-pill pill-expirado" style="justify-content:space-between; width:100%;"><span>Solicitação 01 • Recusada</span><strong>${_escaparHtmlProg(condCurta || "Recusada")}</strong></span>`;
+                return `<span class="status-pill pill-expirado" style="justify-content:space-between; width:100%; gap:6px;"><span>Sol. 01 • Recusada</span><strong>${_escaparHtmlProg(condCurta || "Recusada")}</strong></span>`;
             }
-            return `<span class="status-pill pill-pendente" style="justify-content:space-between; width:100%;"><span>Solicitação 01</span><strong>Em Análise</strong></span>`;
+            return `<span class="status-pill pill-pendente" style="justify-content:space-between; width:100%; gap:6px;"><span>Solicitação 01</span><strong>Em Análise</strong></span>`;
         }
 
         return `
@@ -2366,13 +2575,13 @@
                     const num = String(it.numero || String(idx + 1).padStart(2, "0")).padStart(2, "0");
                     const stItem = (it.status || "PENDENTE").toUpperCase();
                     if (stItem === "APROVADA") {
-                        return `<span class="status-pill pill-analisada" style="justify-content:space-between; width:100%;"><span>Solicitação ${_escaparHtmlProg(num)}</span><strong>Aprovada</strong></span>`;
+                        return `<span class="status-pill pill-analisada" style="justify-content:space-between; width:100%; gap:6px;"><span>Solicitação ${_escaparHtmlProg(num)}</span><strong>Aprovada</strong></span>`;
                     }
                     if (stItem === "RECUSADA") {
                         const condCurta = _formatarCondutaRecusaCurta(it);
                         return `<span class="status-pill pill-expirado" style="justify-content:space-between; width:100%; gap:6px; text-align:right;"><span>Sol. ${_escaparHtmlProg(num)} • Recusada</span><strong>${_escaparHtmlProg(condCurta || "Recusada")}</strong></span>`;
                     }
-                    return `<span class="status-pill pill-pendente" style="justify-content:space-between; width:100%;"><span>Solicitação ${_escaparHtmlProg(num)}</span><strong>Em Análise</strong></span>`;
+                    return `<span class="status-pill pill-pendente" style="justify-content:space-between; width:100%; gap:6px;"><span>Solicitação ${_escaparHtmlProg(num)}</span><strong>Em Análise</strong></span>`;
                 }).join("")}
             </div>
         `;
@@ -2517,6 +2726,23 @@
     function abrirModalDetalheRelatorioProg(idx) {
         const r = progRelatoriosAnterioresCache[idx];
         if (!r) return;
+
+        if (r.solicitacao_hora_extra) {
+            const vistas = _obterChavesRespostasVistas();
+            const sol = r.solicitacao_hora_extra;
+            const itens = Array.isArray(sol.justificativas) && sol.justificativas.length
+                ? sol.justificativas
+                : [{ numero: "01", status: sol.status }];
+            itens.forEach((it, i) => {
+                const st = String(it.status || sol.status || "PENDENTE").toUpperCase();
+                const num = String(it.numero || String(i + 1).padStart(2, "0")).padStart(2, "0");
+                if (st === "APROVADA" || st === "RECUSADA") {
+                    vistas.add(`${sol.id}:${num}:${st}`);
+                }
+            });
+            _salvarChavesRespostasVistas(vistas);
+            _atualizarNotificacoesRespostasHE(progRelatoriosAnterioresCache, false);
+        }
 
         const turnoNorm = (r.turno || "DIURNO").trim().toUpperCase();
         const isNoturno = turnoNorm === "NOTURNO";
@@ -2786,22 +3012,23 @@
     function iniciarPollingTempoRealBentoProg() {
         if (_timerRealtimeBentoProg) clearInterval(_timerRealtimeBentoProg);
         _timerRealtimeBentoProg = setInterval(() => {
-            const abaProg = document.getElementById("aba-programacao");
-            const viewConsultar = document.getElementById("view-prog-consultar");
-            const modalDetalhe = document.getElementById("modal-detalhe-relatorio-prog");
-            const abaAtiva = abaProg && abaProg.classList.contains("active");
-            const consultaVisivel = viewConsultar && !viewConsultar.hidden && viewConsultar.style.display !== "none";
-            const modalFechado = !modalDetalhe || modalDetalhe.style.display !== "flex";
-
-            if (abaAtiva && consultaVisivel && modalFechado) {
-                carregarBentoRelatoriosProg(true);
+            if (typeof temPermissaoUI === "function" && !temPermissaoUI("prog_consultar_relatorios")) {
+                return;
             }
-        }, 10000);
+            const modalDetalhe = document.getElementById("modal-detalhe-relatorio-prog");
+            const modalFechado = !modalDetalhe || modalDetalhe.style.display !== "flex";
+            if (modalFechado) {
+                carregarBentoRelatoriosProg(true, true);
+            }
+        }, 12000);
     }
 
     document.addEventListener("DOMContentLoaded", () => {
         if (document.getElementById("prog-select-unidade")) {
             carregarContextoProgramacao(true);
+        }
+        if (typeof temPermissaoUI === "function" && temPermissaoUI("prog_consultar_relatorios")) {
+            carregarBentoRelatoriosProg(true, false);
         }
         iniciarPollingTempoRealBentoProg();
     });

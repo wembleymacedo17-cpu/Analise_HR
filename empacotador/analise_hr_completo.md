@@ -1,6 +1,6 @@
 # Contexto do Projeto: Analise_Hr (Completo)
-- **Gerado em:** 09/12/2026 08:30
-- **Total de arquivos:** 66
+- **Gerado em:** 10/12/2026 08:26
+- **Total de arquivos:** 69
 
 ## Estrutura de Diretórios
 ```text
@@ -21,6 +21,7 @@ Analise_Hr/
         └── etl_estrutura.py
         └── etl_faltas.py
         └── notificador_email.py
+        └── permissoes_service.py
         └── queries_senior.py
         └── scheduler_service.py
         └── transacao_service.py
@@ -64,6 +65,7 @@ Analise_Hr/
         └── 33872a169e5d_descricao_da_sua_mudanca.py
         └── 378191399618_adiciona_autorizador_he_nome.py
         └── 45eb2eb5d846_alt.py
+        └── 468da2a297b8_nova_coluna.py
         └── 4be20ac9860f_otimizacao_indices_performance.py
         └── 521b26f418fa_adicionado_coluna_de_sexo.py
         └── 53a44ee5501e_noca.py
@@ -76,6 +78,7 @@ Analise_Hr/
         └── c68163c9383c_adiciona_turno_cobertura_analise_falta.py
         └── c6e5ad53859b_tabelas_da_etapa_1.py
         └── e08f6a1599d7_adicionado_colunas_de_conduta.py
+        └── e1e7b3c213bc_rbca.py
         └── e974ad4309c8_criacao_tabelas.py
         └── f3050fd6d76a_otimizacao_indices_performance.py
         └── fc23e2db44ee_tabela_historico_de_analise.py
@@ -95,6 +98,12 @@ from werkzeug.middleware.proxy_fix import ProxyFix
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from app.services.cookie_service import CookieService
+from app.services.permissoes_service import (
+        carregar_contexto_permissoes_usuario,
+        tem_permissao,
+        tem_alguma_permissao,
+        usuario_tem_escopo_global,
+    )
 
 raiz_projeto = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
 env_path = os.path.join(raiz_projeto, '.env')
@@ -229,6 +238,20 @@ def create_app():
     from app.controllers.api_routes import api_bp
     app.register_blueprint(api_bp)
 
+
+    @app.before_request
+    def _injetar_permissoes_requisicao():
+        if "usuario_id" in session:
+            carregar_contexto_permissoes_usuario(get_db())
+
+    @app.context_processor
+    def _injetar_helpers_jinja_permissoes():
+        return {
+            "tem_perm": tem_permissao,
+            "tem_alguma_perm": tem_alguma_permissao,
+            "escopo_global_ativo": usuario_tem_escopo_global,
+        }
+
     return app
 ```
 
@@ -251,6 +274,18 @@ from app import get_db
 import unicodedata
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
+from app.services.permissoes_service import (
+    CATALOGO_PERMISSOES,
+    CODIGOS_PERMISSOES_VALIDOS,
+    gerar_codigo_perfil,
+    garantir_perfis_sistema,
+    tem_permissao,
+    tem_alguma_permissao,
+    usuario_tem_escopo_global,
+    requer_permissao,
+)
+
+
 # ---------------------------------------------------------------------------------------------------------------------
 from app.models.models import (
     Colaborador, CentroCusto, Cargo, Usuario, UsuarioCentroCusto,
@@ -258,7 +293,8 @@ from app.models.models import (
     LogEnvioEmail, HistoricoAnaliseDesfeita,
     CensoInternacaoUnidade, ProgramacaoAssistencial, RemanejamentoAssistencial, LeitoFisicoUnidade,
     CoordenadorSupervisor, MapaAssistencialUnidadeConfig, OcorrenciaCondutaAssistencial,
-    CondutaAssistencialCatalogo, AgrupamentoAssistencialUnidade, SolicitacaoHoraExtra
+    CondutaAssistencialCatalogo, AgrupamentoAssistencialUnidade, SolicitacaoHoraExtra,
+    PerfilAcesso, PerfilPermissao
 )
 # ---------------------------------------------------------------------------------------------------------------------
 from app.services.etl_estrutura import ETLEstruturaSenior
@@ -396,6 +432,7 @@ def primeiro_acesso_api():
 
     db = get_db()
     try:
+        perfis_sys = garantir_perfis_sistema(db)
         codigo_hash = hashlib.sha256(codigo_raw.encode('utf-8')).hexdigest()
         agora = datetime.now(timezone.utc)
 
@@ -419,18 +456,32 @@ def primeiro_acesso_api():
             db.rollback()
             return jsonify({'sucesso': False, 'mensagem': 'O CPF informado não corresponde ao titular do convite.'}), 400
 
+        perfil_destino = None
+        if convite.perfil_id:
+            perfil_destino = db.query(PerfilAcesso).filter(
+                PerfilAcesso.id == convite.perfil_id,
+                PerfilAcesso.ativo.is_(True),
+            ).first()
+        if not perfil_destino:
+            perfil_destino = perfis_sys['GESTOR']
+
+        role_legado = 'ROOT' if perfil_destino.is_superadmin else 'GESTOR'
+
         usuario = db.query(Usuario).filter(Usuario.colaborador_id == convite.colaborador_id).first()
         if not usuario:
             usuario = Usuario(
                 colaborador_id=convite.colaborador_id,
                 senha_hash=generate_password_hash(nova_senha),
-                role='GESTOR',
+                role=role_legado,
+                perfil_id=perfil_destino.id,
                 ativo=True
             )
             db.add(usuario)
             db.flush()
         else:
             usuario.senha_hash = generate_password_hash(nova_senha)
+            usuario.role = role_legado
+            usuario.perfil_id = perfil_destino.id
             usuario.ativo = True
 
         ccs_convite = [
@@ -468,27 +519,21 @@ def obter_meu_perfil_api():
 
     db = get_db()
     try:
-        user_row = (
-            db.query(
-                Usuario.id,
-                Usuario.role,
-                Usuario.colaborador_id,
+        garantir_perfis_sistema(db)
+        user_obj = (
+            db.query(Usuario)
+            .options(
+                joinedload(Usuario.colaborador),
+                joinedload(Usuario.perfil_acesso).selectinload(PerfilAcesso.permissoes),
             )
             .filter(Usuario.id == int(id_user))
             .first()
         )
-        if not user_row:
+        if not user_obj:
             return jsonify({'sucesso': False, 'mensagem': 'Usuário não encontrado.'}), 404
 
-        colab_row = (
-            db.query(
-                Colaborador.nome,
-                Colaborador.cracha,
-                Colaborador.centro_custo_id,
-            )
-            .filter(Colaborador.id == user_row.colaborador_id)
-            .first()
-        )
+        colab_row = user_obj.colaborador
+        pa = user_obj.perfil_acesso
 
         ccs_rows = (
             db.query(
@@ -528,13 +573,24 @@ def obter_meu_perfil_api():
             if cc_lot_row:
                 cc_lotacao = f"{cc_lot_row.codigo_cc} - {cc_lot_row.nome}"
 
+        permissoes_lista = (
+            sorted(list(CODIGOS_PERMISSOES_VALIDOS))
+            if (pa and pa.is_superadmin)
+            else sorted([pp.permissao_codigo for pp in (pa.permissoes if pa else [])])
+        )
+
         return jsonify({
             'sucesso': True,
             'perfil': {
-                'id': user_row.id,
+                'id': user_obj.id,
                 'nome': colab_row.nome if colab_row else session.get('usuario_nome'),
                 'cracha': colab_row.cracha if colab_row else session.get('cracha'),
-                'role': (user_row.role or 'GESTOR').upper(),
+                'role': (user_obj.role or 'GESTOR').upper(),
+                'perfil_id': pa.id if pa else None,
+                'perfil_nome': pa.nome if pa else ('Administrador (ROOT)' if user_obj.role == 'ROOT' else 'Gestor Operacional'),
+                'escopo_global': bool(pa.escopo_global or pa.is_superadmin) if pa else (user_obj.role == 'ROOT'),
+                'is_superadmin': bool(pa.is_superadmin) if pa else (user_obj.role == 'ROOT'),
+                'permissoes': permissoes_lista,
                 'cc_lotacao': cc_lotacao,
                 'centros_custo': ccs_vinculados,
             }
@@ -706,7 +762,6 @@ def buscar_colaboradores_cobertura():
 def listar_ccs_para_transferencia():
     """Retorna todos os CCs ativos (destino) e os CCs vinculados ao usuário logado."""
     id_user = session.get('usuario_id')
-    perfil = session.get('usuario_perfil')
     if not id_user:
         return jsonify({'sucesso': False, 'mensagem': 'Não autenticado.'}), 401
 
@@ -718,10 +773,11 @@ def listar_ccs_para_transferencia():
         .all()
     )
 
-    meus_cc_ids = [] if perfil == 'ROOT' else _obter_ccs_usuario(db, id_user)
+    eh_global = usuario_tem_escopo_global()
+    meus_cc_ids = [] if eh_global else _obter_ccs_usuario(db, id_user)
     ccs_vinculados = (
         todos_ccs
-        if perfil == 'ROOT'
+        if eh_global
         else [c for c in todos_ccs if c.id in set(meus_cc_ids)]
     )
 
@@ -738,7 +794,6 @@ def listar_ccs_para_transferencia():
 def buscar_ocorrencia_externa():
     """Permite ao gestor localizar colaboradores (com faltas pendentes/analisadas) de outros CCs para puxá-los."""
     id_user = session.get('usuario_id')
-    perfil = session.get('usuario_perfil')
     if not id_user:
         return jsonify({'sucesso': False, 'mensagem': 'Não autenticado.'}), 401
 
@@ -749,8 +804,6 @@ def buscar_ocorrencia_externa():
     db = get_db()
     por_colab = OcorrenciaFalta.colaborador_id
 
-    # Contagens e "falta mais recente" calculadas no banco (window functions):
-    # uma única consulta, no máximo 15 linhas trafegadas, sem agrupar em Python.
     query = (
         db.query(
             OcorrenciaFalta.id.label('id'),
@@ -778,8 +831,7 @@ def buscar_ocorrencia_externa():
         .filter(_filtro_busca_colaborador(termo))
     )
 
-    if perfil != 'ROOT':
-        # subconsulta no próprio SQL (sem ida extra ao banco para buscar os CCs do usuário)
+    if not usuario_tem_escopo_global():
         meus_ccs = select(UsuarioCentroCusto.centro_custo_id).where(
             UsuarioCentroCusto.usuario_id == id_user
         )
@@ -857,7 +909,6 @@ def _mapa_colaboradores_movimentados(db, colaborador_ids: set[int]) -> dict[int,
 def mover_centro_custo_ocorrencia(ocorrencia_id):
     """Move o colaborador e todas as faltas dele para o novo Centro de Custo, registrando a movimentação e desfazendo análises se houver."""
     id_user = session.get('usuario_id')
-    perfil = session.get('usuario_perfil')
     if not id_user:
         return jsonify({'sucesso': False, 'mensagem': 'Não autenticado.'}), 401
 
@@ -891,7 +942,7 @@ def mover_centro_custo_ocorrencia(ocorrencia_id):
             db.rollback()
             return jsonify({'sucesso': False, 'mensagem': 'Centro de Custo de destino inválido.'}), 404
 
-        if perfil != 'ROOT':
+        if not usuario_tem_escopo_global():
             meus_ccs = set(_obter_ccs_usuario(db, id_user))
             origem_eh_meu = ocorrencia_ref.centro_custo_id in meus_ccs
             destino_eh_meu = novo_cc_id in meus_ccs
@@ -1090,7 +1141,6 @@ def devolver_centro_custo_ocorrencia(ocorrencia_id):
 @api_bp.route('/faltas', methods=['GET'])
 def listar_faltas():
     id_user = session.get('usuario_id')
-    perfil = session.get('usuario_perfil')
     if not id_user:
         return jsonify({'sucesso': False, 'mensagem': 'Não autenticado.'}), 401
 
@@ -1100,7 +1150,7 @@ def listar_faltas():
         status_filtro = 'PENDENTE'
 
     cc_ids = None
-    if perfil != 'ROOT':
+    if not usuario_tem_escopo_global():
         cc_ids = _obter_ccs_usuario(db, id_user)
         if not cc_ids:
             return jsonify({
@@ -1252,7 +1302,6 @@ def obter_listas_autorizacao():
 @api_bp.route('/analisar-falta', methods=['POST'])
 def analisar_falta():
     id_user = session.get('usuario_id')
-    perfil = session.get('usuario_perfil')
     if not id_user:
         return jsonify({'sucesso': False, 'mensagem': 'Não autenticado.'}), 401
 
@@ -1274,7 +1323,7 @@ def analisar_falta():
         db.rollback()
         return jsonify({'sucesso': False, 'mensagem': 'Ocorrência não encontrada.'}), 404
 
-    if perfil != 'ROOT':
+    if not usuario_tem_escopo_global():
         tem_acesso = (
             db.query(UsuarioCentroCusto.usuario_id)
             .filter(
@@ -1505,14 +1554,12 @@ def analisar_falta():
 
     return jsonify({'sucesso': True, 'mensagem': 'Análise registrada com sucesso!'}), 200
 
-
 # ==============================================================================
 # ADMINISTRAÇÃO ROOT (VALIDAÇÃO CRACHÁ, CONVITES, GESTORES, ETL E MÉTRICAS)
 # ==============================================================================
 @api_bp.route('/colaboradores/<string:cracha>', methods=['GET'])
+@requer_permissao('convites_acesso')
 def validar_cracha_colaborador(cracha):
-    if session.get('usuario_perfil') != 'ROOT':
-        return jsonify({'sucesso': False, 'mensagem': 'Acesso negado.'}), 403
 
     cracha_limpo = str(cracha).strip()
     if not cracha_limpo:
@@ -1587,11 +1634,8 @@ def validar_cracha_colaborador(cracha):
 
 
 @api_bp.route('/visao-global/gestores', methods=['GET'])
+@requer_permissao('faltas_visao_global', 'faltas_analisar')
 def visao_global_gestores():
-    """Retorna para o ROOT os gestores com contagem de análises feitas e pendentes, e as ocorrências de cada gestor."""
-    if session.get('usuario_perfil') != 'ROOT':
-        return jsonify({'sucesso': False, 'mensagem': 'Acesso negado.'}), 403
-
     db = get_db()
 
     usuarios = (
@@ -1607,11 +1651,11 @@ def visao_global_gestores():
         .all()
     )
 
-    todos_cc_ids = {
+    todos_cc_ids = list({
         uc.centro_custo_id
         for u in usuarios
         for uc in u.centros_custo
-    }
+    })
 
     ocorrencias_por_cc = {cc_id: [] for cc_id in todos_cc_ids}
 
@@ -1658,7 +1702,8 @@ def visao_global_gestores():
             .outerjoin(CobridorColab, AnaliseFalta.cobridor_colaborador_id == CobridorColab.id)
             .outerjoin(CobridorCC, AnaliseFalta.cobridor_centro_custo_id == CobridorCC.id)
             .filter(OcorrenciaFalta.centro_custo_id.in_(todos_cc_ids))
-            .order_by(OcorrenciaFalta.data_ocorrencia.desc())
+            .order_by(OcorrenciaFalta.data_ocorrencia.desc(), OcorrenciaFalta.id.desc())
+            .limit(500)
             .all()
         )
 
@@ -1741,17 +1786,11 @@ def visao_global_gestores():
 
 @api_bp.route('/visao-global/gestores/<int:usuario_id>/historico', methods=['GET'])
 def historico_movimentacoes_gestor(usuario_id):
-    """
-    Retorna todas as movimentações ocorridas nos Centros de Custo do gestor
-    (incluindo ações feitas pelo próprio gestor ou por outro perfil como ROOT).
-    Acessível pelo ROOT ou pelo próprio GESTOR.
-    """
     id_logado = session.get('usuario_id')
-    perfil_logado = session.get('usuario_perfil')
     if not id_logado:
         return jsonify({'sucesso': False, 'mensagem': 'Não autenticado.'}), 401
 
-    if perfil_logado != 'ROOT' and int(id_logado) != int(usuario_id):
+    if not usuario_tem_escopo_global() and int(id_logado) != int(usuario_id):
         return jsonify({'sucesso': False, 'mensagem': 'Acesso negado.'}), 403
 
     db = get_db()
@@ -1901,7 +1940,6 @@ def historico_movimentacoes_gestor(usuario_id):
 @api_bp.route('/faltas/<int:ocorrencia_id>/desfazer-analise', methods=['POST'])
 def desfazer_analise_falta(ocorrencia_id):
     id_user = session.get('usuario_id')
-    perfil = session.get('usuario_perfil')
     if not id_user:
         return jsonify({'sucesso': False, 'mensagem': 'Não autenticado.'}), 401
 
@@ -1921,7 +1959,7 @@ def desfazer_analise_falta(ocorrencia_id):
         db.rollback()
         return jsonify({'sucesso': False, 'mensagem': 'Ocorrência não encontrada.'}), 404
 
-    if perfil != 'ROOT':
+    if not usuario_tem_escopo_global():
         tem_acesso = (
             db.query(UsuarioCentroCusto.usuario_id)
             .filter(
@@ -1973,9 +2011,8 @@ def desfazer_analise_falta(ocorrencia_id):
 
 
 @api_bp.route('/centros-custo', methods=['GET'])
+@requer_permissao('convites_acesso', 'gestao_perfis')
 def listar_centros_custo():
-    if session.get('usuario_perfil') != 'ROOT':
-        return jsonify({'sucesso': False, 'mensagem': 'Acesso negado.'}), 403
 
     db = get_db()
     ccs = (
@@ -1991,11 +2028,10 @@ def listar_centros_custo():
 
 
 @api_bp.route('/convites', methods=['GET', 'POST'])
+@requer_permissao('convites_acesso')
 def convites_api():
-    if session.get('usuario_perfil') != 'ROOT':
-        return jsonify({'sucesso': False, 'mensagem': 'Acesso negado.'}), 403
-
     db = get_db()
+    perfis_sys = garantir_perfis_sistema(db)
 
     if request.method == 'POST':
         data = request.json or {}
@@ -2003,12 +2039,22 @@ def convites_api():
         email_destino = str(data.get('email_destino', '')).strip().lower()
         ccs_ids = data.get('centros_custo_ids', [])
         dias_validade = int(data.get('dias_validade', 7))
+        perfil_id_raw = data.get('perfil_id')
 
         if not cracha:
-            return jsonify({'sucesso': False, 'mensagem': 'Informe o crachá do gestor.'}), 400
+            return jsonify({'sucesso': False, 'mensagem': 'Informe o crachá do colaborador.'}), 400
 
         if not email_destino or '@' not in email_destino:
             return jsonify({'sucesso': False, 'mensagem': 'Informe um e-mail de destino válido.'}), 400
+
+        perfil_escolhido = None
+        if perfil_id_raw:
+            perfil_escolhido = db.query(PerfilAcesso).filter(
+                PerfilAcesso.id == int(perfil_id_raw),
+                PerfilAcesso.ativo.is_(True),
+            ).first()
+        if not perfil_escolhido:
+            perfil_escolhido = perfis_sys['GESTOR']
 
         colab = (
             db.query(Colaborador.id, Colaborador.nome)
@@ -2028,13 +2074,13 @@ def convites_api():
             return jsonify({
                 'sucesso': False,
                 'mensagem': (
-                    f'O crachá {cracha} ({colab.nome}) já possui acesso liberado '
-                    f'(Perfil: {usuario_existente.role} • {status_txt}). Gerencie o perfil na aba Gestão de Perfis.'
+                    f'O crachá {cracha} ({colab.nome}) já possui acesso liberado ({status_txt}). '
+                    f'Gerencie o perfil na aba Gestão de Perfis.'
                 )
             }), 409
 
-        if not ccs_ids:
-            return jsonify({'sucesso': False, 'mensagem': 'Selecione ao menos um Centro de Custo.'}), 400
+        if not perfil_escolhido.escopo_global and not perfil_escolhido.is_superadmin and not ccs_ids:
+            return jsonify({'sucesso': False, 'mensagem': 'Selecione ao menos um Centro de Custo para este perfil.'}), 400
 
         _expirar_convites_vencidos(db, colab.id)
         ja_existe = (
@@ -2048,7 +2094,7 @@ def convites_api():
         if ja_existe:
             return jsonify({
                 'sucesso': False,
-                'mensagem': f'O crachá {cracha} ({colab.nome}) já possui uma hash DISPONÍVEL. Use o botão Reenviar ou Remover no Histórico.'
+                'mensagem': f'O crachá {cracha} ({colab.nome}) já possui uma hash DISPONÍVEL. Use Reenviar ou Remover no Histórico.'
             }), 409
 
         codigo_plain = secrets.token_hex(4).upper()
@@ -2058,6 +2104,7 @@ def convites_api():
             codigo_hash=codigo_hash,
             colaborador_id=colab.id,
             email_destino=email_destino,
+            perfil_id=perfil_escolhido.id,
             status='DISPONIVEL',
             expira_em=datetime.now(timezone.utc) + timedelta(days=dias_validade),
             criado_por_id=session['usuario_id']
@@ -2066,15 +2113,17 @@ def convites_api():
         db.flush()
 
         cc_ids_unicos = [int(cc_id) for cc_id in set(ccs_ids)]
-        nomes_ccs = [
-            row[0]
-            for row in db.query(CentroCusto.nome).filter(CentroCusto.id.in_(cc_ids_unicos)).all()
-        ]
+        nomes_ccs = (
+            [row[0] for row in db.query(CentroCusto.nome).filter(CentroCusto.id.in_(cc_ids_unicos)).all()]
+            if cc_ids_unicos
+            else [f"Perfil: {perfil_escolhido.nome} (Acesso Global)"]
+        )
 
-        db.bulk_save_objects([
-            ConviteCentroCusto(convite_id=novo_convite.id, centro_custo_id=cc_id)
-            for cc_id in cc_ids_unicos
-        ])
+        if cc_ids_unicos:
+            db.bulk_save_objects([
+                ConviteCentroCusto(convite_id=novo_convite.id, centro_custo_id=cc_id)
+                for cc_id in cc_ids_unicos
+            ])
 
         base_url = request.host_url.rstrip('/')
         link_primeiro_acesso = f"{base_url}/primeiro-acesso?codigo={codigo_plain}"
@@ -2100,7 +2149,7 @@ def convites_api():
         db.commit()
 
         msg_retorno = (
-            f'Convite gerado e enviado para {email_destino}!'
+            f'Convite ({perfil_escolhido.nome}) gerado e enviado para {email_destino}!'
             if enviado_ok
             else f'Hash gerada, mas falha no e-mail: {erro_envio}'
         )
@@ -2112,7 +2161,8 @@ def convites_api():
             'mensagem': msg_retorno,
             'codigo_ativacao': codigo_plain,
             'link_acesso': link_primeiro_acesso,
-            'colaborador': colab.nome
+            'colaborador': colab.nome,
+            'perfil_nome': perfil_escolhido.nome,
         }), 201
 
     _expirar_convites_vencidos(db)
@@ -2122,6 +2172,7 @@ def convites_api():
         db.query(ConviteAcesso)
         .options(
             joinedload(ConviteAcesso.colaborador).load_only(Colaborador.cracha, Colaborador.nome),
+            joinedload(ConviteAcesso.perfil_acesso).load_only(PerfilAcesso.nome),
             selectinload(ConviteAcesso.centros_custo)
             .joinedload(ConviteCentroCusto.centro_custo)
             .load_only(CentroCusto.nome)
@@ -2137,6 +2188,7 @@ def convites_api():
             'cracha': c.colaborador.cracha,
             'colaborador': c.colaborador.nome,
             'email_destino': c.email_destino,
+            'perfil_nome': c.perfil_acesso.nome if c.perfil_acesso else 'Gestor Operacional',
             'status': c.status,
             'criado_em': (c.criado_em - timedelta(hours=3)).strftime('%d/%m/%Y %H:%M'),
             'expira_em': (c.expira_em - timedelta(hours=3)).strftime('%d/%m/%Y %H:%M'),
@@ -2149,9 +2201,8 @@ def convites_api():
 
 
 @api_bp.route('/convites/<int:convite_id>/reenviar', methods=['POST'])
+@requer_permissao('convites_acesso')
 def reenviar_convite_api(convite_id):
-    if session.get('usuario_perfil') != 'ROOT':
-        return jsonify({'sucesso': False, 'mensagem': 'Acesso negado.'}), 403
 
     db = get_db()
     convite = (
@@ -2217,9 +2268,8 @@ def reenviar_convite_api(convite_id):
 
 
 @api_bp.route('/convites/<int:convite_id>', methods=['DELETE'])
+@requer_permissao('convites_acesso')
 def remover_convite_api(convite_id):
-    if session.get('usuario_perfil') != 'ROOT':
-        return jsonify({'sucesso': False, 'mensagem': 'Acesso negado.'}), 403
 
     db = get_db()
     convite = db.query(ConviteAcesso).filter(ConviteAcesso.id == convite_id).with_for_update().first()
@@ -2241,16 +2291,18 @@ def remover_convite_api(convite_id):
 # ==============================================================================
 # GESTÃO DE PERFIS (GESTORES E ROOT)
 # ==============================================================================
-@api_bp.route('/gestores', methods=['GET'])
-def listar_gestores():
-    if session.get('usuario_perfil') != 'ROOT':
-        return jsonify({'sucesso': False, 'mensagem': 'Acesso negado.'}), 403
 
+@api_bp.route('/gestores', methods=['GET'])
+@requer_permissao('gestao_perfis')
+def listar_gestores():
     db = get_db()
+    garantir_perfis_sistema(db)
+
     usuarios = (
         db.query(Usuario)
         .options(
             joinedload(Usuario.colaborador).load_only(Colaborador.cracha, Colaborador.nome),
+            joinedload(Usuario.perfil_acesso).selectinload(PerfilAcesso.permissoes),
             selectinload(Usuario.centros_custo)
             .joinedload(UsuarioCentroCusto.centro_custo)
             .load_only(CentroCusto.id, CentroCusto.codigo_cc, CentroCusto.nome)
@@ -2259,15 +2311,52 @@ def listar_gestores():
         .all()
     )
 
+    perfis_disp = (
+        db.query(PerfilAcesso)
+        .options(selectinload(PerfilAcesso.permissoes))
+        .filter(PerfilAcesso.ativo.is_(True))
+        .order_by(PerfilAcesso.is_superadmin.desc(), PerfilAcesso.is_sistema.desc(), PerfilAcesso.nome.asc())
+        .all()
+    )
+
     return jsonify({
         'sucesso': True,
         'usuario_logado_id': session.get('usuario_id'),
+        'perfis_disponiveis': [
+            {
+                'id': p.id,
+                'codigo': p.codigo,
+                'nome': p.nome,
+                'descricao': p.descricao or '',
+                'escopo_global': bool(p.escopo_global or p.is_superadmin),
+                'is_superadmin': bool(p.is_superadmin),
+                'is_sistema': bool(p.is_sistema),
+                'qtd_permissoes': len(CODIGOS_PERMISSOES_VALIDOS) if p.is_superadmin else len(p.permissoes),
+            }
+            for p in perfis_disp
+        ],
         'gestores': [
             {
                 'id': u.id,
                 'cracha': u.colaborador.cracha,
                 'nome': u.colaborador.nome,
                 'role': (u.role or 'GESTOR').upper(),
+                'perfil_id': u.perfil_id,
+                'perfil_nome': (
+                    u.perfil_acesso.nome
+                    if u.perfil_acesso
+                    else ('Administrador (ROOT)' if (u.role or '').upper() == 'ROOT' else 'Gestor Operacional')
+                ),
+                'escopo_global': (
+                    bool(u.perfil_acesso.escopo_global or u.perfil_acesso.is_superadmin)
+                    if u.perfil_acesso
+                    else ((u.role or '').upper() == 'ROOT')
+                ),
+                'is_superadmin': (
+                    bool(u.perfil_acesso.is_superadmin)
+                    if u.perfil_acesso
+                    else ((u.role or '').upper() == 'ROOT')
+                ),
                 'ativo': u.ativo,
                 'centros_custo': [f"{uc.centro_custo.codigo_cc} - {uc.centro_custo.nome}" for uc in u.centros_custo],
                 'centros_custo_ids': [uc.centro_custo_id for uc in u.centros_custo]
@@ -2277,53 +2366,263 @@ def listar_gestores():
 
 
 @api_bp.route('/gestores/<int:usuario_id>/centros-custo', methods=['PUT'])
+@requer_permissao('gestao_perfis')
 def atualizar_ccs_gestor(usuario_id):
-    if session.get('usuario_perfil') != 'ROOT':
-        return jsonify({'sucesso': False, 'mensagem': 'Acesso negado.'}), 403
-
     data = request.json or {}
     novos_ids = {int(cc_id) for cc_id in data.get('centros_custo_ids', [])}
 
     db = get_db()
-    user = db.query(Usuario).filter(Usuario.id == usuario_id).first()
+    user = (
+        db.query(Usuario)
+        .options(joinedload(Usuario.perfil_acesso))
+        .filter(Usuario.id == usuario_id)
+        .first()
+    )
     if not user:
         return jsonify({'sucesso': False, 'mensagem': 'Usuário não encontrado.'}), 404
 
-    if (user.role or '').upper() == 'ROOT':
-        return jsonify({'sucesso': False, 'mensagem': 'Usuários ROOT não possuem vínculo com Centros de Custo.'}), 400
+    eh_super = bool(user.perfil_acesso.is_superadmin) if user.perfil_acesso else ((user.role or '').upper() == 'ROOT')
+    eh_global = bool(user.perfil_acesso.escopo_global) if user.perfil_acesso else eh_super
 
-    if not novos_ids:
-        return jsonify({'sucesso': False, 'mensagem': 'Selecione ao menos 1 Centro de Custo para o Gestor.'}), 400
+    if eh_super:
+        return jsonify({'sucesso': False, 'mensagem': 'Administrador ROOT possui acesso global irrestrito.'}), 400
+
+    if not eh_global and not novos_ids:
+        return jsonify({'sucesso': False, 'mensagem': 'Selecione ao menos 1 Centro de Custo para este perfil.'}), 400
 
     db.query(UsuarioCentroCusto).filter(UsuarioCentroCusto.usuario_id == usuario_id).delete(synchronize_session=False)
-    db.bulk_save_objects([
-        UsuarioCentroCusto(usuario_id=usuario_id, centro_custo_id=cc_id)
-        for cc_id in novos_ids
-    ])
+    if novos_ids:
+        db.bulk_save_objects([
+            UsuarioCentroCusto(usuario_id=usuario_id, centro_custo_id=cc_id)
+            for cc_id in novos_ids
+        ])
 
     db.commit()
     return jsonify({'sucesso': True, 'mensagem': 'Centros de Custo atualizados com sucesso!'}), 200
 
 
-@api_bp.route('/gestores/<int:usuario_id>/privilegios', methods=['PUT'])
-def atualizar_privilegios_gestor(usuario_id):
-    if session.get('usuario_perfil') != 'ROOT':
-        return jsonify({'sucesso': False, 'mensagem': 'Acesso negado.'}), 403
+@api_bp.route('/root/perfis-acesso', methods=['GET', 'POST'])
+@requer_permissao('gestao_perfis', 'convites_acesso')
+def gerenciar_perfis_acesso_api():
+    db = get_db()
+    garantir_perfis_sistema(db)
+
+    if request.method == 'GET':
+        perfis = (
+            db.query(PerfilAcesso)
+            .options(
+                selectinload(PerfilAcesso.permissoes),
+                selectinload(PerfilAcesso.usuarios),
+            )
+            .filter(PerfilAcesso.ativo.is_(True))
+            .order_by(PerfilAcesso.is_superadmin.desc(), PerfilAcesso.is_sistema.desc(), PerfilAcesso.nome.asc())
+            .all()
+        )
+        return jsonify({
+            'sucesso': True,
+            'catalogo_permissoes': CATALOGO_PERMISSOES,
+            'perfis': [
+                {
+                    'id': p.id,
+                    'codigo': p.codigo,
+                    'nome': p.nome,
+                    'descricao': p.descricao or '',
+                    'escopo_global': bool(p.escopo_global or p.is_superadmin),
+                    'is_superadmin': bool(p.is_superadmin),
+                    'is_sistema': bool(p.is_sistema),
+                    'qtd_usuarios': len([u for u in p.usuarios if u.ativo]),
+                    'permissoes': (
+                        sorted(list(CODIGOS_PERMISSOES_VALIDOS))
+                        if p.is_superadmin
+                        else sorted([pp.permissao_codigo for pp in p.permissoes])
+                    ),
+                }
+                for p in perfis
+            ],
+        }), 200
+
+    if not tem_permissao('gestao_perfis'):
+        return jsonify({'sucesso': False, 'mensagem': 'Sem permissão para criar perfis.'}), 403
 
     data = request.json or {}
-    novo_role = str(data.get('role', '')).strip().upper()
-    if novo_role not in ('ROOT', 'GESTOR'):
-        return jsonify({'sucesso': False, 'mensagem': 'Perfil inválido. Escolha GESTOR ou ROOT.'}), 400
+    nome = str(data.get('nome') or '').strip()[:100]
+    descricao = str(data.get('descricao') or '').strip()[:255] or None
+    escopo_global = bool(data.get('escopo_global'))
+    permissoes_raw = data.get('permissoes') or []
 
-    if usuario_id == session.get('usuario_id') and novo_role != 'ROOT':
-        return jsonify({'sucesso': False, 'mensagem': 'Você não pode remover seu próprio privilégio ROOT.'}), 400
+    if len(nome) < 3:
+        return jsonify({'sucesso': False, 'mensagem': 'Informe um nome para o perfil (mínimo 3 caracteres).'}), 400
+
+    permissoes_validas = sorted({
+        str(cod).strip()
+        for cod in permissoes_raw
+        if str(cod).strip() in CODIGOS_PERMISSOES_VALIDOS
+    })
+    if not permissoes_validas:
+        return jsonify({'sucesso': False, 'mensagem': 'Marque pelo menos um botão/permissão para este perfil.'}), 400
+
+    duplicado = (
+        db.query(PerfilAcesso.id)
+        .filter(func.lower(PerfilAcesso.nome) == nome.lower())
+        .first()
+    )
+    if duplicado:
+        return jsonify({'sucesso': False, 'mensagem': 'Já existe um perfil cadastrado com esse nome.'}), 409
+
+    try:
+        base_cod = gerar_codigo_perfil(nome)
+        cod_final = base_cod
+        sufixo = 2
+        while db.query(PerfilAcesso.id).filter(PerfilAcesso.codigo == cod_final).first():
+            cod_final = f"{base_cod[:50]}_{sufixo}"
+            sufixo += 1
+
+        agora = datetime.now(timezone.utc)
+        novo_perfil = PerfilAcesso(
+            codigo=cod_final,
+            nome=nome,
+            descricao=descricao,
+            escopo_global=escopo_global,
+            is_superadmin=False,
+            is_sistema=False,
+            ativo=True,
+            criado_em=agora,
+            atualizado_em=agora,
+        )
+        db.add(novo_perfil)
+        db.flush()
+
+        for cod in permissoes_validas:
+            db.add(PerfilPermissao(perfil_id=novo_perfil.id, permissao_codigo=cod))
+
+        db.commit()
+        return jsonify({
+            'sucesso': True,
+            'mensagem': f'Perfil "{nome}" criado com {len(permissoes_validas)} permissão(ões)!',
+            'perfil_id': novo_perfil.id,
+        }), 201
+    except Exception as e:
+        db.rollback()
+        return jsonify({'sucesso': False, 'mensagem': f'Erro ao criar perfil: {str(e)}'}), 500
+
+
+@api_bp.route('/root/perfis-acesso/<int:perfil_id>', methods=['PUT', 'DELETE'])
+@requer_permissao('gestao_perfis')
+def editar_ou_excluir_perfil_acesso_api(perfil_id):
+    db = get_db()
+    garantir_perfis_sistema(db)
+
+    perfil_obj = (
+        db.query(PerfilAcesso)
+        .options(selectinload(PerfilAcesso.usuarios))
+        .filter(PerfilAcesso.id == perfil_id)
+        .first()
+    )
+    if not perfil_obj:
+        return jsonify({'sucesso': False, 'mensagem': 'Perfil não encontrado.'}), 404
+
+    if perfil_obj.is_superadmin:
+        return jsonify({'sucesso': False, 'mensagem': 'O perfil Administrador (ROOT) possui acesso total protegido.'}), 400
+
+    if request.method == 'DELETE':
+        if perfil_obj.is_sistema:
+            return jsonify({'sucesso': False, 'mensagem': 'Perfis padrão do sistema não podem ser excluídos.'}), 400
+        qtd_vinc = len(perfil_obj.usuarios)
+        if qtd_vinc > 0:
+            return jsonify({
+                'sucesso': False,
+                'mensagem': f'Existem {qtd_vinc} usuário(s) vinculados a este perfil. Reatribua-os antes de excluir.'
+            }), 400
+        try:
+            db.delete(perfil_obj)
+            db.commit()
+            return jsonify({'sucesso': True, 'mensagem': 'Perfil excluído com sucesso!'}), 200
+        except Exception as e:
+            db.rollback()
+            return jsonify({'sucesso': False, 'mensagem': f'Erro ao excluir perfil: {str(e)}'}), 500
+
+    data = request.json or {}
+    nome = str(data.get('nome') or '').strip()[:100]
+    descricao = str(data.get('descricao') or '').strip()[:255] or None
+    escopo_global = bool(data.get('escopo_global'))
+    permissoes_raw = data.get('permissoes') or []
+
+    if len(nome) < 3:
+        return jsonify({'sucesso': False, 'mensagem': 'Informe um nome válido (mínimo 3 caracteres).'}), 400
+
+    permissoes_validas = sorted({
+        str(cod).strip()
+        for cod in permissoes_raw
+        if str(cod).strip() in CODIGOS_PERMISSOES_VALIDOS
+    })
+    if not permissoes_validas:
+        return jsonify({'sucesso': False, 'mensagem': 'Marque pelo menos um botão/permissão.'}), 400
+
+    duplicado = (
+        db.query(PerfilAcesso.id)
+        .filter(func.lower(PerfilAcesso.nome) == nome.lower(), PerfilAcesso.id != perfil_id)
+        .first()
+    )
+    if duplicado:
+        return jsonify({'sucesso': False, 'mensagem': 'Já existe outro perfil com esse nome.'}), 409
+
+    try:
+        if not perfil_obj.is_sistema:
+            perfil_obj.nome = nome
+        perfil_obj.descricao = descricao
+        perfil_obj.escopo_global = escopo_global
+        perfil_obj.atualizado_em = datetime.now(timezone.utc)
+
+        db.query(PerfilPermissao).filter(PerfilPermissao.perfil_id == perfil_id).delete(synchronize_session=False)
+        for cod in permissoes_validas:
+            db.add(PerfilPermissao(perfil_id=perfil_id, permissao_codigo=cod))
+
+        db.commit()
+        return jsonify({
+            'sucesso': True,
+            'mensagem': f'Perfil "{perfil_obj.nome}" atualizado! As permissões já estão valendo para os usuários vinculados.',
+        }), 200
+    except Exception as e:
+        db.rollback()
+        return jsonify({'sucesso': False, 'mensagem': f'Erro ao atualizar perfil: {str(e)}'}), 500
+
+
+@api_bp.route('/gestores/<int:usuario_id>/privilegios', methods=['PUT'])
+@requer_permissao('gestao_perfis')
+def atualizar_privilegios_gestor(usuario_id):
+    data = request.json or {}
+    perfil_id_raw = data.get('perfil_id')
+    novo_role = str(data.get('role', '')).strip().upper()
 
     db = get_db()
-    user = db.query(Usuario).filter(Usuario.id == usuario_id).first()
+    perfis_sys = garantir_perfis_sistema(db)
+
+    user = (
+        db.query(Usuario)
+        .options(joinedload(Usuario.perfil_acesso))
+        .filter(Usuario.id == usuario_id)
+        .first()
+    )
     if not user:
         return jsonify({'sucesso': False, 'mensagem': 'Usuário não encontrado.'}), 404
 
-    if user.role == 'ROOT' and novo_role == 'GESTOR':
+    perfil_destino = None
+    if perfil_id_raw not in (None, '', 0, '0'):
+        perfil_destino = db.query(PerfilAcesso).filter(
+            PerfilAcesso.id == int(perfil_id_raw),
+            PerfilAcesso.ativo.is_(True),
+        ).first()
+    elif novo_role in ('ROOT', 'GESTOR'):
+        perfil_destino = perfis_sys[novo_role]
+
+    if not perfil_destino:
+        return jsonify({'sucesso': False, 'mensagem': 'Selecione um perfil de acesso válido.'}), 400
+
+    if usuario_id == session.get('usuario_id') and not perfil_destino.is_superadmin:
+        return jsonify({'sucesso': False, 'mensagem': 'Você não pode remover seu próprio privilégio de Administrador ROOT.'}), 400
+
+    era_super = bool(user.perfil_acesso.is_superadmin) if user.perfil_acesso else (user.role == 'ROOT')
+    if era_super and not perfil_destino.is_superadmin:
         total_roots = (
             db.query(func.count(Usuario.id))
             .filter(Usuario.role == 'ROOT', Usuario.ativo.is_(True))
@@ -2332,22 +2631,26 @@ def atualizar_privilegios_gestor(usuario_id):
         if total_roots <= 1:
             return jsonify({'sucesso': False, 'mensagem': 'O sistema deve manter ao menos 1 administrador ROOT ativo.'}), 400
 
-    user.role = novo_role
+    user.perfil_id = perfil_destino.id
+    user.role = 'ROOT' if perfil_destino.is_superadmin else 'GESTOR'
 
-    if novo_role == 'ROOT':
+    if perfil_destino.is_superadmin:
         db.query(UsuarioCentroCusto).filter(UsuarioCentroCusto.usuario_id == usuario_id).delete(synchronize_session=False)
 
     db.commit()
     return jsonify({
         'sucesso': True,
-        'mensagem': f'Privilégio atualizado para {novo_role} com sucesso!'
+        'mensagem': f'Perfil atualizado para "{perfil_destino.nome}" com sucesso!'
     }), 200
 
 
+
+
+
+
 @api_bp.route('/gestores/<int:usuario_id>/senha', methods=['PUT'])
+@requer_permissao('gestao_perfis')
 def atualizar_senha_gestor(usuario_id):
-    if session.get('usuario_perfil') != 'ROOT':
-        return jsonify({'sucesso': False, 'mensagem': 'Acesso negado.'}), 403
 
     data = request.json or {}
     nova_senha = str(data.get('nova_senha', '')).strip()
@@ -2365,9 +2668,8 @@ def atualizar_senha_gestor(usuario_id):
 
 
 @api_bp.route('/gestores/<int:usuario_id>/alternar-status', methods=['PUT'])
+@requer_permissao('gestao_perfis')
 def alternar_status_gestor(usuario_id):
-    if session.get('usuario_perfil') != 'ROOT':
-        return jsonify({'sucesso': False, 'mensagem': 'Acesso negado.'}), 403
 
     if usuario_id == session.get('usuario_id'):
         return jsonify({'sucesso': False, 'mensagem': 'Você não pode bloquear sua própria conta.'}), 400
@@ -2396,10 +2698,8 @@ def alternar_status_gestor(usuario_id):
 
 
 @api_bp.route('/etl/executar', methods=['POST'])
+@requer_permissao('integracao_senior')
 def executar_etl():
-    if session.get('usuario_perfil') != 'ROOT':
-        return jsonify({'sucesso': False, 'mensagem': 'Acesso negado.'}), 403
-
     data = request.json or {}
     tipo = str(data.get('tipo', 'faltas')).strip().lower()
 
@@ -2415,9 +2715,8 @@ def executar_etl():
 
 
 @api_bp.route('/etl/agendamentos', methods=['GET'])
+@requer_permissao('integracao_senior')
 def listar_agendamentos_etl():
-    if session.get('usuario_perfil') != 'ROOT':
-        return jsonify({'sucesso': False, 'mensagem': 'Acesso negado.'}), 403
 
     return jsonify({
         'sucesso': True,
@@ -2426,9 +2725,8 @@ def listar_agendamentos_etl():
 
 
 @api_bp.route('/etl/agendamentos/<string:task_name>', methods=['POST', 'DELETE'])
+@requer_permissao('integracao_senior')
 def configurar_agendamento_etl(task_name):
-    if session.get('usuario_perfil') != 'ROOT':
-        return jsonify({'sucesso': False, 'mensagem': 'Acesso negado.'}), 403
 
     if request.method == 'DELETE':
         res = parar_agendador_tarefa(task_name)
@@ -2445,9 +2743,8 @@ def configurar_agendamento_etl(task_name):
 
 
 @api_bp.route('/etl/terminal/logs', methods=['GET', 'DELETE'])
+@requer_permissao('integracao_senior')
 def terminal_logs_etl():
-    if session.get('usuario_perfil') != 'ROOT':
-        return jsonify({'sucesso': False, 'mensagem': 'Acesso negado.'}), 403
 
     if request.method == 'DELETE':
         limpar_logs_terminal()
@@ -2459,10 +2756,8 @@ def terminal_logs_etl():
 
 
 @api_bp.route('/etl/sql/schema', methods=['GET'])
+@requer_permissao('integracao_senior')
 def obter_schema_sql_autocomplete():
-    """Retorna tabelas e colunas do PostgreSQL (public) para o IntelliSense do Console SQL."""
-    if session.get('usuario_perfil') != 'ROOT':
-        return jsonify({'sucesso': False, 'mensagem': 'Acesso negado.'}), 403
 
     db = get_db()
     rows = db.execute(text("""
@@ -2483,10 +2778,8 @@ def obter_schema_sql_autocomplete():
 
 
 @api_bp.route('/etl/sql/executar', methods=['POST'])
+@requer_permissao('integracao_senior')
 def executar_sql_console():
-    """Executa exclusivamente consultas de leitura (SELECT / WITH) no PostgreSQL da aplicação."""
-    if session.get('usuario_perfil') != 'ROOT':
-        return jsonify({'sucesso': False, 'mensagem': 'Acesso negado.'}), 403
 
     data = request.json or {}
     sql_raw = str(data.get('sql') or '').strip()
@@ -2548,11 +2841,9 @@ def executar_sql_console():
 
 
 @api_bp.route('/dashboard/metricas', methods=['GET'])
+@requer_permissao('faltas_visao_global', 'faltas_analisar')
 def dashboard_metricas():
     id_user = session.get('usuario_id')
-    if not id_user or session.get('usuario_perfil') != 'ROOT':
-        return jsonify({'sucesso': False, 'mensagem': 'Acesso negado.'}), 403
-
     db = get_db()
     stats_rows = (
         db.query(OcorrenciaFalta.status, func.count(OcorrenciaFalta.id))
@@ -2596,9 +2887,8 @@ def dashboard_metricas():
 
 
 @api_bp.route('/dashboard/powerbi-url', methods=['GET'])
+@requer_permissao('dashboard_powerbi')
 def obter_url_powerbi():
-    if session.get('usuario_perfil') != 'ROOT':
-        return jsonify({'sucesso': False, 'mensagem': 'Acesso negado.'}), 403
 
     return jsonify({
         'sucesso': True,
@@ -2782,16 +3072,21 @@ def salvar_programacao_assistencial():
     try:
         data_prog = datetime.strptime(data_str, '%Y-%m-%d').date()
         qtd_aux_12h = max(0, int(data.get('qtd_aux_12h') or 0))
-        qtd_aux_6h_manha = max(0, int(data.get('qtd_aux_6h_manha') or 0))
-        qtd_aux_6h_tarde = max(0, int(data.get('qtd_aux_6h_tarde') or 0))
-        qtd_prog = int(data.get('qtd_colaboradores_programados') or (qtd_aux_12h + qtd_aux_6h_manha + qtd_aux_6h_tarde))
+        if turno == 'NOTURNO':
+            qtd_aux_6h_manha = 0
+            qtd_aux_6h_tarde = 0
+            qtd_prog = qtd_aux_12h
+        else:
+            qtd_aux_6h_manha = max(0, int(data.get('qtd_aux_6h_manha') or 0))
+            qtd_aux_6h_tarde = max(0, int(data.get('qtd_aux_6h_tarde') or 0))
+            qtd_prog = int(data.get('qtd_colaboradores_programados') or (qtd_aux_12h + qtd_aux_6h_manha + qtd_aux_6h_tarde))
         leitos_fisicos = int(data.get('leitos_fisicos') or 0)
         leitos_bloqueados = int(data.get('leitos_bloqueados') or 0)
     except (TypeError, ValueError):
         return jsonify({'sucesso': False, 'mensagem': 'Valores numéricos inválidos.'}), 400
 
     if qtd_prog < 1 or leitos_fisicos < 1:
-        return jsonify({'sucesso': False, 'mensagem': 'Informe a equipe de Aux/Tec Enfermagem e os leitos disponíveis.'}), 400
+        return jsonify({'sucesso': False, 'mensagem': 'Informe a equipe de Aux/Téc Enfermagem e os leitos disponíveis.'}), 400
 
     if leitos_bloqueados < 0 or leitos_bloqueados > leitos_fisicos:
         return jsonify({'sucesso': False, 'mensagem': 'Leitos bloqueados não pode exceder os leitos disponíveis.'}), 400
@@ -3098,7 +3393,6 @@ def _normalizar_itens_solicitacao_he(sol):
 @api_bp.route('/programacao-assistencial/historico', methods=['GET'])
 def historico_programacao_assistencial():
     id_user = session.get('usuario_id')
-    perfil = session.get('usuario_perfil')
     if not id_user:
         return jsonify({'sucesso': False, 'mensagem': 'Não autenticado.'}), 401
 
@@ -3117,7 +3411,7 @@ def historico_programacao_assistencial():
         )
     )
 
-    if perfil != 'ROOT':
+    if not usuario_tem_escopo_global():
         cc_rows = (
             db.query(CentroCusto.codigo_cc, CentroCusto.nome)
             .join(UsuarioCentroCusto, UsuarioCentroCusto.centro_custo_id == CentroCusto.id)
@@ -3451,11 +3745,36 @@ def _garantir_tabela_ocorrencia_conduta(db):
     _TABELA_CONDUTA_GARANTIDA = True
 
 
+_COLUNAS_CENSO_EXTRAS_GARANTIDAS = False
+
+
+def _garantir_colunas_censo_extras(db):
+    global _COLUNAS_CENSO_EXTRAS_GARANTIDAS
+    if _COLUNAS_CENSO_EXTRAS_GARANTIDAS:
+        return
+    db.execute(text("""
+        ALTER TABLE censo_internacao_unidades
+        ADD COLUMN IF NOT EXISTS qtd_altas INTEGER NOT NULL DEFAULT 0
+    """))
+    db.execute(text("""
+        ALTER TABLE censo_internacao_unidades
+        ADD COLUMN IF NOT EXISTS qtd_leitos_cedidos INTEGER NOT NULL DEFAULT 0
+    """))
+    db.execute(text("""
+        ALTER TABLE censo_internacao_unidades
+        ADD COLUMN IF NOT EXISTS qtd_leitos_regulados INTEGER NOT NULL DEFAULT 0
+    """))
+    db.commit()
+    _COLUNAS_CENSO_EXTRAS_GARANTIDAS = True
+
+
 def _montar_payload_mapa_assistencial(db, data_str: str, turno_raw: str) -> dict:
     """
     Consolida o Censo em tempo real (CENSO_FUNFARME.XLSX) com os resumos enviados
     na Programação Assistencial por Data e Turno.
     """
+    _garantir_colunas_censo_extras(db)
+
     turno = turno_raw if turno_raw in ('DIURNO', 'NOTURNO') else 'DIURNO'
     hoje_br = (datetime.now(timezone.utc) - timedelta(hours=3)).date()
     try:
@@ -3571,6 +3890,9 @@ def _montar_payload_mapa_assistencial(db, data_str: str, turno_raw: str) -> dict
         prog_obj = prog_por_unidade.get(nome_un)
 
         internados_censo = censo_obj.qtd_internacao if censo_obj else 0
+        qtd_altas_censo = int(getattr(censo_obj, 'qtd_altas', 0) or 0) if censo_obj else 0
+        qtd_cedidos_censo = int(getattr(censo_obj, 'qtd_leitos_cedidos', 0) or 0) if censo_obj else 0
+        qtd_regulados_censo = int(getattr(censo_obj, 'qtd_leitos_regulados', 0) or 0) if censo_obj else 0
 
         if prog_obj:
             resumo_geral['unidades_programadas'] += 1
@@ -3661,6 +3983,9 @@ def _montar_payload_mapa_assistencial(db, data_str: str, turno_raw: str) -> dict
             'nome_unidade': nome_un,
             'pacientes_internados': internados,
             'internados_censo_atual': internados_censo,
+            'qtd_altas': qtd_altas_censo,
+            'qtd_leitos_cedidos': qtd_cedidos_censo,
+            'qtd_leitos_regulados': qtd_regulados_censo,
             'status_criticidade': status_criticidade,
             'bloco_cod': meta['bloco_cod'],
             'bloco_label': meta['bloco_label'],
@@ -3730,28 +4055,18 @@ def _montar_payload_mapa_assistencial(db, data_str: str, turno_raw: str) -> dict
         'todas_unidades_nomes': [u.nome_unidade for u in unidades_censo_todas],
         'condutas_catalogo': condutas_catalogo,
     }
-
-
 @api_bp.route('/root/mapa-assistencial', methods=['GET'])
+@requer_permissao('mapa_executivo', 'mapa_integrada')
 def root_mapa_assistencial():
-    if session.get('usuario_perfil') != 'ROOT':
-        return jsonify({'sucesso': False, 'mensagem': 'Acesso negado.'}), 403
-
     data_str = str(request.args.get('data') or '').strip()
     turno_raw = str(request.args.get('turno') or 'DIURNO').strip().upper()
     db = get_db()
     return jsonify(_montar_payload_mapa_assistencial(db, data_str, turno_raw)), 200
 
-
 @api_bp.route('/gestor/mapa-integrado', methods=['GET'])
+@requer_permissao('mapa_integrada', 'mapa_executivo')
 def gestor_mapa_integrado():
-    """Rota exclusiva do módulo INTEGRADO para o perfil GESTOR visualizar o Mapa Assistencial."""
-    if not session.get('usuario_id'):
-        return jsonify({'sucesso': False, 'mensagem': 'Não autenticado.'}), 401
-
-    if session.get('usuario_perfil') not in ('GESTOR', 'ROOT'):
-        return jsonify({'sucesso': False, 'mensagem': 'Acesso negado.'}), 403
-
+    """Rota do módulo INTEGRADO para visualizar o Mapa Assistencial."""
     data_str = str(request.args.get('data') or '').strip()
     turno_raw = str(request.args.get('turno') or 'DIURNO').strip().upper()
     db = get_db()
@@ -3993,10 +4308,8 @@ def _sincronizar_contrapartes_remanejamento(
 
 
 @api_bp.route('/root/configuracao-global/coordenadores', methods=['GET'])
+@requer_permissao('configuracao_global')
 def listar_coordenadores_root():
-    if session.get('usuario_perfil') != 'ROOT':
-        return jsonify({'sucesso': False, 'mensagem': 'Acesso negado.'}), 403
-
     db = get_db()
     _obter_listas_autorizacao_ativas(db)
 
@@ -4044,10 +4357,8 @@ def listar_coordenadores_root():
 
 
 @api_bp.route('/root/configuracao-global/coordenadores', methods=['POST'])
+@requer_permissao('configuracao_global')
 def criar_coordenador_root():
-    if session.get('usuario_perfil') != 'ROOT':
-        return jsonify({'sucesso': False, 'mensagem': 'Acesso negado.'}), 403
-
     data = request.json or {}
     nome = _normalizar_nome_lista(data.get('nome'))
     cargo_funcao = str(data.get('cargo_funcao') or 'GER/COORD/SUP').strip()[:80] or 'GER/COORD/SUP'
@@ -4091,10 +4402,8 @@ def criar_coordenador_root():
 
 
 @api_bp.route('/root/configuracao-global/coordenadores/<int:coord_id>', methods=['PUT', 'DELETE'])
+@requer_permissao('configuracao_global')
 def gerenciar_coordenador_item_root(coord_id):
-    if session.get('usuario_perfil') != 'ROOT':
-        return jsonify({'sucesso': False, 'mensagem': 'Acesso negado.'}), 403
-
     db = get_db()
     item = db.query(CoordenadorSupervisor).filter(CoordenadorSupervisor.id == coord_id).first()
     if not item:
@@ -4130,39 +4439,9 @@ def gerenciar_coordenador_item_root(coord_id):
         return jsonify({'sucesso': False, 'mensagem': f'Erro ao atualizar: {str(e)}'}), 500
 
 
-@api_bp.route('/root/configuracao-global/leitos', methods=['GET'])
-def listar_leitos_fisicos_root():
-    if session.get('usuario_perfil') != 'ROOT':
-        return jsonify({'sucesso': False, 'mensagem': 'Acesso negado.'}), 403
-
-    db = get_db()
-    rows = (
-        db.query(LeitoFisicoUnidade)
-        .order_by(LeitoFisicoUnidade.nome_setor.asc())
-        .all()
-    )
-    return jsonify({
-        'sucesso': True,
-        'leitos': [
-            {
-                'id': r.id,
-                'codigo_cc': r.codigo_cc or '--',
-                'nome_setor': r.nome_setor,
-                'qtd_leitos': r.qtd_leitos,
-                'qtd_leitos_pcp': r.qtd_leitos_pcp,
-                'total_leitos': r.total_leitos,
-                'atualizado_em': (r.atualizado_em - timedelta(hours=3)).strftime('%d/%m/%Y %H:%M') if r.atualizado_em else '--',
-            }
-            for r in rows
-        ],
-    }), 200
-
-
 @api_bp.route('/root/configuracao-global/leitos/upload', methods=['POST'])
+@requer_permissao('configuracao_global')
 def upload_planilha_leitos_root():
-    if session.get('usuario_perfil') != 'ROOT':
-        return jsonify({'sucesso': False, 'mensagem': 'Acesso negado.'}), 403
-
     arquivo = request.files.get('arquivo')
     if not arquivo or not arquivo.filename:
         return jsonify({'sucesso': False, 'mensagem': 'Selecione uma planilha (.xlsx, .xls ou .csv).'}), 400
@@ -4268,14 +4547,41 @@ def upload_planilha_leitos_root():
     except Exception as e:
         db.rollback()
         return jsonify({'sucesso': False, 'mensagem': f'Erro ao importar planilha: {str(e)}'}), 500
+    
 
+
+
+
+
+@api_bp.route('/root/configuracao-global/leitos', methods=['GET'])
+@requer_permissao('configuracao_global')
+def listar_leitos_fisicos_root():
+    db = get_db()
+    rows = (
+        db.query(LeitoFisicoUnidade)
+        .order_by(LeitoFisicoUnidade.nome_setor.asc())
+        .all()
+    )
+    return jsonify({
+        'sucesso': True,
+        'leitos': [
+            {
+                'id': r.id,
+                'codigo_cc': r.codigo_cc or '--',
+                'nome_setor': r.nome_setor,
+                'qtd_leitos': r.qtd_leitos,
+                'qtd_leitos_pcp': r.qtd_leitos_pcp,
+                'total_leitos': r.total_leitos,
+                'atualizado_em': (r.atualizado_em - timedelta(hours=3)).strftime('%d/%m/%Y %H:%M') if r.atualizado_em else '--',
+            }
+            for r in rows
+        ],
+    }), 200
 
 @api_bp.route('/root/configuracao-global/mapeamento-cc', methods=['GET'])
+@requer_permissao('configuracao_global')
 def listar_mapeamento_cc_mapa():
     """Retorna todas as unidades agrupadas por Complexo e Andar com o status da chavinha do Mapa Assistencial."""
-    if session.get('usuario_perfil') != 'ROOT':
-        return jsonify({'sucesso': False, 'mensagem': 'Acesso negado.'}), 403
-
     db = get_db()
 
     nomes_censo = {r[0] for r in db.query(CensoInternacaoUnidade.nome_unidade).all() if r[0]}
@@ -4346,11 +4652,9 @@ def listar_mapeamento_cc_mapa():
 
 
 @api_bp.route('/root/configuracao-global/mapeamento-cc', methods=['PUT'])
+@requer_permissao('configuracao_global')
 def atualizar_mapeamento_cc_mapa():
     """Atualiza o status (ligado/desligado) de uma ou várias unidades no Mapa Assistencial."""
-    if session.get('usuario_perfil') != 'ROOT':
-        return jsonify({'sucesso': False, 'mensagem': 'Acesso negado.'}), 403
-
     data = request.json or {}
     itens = data.get('itens') or []
     if not isinstance(itens, list) or not itens:
@@ -4388,6 +4692,9 @@ def atualizar_mapeamento_cc_mapa():
     except Exception as e:
         db.rollback()
         return jsonify({'sucesso': False, 'mensagem': f'Erro ao salvar mapeamento: {str(e)}'}), 500
+
+
+
 
 
 def _gerar_codigo_conduta(nome: str) -> str:
@@ -4463,10 +4770,8 @@ def _serializar_conduta_assistencial(reg) -> dict | None:
 
 
 @api_bp.route('/root/configuracao-global/condutas', methods=['GET'])
+@requer_permissao('configuracao_global', 'mapa_registrar_ocorrencia')
 def listar_condutas_catalogo_root():
-    if session.get('usuario_perfil') != 'ROOT':
-        return jsonify({'sucesso': False, 'mensagem': 'Acesso negado.'}), 403
-
     db = get_db()
     try:
         rows = _garantir_e_listar_condutas_ativas(db)
@@ -4490,10 +4795,8 @@ def listar_condutas_catalogo_root():
 
 
 @api_bp.route('/root/configuracao-global/condutas', methods=['POST'])
+@requer_permissao('configuracao_global')
 def criar_conduta_catalogo_root():
-    if session.get('usuario_perfil') != 'ROOT':
-        return jsonify({'sucesso': False, 'mensagem': 'Acesso negado.'}), 403
-
     data = request.json or {}
     nome = str(data.get('nome') or '').strip()[:120]
     tipo_comp = str(data.get('tipo_complemento') or 'NENHUM').strip().upper()
@@ -4545,10 +4848,8 @@ def criar_conduta_catalogo_root():
 
 
 @api_bp.route('/root/configuracao-global/condutas/<int:conduta_id>', methods=['PUT', 'DELETE'])
+@requer_permissao('configuracao_global')
 def gerenciar_conduta_catalogo_item_root(conduta_id):
-    if session.get('usuario_perfil') != 'ROOT':
-        return jsonify({'sucesso': False, 'mensagem': 'Acesso negado.'}), 403
-
     db = get_db()
     item = db.query(CondutaAssistencialCatalogo).filter(CondutaAssistencialCatalogo.id == conduta_id).first()
     if not item:
@@ -4591,6 +4892,9 @@ def gerenciar_conduta_catalogo_item_root(conduta_id):
     except Exception as e:
         db.rollback()
         return jsonify({'sucesso': False, 'mensagem': f'Erro ao atualizar conduta: {str(e)}'}), 500
+
+
+
 
 AGRUPAMENTOS_SEED_INICIAL = [
     ('UTI', 'UTI', 'HB-7º UTI GERAL I', 1),
@@ -4696,11 +5000,9 @@ def listar_agrupamentos_mapa_assistencial():
 
 
 @api_bp.route('/root/configuracao-global/agrupamentos-kanban', methods=['PUT'])
+@requer_permissao('configuracao_global')
 def salvar_agrupamentos_kanban_root():
     """Persiste o estado completo das colunas do Kanban (arrastar e soltar unidades entre grupos)."""
-    if session.get('usuario_perfil') != 'ROOT':
-        return jsonify({'sucesso': False, 'mensagem': 'Acesso negado.'}), 403
-
     data = request.json or {}
     grupos = data.get('grupos') or []
     if not isinstance(grupos, list):
@@ -4745,11 +5047,9 @@ def salvar_agrupamentos_kanban_root():
 # FILA DE SOLICITAÇÕES DE HORA EXTRA (PERFIL ROOT / COORDENAÇÃO / PLANTÃO ADM)
 # ==============================================================================
 @api_bp.route('/root/solicitacoes-hora-extra', methods=['GET'])
+@requer_permissao('solicitacoes_he_aprovar')
 def listar_solicitacoes_hora_extra_root():
     id_user = session.get('usuario_id')
-    if not id_user or session.get('usuario_perfil') != 'ROOT':
-        return jsonify({'sucesso': False, 'mensagem': 'Acesso negado.'}), 403
-
     db = get_db()
     status_filtro = str(request.args.get('status') or 'PENDENTE').strip().upper()
     uid_atual = int(id_user)
@@ -4848,11 +5148,9 @@ def listar_solicitacoes_hora_extra_root():
 
 
 @api_bp.route('/root/solicitacoes-hora-extra/<int:sol_id>/responder', methods=['PUT'])
+@requer_permissao('solicitacoes_he_aprovar')
 def responder_solicitacao_hora_extra_root(sol_id):
     id_user = session.get('usuario_id')
-    if not id_user or session.get('usuario_perfil') != 'ROOT':
-        return jsonify({'sucesso': False, 'mensagem': 'Acesso negado.'}), 403
-
     data = request.json or {}
     decisao = str(data.get('decisao') or '').strip().upper()
     motivo = str(data.get('motivo') or '').strip() or None
@@ -5031,19 +5329,33 @@ def listar_aprovadores_hora_extra():
         return jsonify({'sucesso': False, 'mensagem': 'Não autenticado.'}), 401
 
     db = get_db()
+    garantir_perfis_sistema(db)
+
     rows = (
         db.query(
             Usuario.id,
             Usuario.role,
             Colaborador.cracha,
             Colaborador.nome,
+            PerfilAcesso.nome.label('perfil_nome'),
         )
         .join(Colaborador, Usuario.colaborador_id == Colaborador.id)
+        .outerjoin(PerfilAcesso, Usuario.perfil_id == PerfilAcesso.id)
+        .outerjoin(
+            PerfilPermissao,
+            (PerfilPermissao.perfil_id == PerfilAcesso.id)
+            & (PerfilPermissao.permissao_codigo == 'solicitacoes_he_aprovar'),
+        )
         .filter(
             Usuario.ativo.is_(True),
             Colaborador.ativo.is_(True),
-            Usuario.role == 'ROOT',
+            or_(
+                Usuario.role == 'ROOT',
+                PerfilAcesso.is_superadmin.is_(True),
+                PerfilPermissao.permissao_codigo == 'solicitacoes_he_aprovar',
+            ),
         )
+        .distinct()
         .order_by(Colaborador.nome.asc())
         .all()
     )
@@ -5056,18 +5368,16 @@ def listar_aprovadores_hora_extra():
                 'cracha': r.cracha,
                 'nome': r.nome,
                 'role': r.role,
-                'label': f"{r.cracha} — {r.nome}",
+                'label': f"{r.cracha} — {r.nome}" + (f" ({r.perfil_nome})" if r.perfil_nome else ""),
             }
             for r in rows
         ],
     }), 200        
     
 @api_bp.route('/root/mapa-assistencial/ocorrencia-conduta', methods=['POST'])
+@requer_permissao('mapa_registrar_ocorrencia')
 def salvar_ocorrencia_conduta_mapa():
     id_user = session.get('usuario_id')
-    if not id_user or session.get('usuario_perfil') != 'ROOT':
-        return jsonify({'sucesso': False, 'mensagem': 'Acesso negado.'}), 403
-
     data = request.json or {}
     nome_unidade = str(data.get('nome_unidade') or '').strip()
     data_str = str(data.get('data_programacao') or '').strip()
@@ -5175,6 +5485,90 @@ def salvar_ocorrencia_conduta_mapa():
                 return jsonify({'sucesso': False, 'mensagem': 'Descreva a conduta aplicada.'}), 400
             conduta_detalhe = outros_texto
 
+        # EFETIVAÇÃO DO CANCELAMENTO DE EMPRÉSTIMO (PARTIDA DOBRADA)
+        eh_cancelamento_emp = ocorr_canc_emp or ('CANCELAMENTO' in conduta_tipo and 'EMPRESTIMO' in conduta_tipo)
+        qtd_remanejamentos_cancelados = 0
+        unidades_estornadas = []
+
+        if eh_cancelamento_emp:
+            prog_alvo = (
+                db.query(ProgramacaoAssistencial)
+                .filter(
+                    ProgramacaoAssistencial.nome_unidade == nome_unidade,
+                    ProgramacaoAssistencial.data_programacao == data_prog,
+                    ProgramacaoAssistencial.turno == turno,
+                )
+                .with_for_update()
+                .first()
+            )
+
+            if not prog_alvo:
+                db.rollback()
+                return jsonify({
+                    'sucesso': False,
+                    'mensagem': f'Nenhum empréstimo ou recebimento ativo encontrado para {nome_unidade} em {data_prog.strftime("%d/%m/%Y")} ({turno}).'
+                }), 400
+
+            rems_unidade = (
+                db.query(RemanejamentoAssistencial)
+                .filter(RemanejamentoAssistencial.programacao_id == prog_alvo.id)
+                .all()
+            )
+
+            if not rems_unidade:
+                db.rollback()
+                return jsonify({
+                    'sucesso': False,
+                    'mensagem': f'Não há empréstimos ou recebimentos ativos para cancelar em {nome_unidade} neste turno.'
+                }), 400
+
+            progs_afetadas_ids = {prog_alvo.id}
+            contrapartes_nomes = set()
+
+            for rem in rems_unidade:
+                qtd_remanejamentos_cancelados += int(rem.quantidade or 1)
+                if rem.unidade_contraparte:
+                    contrapartes_nomes.add(rem.unidade_contraparte)
+                    unidades_estornadas.append(f"{rem.unidade_contraparte} ({rem.quantidade} colab.)")
+                if rem.origem_programacao_id:
+                    progs_afetadas_ids.add(rem.origem_programacao_id)
+
+            db.query(RemanejamentoAssistencial).filter(
+                RemanejamentoAssistencial.programacao_id == prog_alvo.id
+            ).delete(synchronize_session=False)
+
+            db.query(RemanejamentoAssistencial).filter(
+                RemanejamentoAssistencial.origem_programacao_id == prog_alvo.id
+            ).delete(synchronize_session=False)
+
+            if contrapartes_nomes:
+                progs_contra = (
+                    db.query(ProgramacaoAssistencial)
+                    .filter(
+                        ProgramacaoAssistencial.nome_unidade.in_(list(contrapartes_nomes)),
+                        ProgramacaoAssistencial.data_programacao == data_prog,
+                        ProgramacaoAssistencial.turno == turno,
+                    )
+                    .with_for_update()
+                    .all()
+                )
+                for pc in progs_contra:
+                    progs_afetadas_ids.add(pc.id)
+                    db.query(RemanejamentoAssistencial).filter(
+                        RemanejamentoAssistencial.programacao_id == pc.id,
+                        RemanejamentoAssistencial.unidade_contraparte == nome_unidade,
+                    ).delete(synchronize_session=False)
+
+            db.flush()
+
+            for pid in progs_afetadas_ids:
+                p_rec = db.query(ProgramacaoAssistencial).filter(ProgramacaoAssistencial.id == pid).first()
+                if p_rec:
+                    _recalcular_saldos_programacao(db, p_rec)
+
+            detalhe_estorno = f"Estorno automático de {qtd_remanejamentos_cancelados} colab. com {', '.join(unidades_estornadas)}"
+            conduta_detalhe = f"{conduta_detalhe} • {detalhe_estorno}" if conduta_detalhe else detalhe_estorno
+
         db.execute(text("""
             INSERT INTO ocorrencias_condutas_assistenciais (
                 nome_unidade, data_programacao, turno,
@@ -5210,10 +5604,15 @@ def salvar_ocorrencia_conduta_mapa():
             ocorrencias_lista.append('Cancelamento de empréstimo')
 
         resumo_texto = f"{conduta_label} ({conduta_detalhe})" if conduta_detalhe else conduta_label
+        msg_sucesso = (
+            f"Empréstimo cancelado ({qtd_remanejamentos_cancelados} colab. estornado(s)) e ocorrência registrada!"
+            if eh_cancelamento_emp
+            else "Ocorrência administrativa e conduta registradas com sucesso!"
+        )
 
         return jsonify({
             'sucesso': True,
-            'mensagem': 'Ocorrência administrativa e conduta registradas com sucesso!',
+            'mensagem': msg_sucesso,
             'registro': {
                 'categoria_ocorrencia': 'ADMINISTRATIVA',
                 'ocorrencia_ausencia': ocorr_ausencia,
@@ -5231,13 +5630,157 @@ def salvar_ocorrencia_conduta_mapa():
         db.rollback()
         return jsonify({'sucesso': False, 'mensagem': f'Erro ao salvar ocorrência: {str(e)}'}), 500
 
+    
+@api_bp.route('/root/ccs-nao-mapeados', methods=['GET'])
+@requer_permissao('ocorrencia_cc_externo')
+def listar_ccs_nao_mapeados_root():
+    """Retorna Centros de Custo ativos que NÃO pertencem a HCM ou HB (ex.: Copa, apoio, áreas externas)."""
+    db = get_db()
+    try:
+        ccs_ativos = (
+            db.query(CentroCusto.id, CentroCusto.codigo_cc, CentroCusto.nome)
+            .filter(CentroCusto.ativo.is_(True))
+            .order_by(CentroCusto.nome.asc())
+            .all()
+        )
+
+        unidades_censo = (
+            db.query(CensoInternacaoUnidade.nome_unidade)
+            .order_by(CensoInternacaoUnidade.nome_unidade.asc())
+            .all()
+        )
+
+        resultado = []
+        vistos = set()
+
+        def _eh_hcm_ou_hb(texto: str) -> bool:
+            norm = _remover_acentos_upper(texto)
+            if norm.startswith(('HB', 'HCM')):
+                return True
+            if re.search(r'\b(HB|HCM)\b', norm):
+                return True
+            if 'HOSPITAL DE BASE' in norm or 'HOSPITAL DA CRIANCA' in norm:
+                return True
+            return False
+
+        for cc in ccs_ativos:
+            nome_cc = str(cc.nome or '').strip()
+            cod_cc = str(cc.codigo_cc or '').strip()
+            if not nome_cc or _eh_hcm_ou_hb(nome_cc):
+                continue
+            label = f"{cod_cc} - {nome_cc}" if cod_cc else nome_cc
+            chave = _normalizar_texto_setor(label)
+            if chave not in vistos:
+                vistos.add(chave)
+                resultado.append({
+                    'id': cc.id,
+                    'codigo_cc': cod_cc,
+                    'nome': nome_cc,
+                    'label': label,
+                })
+
+        for (nome_un,) in unidades_censo:
+            un_str = str(nome_un or '').strip()
+            if not un_str or _eh_hcm_ou_hb(un_str):
+                continue
+            chave = _normalizar_texto_setor(un_str)
+            if chave not in vistos:
+                vistos.add(chave)
+                resultado.append({
+                    'id': None,
+                    'codigo_cc': '',
+                    'nome': un_str,
+                    'label': un_str,
+                })
+
+        resultado.sort(key=lambda x: x['label'])
+        hoje_br = (datetime.now(timezone.utc) - timedelta(hours=3)).date().isoformat()
+
+        return jsonify({
+            'sucesso': True,
+            'data_padrao': hoje_br,
+            'centros_custo': resultado,
+        }), 200
+    except Exception as e:
+        return jsonify({'sucesso': False, 'mensagem': f'Erro ao carregar Centros de Custo: {str(e)}'}), 500
+
+@api_bp.route('/root/registro-ocorrencia-cc-externo', methods=['POST'])
+@requer_permissao('ocorrencia_cc_externo')
+def salvar_registro_ocorrencia_cc_externo_root():
+    """Salva ocorrência registrada para Centros de Custo não mapeados em HCM ou HB."""
+    id_user = session.get('usuario_id')
+    data = request.json or {}
+    cc_label = str(data.get('centro_custo_label') or '').strip()[:180]
+    data_str = str(data.get('data_programacao') or '').strip()
+    turno = str(data.get('turno') or 'DIURNO').strip().upper()
+    relato = str(data.get('relato') or '').strip()
+
+    if not cc_label or not data_str or turno not in ('DIURNO', 'NOTURNO'):
+        return jsonify({'sucesso': False, 'mensagem': 'Centro de Custo, data e turno são obrigatórios.'}), 400
+
+    if len(relato) < 5:
+        return jsonify({'sucesso': False, 'mensagem': 'Descreva a ocorrência com pelo menos 5 caracteres.'}), 400
+
+    try:
+        data_prog = datetime.strptime(data_str, '%Y-%m-%d').date()
+    except ValueError:
+        return jsonify({'sucesso': False, 'mensagem': 'Data inválida.'}), 400
+
+    db = get_db()
+    try:
+        _garantir_tabela_ocorrencia_conduta(db)
+        db.execute(text("""
+            ALTER TABLE ocorrencias_condutas_assistenciais
+            DROP CONSTRAINT IF EXISTS uq_ocorr_conduta_unidade_data_turno
+        """))
+        db.execute(text("""
+            ALTER TABLE ocorrencias_condutas_assistenciais
+            ADD COLUMN IF NOT EXISTS categoria_ocorrencia VARCHAR(20) NOT NULL DEFAULT 'ADMINISTRATIVA'
+        """))
+        db.execute(text("""
+            ALTER TABLE ocorrencias_condutas_assistenciais
+            ADD COLUMN IF NOT EXISTS relato_assistencial TEXT NULL
+        """))
+
+        agora_utc = datetime.now(timezone.utc)
+        db.execute(text("""
+            INSERT INTO ocorrencias_condutas_assistenciais (
+                nome_unidade, data_programacao, turno,
+                categoria_ocorrencia, relato_assistencial,
+                ocorrencia_ausencia, ocorrencia_cancelamento_emprestimo,
+                conduta_tipo, conduta_label, conduta_detalhe,
+                registrado_por_id, criado_em, atualizado_em
+            ) VALUES (
+                :nome_unidade, :data_programacao, :turno,
+                'ASSISTENCIAL', :relato,
+                FALSE, FALSE,
+                'OCORRENCIA_CC_EXTERNO', 'Ocorrência • CC Não Mapeado (Fora HCM/HB)', :relato,
+                :registrado_por_id, :agora, :agora
+            )
+        """), {
+            'nome_unidade': cc_label,
+            'data_programacao': data_prog,
+            'turno': turno,
+            'relato': relato,
+            'registrado_por_id': int(id_user),
+            'agora': agora_utc,
+        })
+        db.commit()
+
+        return jsonify({
+            'sucesso': True,
+            'mensagem': 'Ocorrência registrada com sucesso e enviada ao Histórico de Ocorrência!',
+        }), 201
+    except Exception as e:
+        db.rollback()
+        return jsonify({'sucesso': False, 'mensagem': f'Erro ao registrar ocorrência: {str(e)}'}), 500
+
+
+
 
 @api_bp.route('/root/historico-ocorrencias', methods=['GET'])
+@requer_permissao('historico_ocorrencias')
 def historico_ocorrencias_root():
-    id_user = session.get('usuario_id')
-    if not id_user or session.get('usuario_perfil') != 'ROOT':
-        return jsonify({'sucesso': False, 'mensagem': 'Acesso negado.'}), 403
-
     db = get_db()
     try:
         _garantir_tabela_ocorrencia_conduta(db)
@@ -5268,7 +5811,10 @@ def historico_ocorrencias_root():
             cat = (row.categoria_ocorrencia or 'ADMINISTRATIVA').upper()
             ocorr_lista = []
             if cat == 'ASSISTENCIAL':
-                ocorr_lista.append('Ocorrência Assistencial')
+                if row.conduta_tipo == 'OCORRENCIA_CC_EXTERNO':
+                    ocorr_lista.append('CC Não Mapeado (Fora HCM/HB)')
+                else:
+                    ocorr_lista.append('Ocorrência Assistencial')
                 resumo_txt = row.relato_assistencial or row.conduta_detalhe or row.conduta_label
             else:
                 if row.ocorrencia_ausencia:
@@ -5298,6 +5844,117 @@ def historico_ocorrencias_root():
     except Exception as e:
         db.rollback()
         return jsonify({'sucesso': False, 'mensagem': f'Erro ao carregar histórico de ocorrências: {str(e)}'}), 500
+
+    
+@api_bp.route('/gestor/mapa-integrado/remanejamento', methods=['POST'])
+@requer_permissao('mapa_integrada', 'mapa_executivo')
+def registrar_remanejamento_mapa_integrado():
+    """Registra empréstimo ou recebimento de colaborador diretamente pela tela Integrada com partida dobrada."""
+    id_user = session.get('usuario_id')
+    data = request.json or {}
+    nome_unidade = str(data.get('nome_unidade') or '').strip()
+    data_str = str(data.get('data_programacao') or '').strip()
+    turno = str(data.get('turno') or '').strip().upper()
+    tipo_mov = str(data.get('tipo') or '').strip().upper()
+    unidade_contraparte = str(data.get('unidade_contraparte') or '').strip()
+    justificativa = str(data.get('justificativa') or '').strip()
+
+    try:
+        quantidade = int(data.get('quantidade') or 0)
+    except (TypeError, ValueError):
+        quantidade = 0
+
+    if not nome_unidade or not data_str or turno not in ('DIURNO', 'NOTURNO'):
+        return jsonify({'sucesso': False, 'mensagem': 'Unidade, data e turno são obrigatórios.'}), 400
+
+    if tipo_mov not in ('EMPRESTIMO', 'RECEBIMENTO'):
+        return jsonify({'sucesso': False, 'mensagem': 'Selecione Emprestar ou Receber.'}), 400
+
+    if quantidade < 1 or quantidade > 15:
+        return jsonify({'sucesso': False, 'mensagem': 'Informe uma quantidade válida (entre 1 e 15 colaboradores).'}), 400
+
+    if not unidade_contraparte or unidade_contraparte == nome_unidade:
+        return jsonify({'sucesso': False, 'mensagem': 'Selecione uma unidade contraparte válida e diferente da atual.'}), 400
+
+    if not justificativa:
+        return jsonify({'sucesso': False, 'mensagem': 'Informe a justificativa da movimentação.'}), 400
+
+    try:
+        data_prog = datetime.strptime(data_str, '%Y-%m-%d').date()
+    except ValueError:
+        return jsonify({'sucesso': False, 'mensagem': 'Data inválida.'}), 400
+
+    db = get_db()
+    try:
+        agora_utc = datetime.now(timezone.utc)
+        uid_int = int(id_user)
+
+        prog_atual = _obter_ou_criar_rascunho_contraparte(
+            db=db,
+            nome_unidade_contra=nome_unidade,
+            data_prog=data_prog,
+            turno=turno,
+            usuario_id=uid_int,
+            agora_utc=agora_utc,
+        )
+
+        if tipo_mov == 'EMPRESTIMO' and prog_atual.qtd_colaboradores_programados > 0:
+            if (prog_atual.qtd_colaboradores_efetivos - quantidade) < 1:
+                db.rollback()
+                return jsonify({
+                    'sucesso': False,
+                    'mensagem': f'Não é possível emprestar {quantidade} colaborador(es): a unidade ficaria com menos de 1 colaborador efetivo.'
+                }), 400
+
+        just_formatada = f"[Integrada] {justificativa}"
+
+        db.add(RemanejamentoAssistencial(
+            programacao_id=prog_atual.id,
+            origem_programacao_id=None,
+            tipo=tipo_mov,
+            quantidade=quantidade,
+            unidade_contraparte=unidade_contraparte,
+            justificativa=just_formatada,
+        ))
+        db.flush()
+
+        prog_contra = _obter_ou_criar_rascunho_contraparte(
+            db=db,
+            nome_unidade_contra=unidade_contraparte,
+            data_prog=data_prog,
+            turno=turno,
+            usuario_id=uid_int,
+            agora_utc=agora_utc,
+        )
+
+        tipo_inverso = 'RECEBIMENTO' if tipo_mov == 'EMPRESTIMO' else 'EMPRESTIMO'
+        db.add(RemanejamentoAssistencial(
+            programacao_id=prog_contra.id,
+            origem_programacao_id=prog_atual.id,
+            tipo=tipo_inverso,
+            quantidade=quantidade,
+            unidade_contraparte=nome_unidade,
+            justificativa=just_formatada,
+        ))
+        db.flush()
+
+        _recalcular_saldos_programacao(db, prog_atual)
+        _recalcular_saldos_programacao(db, prog_contra)
+
+        db.commit()
+
+        acao_lbl = (
+            f"Empréstimo de -{quantidade} colab. para {unidade_contraparte}"
+            if tipo_mov == 'EMPRESTIMO'
+            else f"Recebimento de +{quantidade} colab. de {unidade_contraparte}"
+        )
+        return jsonify({
+            'sucesso': True,
+            'mensagem': f'{acao_lbl} registrado com sucesso e sincronizado nos relatórios!'
+        }), 200
+    except Exception as e:
+        db.rollback()
+        return jsonify({'sucesso': False, 'mensagem': f'Erro ao registrar movimentação: {str(e)}'}), 500
 ```
 
 ### Arquivo: `app/models/__init__.py`
@@ -5403,6 +6060,8 @@ class Usuario(Base):
     session_token = Column(String(64), nullable=True, index=True)
     ultimo_acesso_em = Column(DateTime(timezone=True), nullable=True)
     criado_em = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False)
+    perfil_id = Column(Integer, ForeignKey("perfis_acesso.id", ondelete="SET NULL"), nullable=True, index=True)
+    perfil_acesso = relationship("PerfilAcesso", back_populates="usuarios")
 
     colaborador = relationship("Colaborador")
     centros_custo = relationship("UsuarioCentroCusto", back_populates="usuario", cascade="all, delete-orphan")
@@ -5438,6 +6097,7 @@ class ConviteAcesso(Base):
     codigo_hash = Column(String(64), unique=True, nullable=False, index=True)
     colaborador_id = Column(Integer, ForeignKey("colaboradores.id", ondelete="RESTRICT"), nullable=False)
     email_destino = Column(String(150), nullable=False)
+    perfil_id = Column(Integer, ForeignKey("perfis_acesso.id", ondelete="SET NULL"), nullable=True)
     status = Column(String(20), default="DISPONIVEL", nullable=False)
     expira_em = Column(DateTime(timezone=True), nullable=False)
     criado_por_id = Column(Integer, ForeignKey("usuarios.id", ondelete="RESTRICT"), nullable=False)
@@ -5445,6 +6105,7 @@ class ConviteAcesso(Base):
     utilizado_em = Column(DateTime(timezone=True), nullable=True)
 
     colaborador = relationship("Colaborador")
+    perfil_acesso = relationship("PerfilAcesso")
     centros_custo = relationship("ConviteCentroCusto", back_populates="convite", cascade="all, delete-orphan")
 
 
@@ -5572,6 +6233,9 @@ class CensoInternacaoUnidade(Base):
     id = Column(Integer, primary_key=True)
     nome_unidade = Column(String(180), unique=True, nullable=False, index=True)
     qtd_internacao = Column(Integer, default=0, nullable=False)
+    qtd_altas = Column(Integer, default=0, nullable=False)
+    qtd_leitos_cedidos = Column(Integer, default=0, nullable=False)
+    qtd_leitos_regulados = Column(Integer, default=0, nullable=False)
     atualizado_em = Column(
         DateTime(timezone=True),
         default=lambda: datetime.now(timezone.utc),
@@ -5777,12 +6441,13 @@ class MapaAssistencialUnidadeConfig(Base):
 class OcorrenciaCondutaAssistencial(Base):
     __tablename__ = "ocorrencias_condutas_assistenciais"
     __table_args__ = (
-        UniqueConstraint(
-            "nome_unidade", "data_programacao", "turno",
-            name="uq_ocorr_conduta_unidade_data_turno",
-        ),
         CheckConstraint("turno IN ('DIURNO', 'NOTURNO')", name="ck_ocorr_conduta_turno"),
+        CheckConstraint(
+            "categoria_ocorrencia IN ('ASSISTENCIAL', 'ADMINISTRATIVA')",
+            name="ck_ocorr_conduta_categoria",
+        ),
         Index("ix_ocorr_conduta_data_turno", "data_programacao", "turno"),
+        Index("ix_ocorr_conduta_categoria", "categoria_ocorrencia"),
     )
 
     id = Column(Integer, primary_key=True)
@@ -5790,10 +6455,13 @@ class OcorrenciaCondutaAssistencial(Base):
     data_programacao = Column(Date, nullable=False, index=True)
     turno = Column(String(15), nullable=False)
 
+    categoria_ocorrencia = Column(String(20), default="ADMINISTRATIVA", server_default="ADMINISTRATIVA", nullable=False)
+    relato_assistencial = Column(Text, nullable=True)
+
     ocorrencia_ausencia = Column(Boolean, default=False, nullable=False)
     ocorrencia_cancelamento_emprestimo = Column(Boolean, default=False, nullable=False)
 
-    conduta_tipo = Column(String(50), nullable=False)
+    conduta_tipo = Column(String(60), nullable=False)
     conduta_label = Column(String(120), nullable=False)
     conduta_detalhe = Column(Text, nullable=True)
 
@@ -5841,6 +6509,44 @@ class AgrupamentoAssistencialUnidade(Base):
         default=lambda: datetime.now(timezone.utc),
         nullable=False,
     )
+
+
+class PerfilAcesso(Base):
+    __tablename__ = "perfis_acesso"
+    __table_args__ = (
+        Index("ix_perfis_acesso_ativo_nome", "ativo", "nome"),
+    )
+
+    id = Column(Integer, primary_key=True)
+    codigo = Column(String(60), unique=True, nullable=False, index=True)
+    nome = Column(String(100), unique=True, nullable=False)
+    descricao = Column(String(255), nullable=True)
+    escopo_global = Column(Boolean, default=False, nullable=False)
+    is_superadmin = Column(Boolean, default=False, nullable=False)
+    is_sistema = Column(Boolean, default=False, nullable=False)
+    ativo = Column(Boolean, default=True, nullable=False)
+    criado_em = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False)
+    atualizado_em = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False)
+
+    permissoes = relationship(
+        "PerfilPermissao",
+        back_populates="perfil",
+        cascade="all, delete-orphan",
+    )
+    usuarios = relationship("Usuario", back_populates="perfil_acesso")
+
+
+class PerfilPermissao(Base):
+    __tablename__ = "perfil_permissoes"
+
+    perfil_id = Column(
+        Integer,
+        ForeignKey("perfis_acesso.id", ondelete="CASCADE"),
+        primary_key=True,
+    )
+    permissao_codigo = Column(String(60), primary_key=True)
+
+    perfil = relationship("PerfilAcesso", back_populates="permissoes")
 ```
 
 ### Arquivo: `app/services/__init__.py`
@@ -6123,11 +6829,12 @@ import glob
 import time
 import shutil
 import tempfile
+import unicodedata
 from datetime import datetime, timezone
 import pandas as pd
 import requests
 from dotenv import load_dotenv
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, text
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
@@ -6140,6 +6847,11 @@ PADRAO_ARQUIVO = os.getenv("CENSO_PADRAO_ARQUIVO", "CENSO_FUNFARME*.xls*").strip
 API_URL_CENSO = os.getenv("CENSO_API_URL", "").strip()
 API_KEY_CENSO = os.getenv("CENSO_SYNC_KEY", "").strip().strip("'\"")
 INTERVALO_MINUTOS = int(os.getenv("CENSO_INTERVALO_MINUTOS", "30"))
+
+
+def _normalizar_texto_censo(texto: str) -> str:
+    nfd = unicodedata.normalize("NFD", str(texto or "").replace("\xa0", " ").strip())
+    return "".join(c for c in nfd if unicodedata.category(c) != "Mn").upper()
 
 
 def localizar_planilha_censo_funfarme(pasta: str, padrao: str) -> str:
@@ -6168,7 +6880,10 @@ def localizar_planilha_censo_funfarme(pasta: str, padrao: str) -> str:
 def processar_planilha_censo(caminho_original: str) -> tuple[str, list[dict]]:
     """
     Copia CENSO_FUNFARME.XLSX para temp, localiza o cabeçalho ('Unidade de internação')
-    e conta exatamente quantas linhas existem por unidade.
+    e consolida por unidade:
+    - qtd_internacao (total de pacientes internados na unidade)
+    - qtd_altas (coluna 'Alta Médica' preenchida)
+    - qtd_leitos_cedidos e qtd_leitos_regulados (coluna 'Regulação NIR')
     """
     nome_arquivo = os.path.basename(caminho_original)
     fd, caminho_temp = tempfile.mkstemp(suffix=os.path.splitext(nome_arquivo)[1])
@@ -6184,7 +6899,7 @@ def processar_planilha_censo(caminho_original: str) -> tuple[str, list[dict]]:
     linha_cabecalho = None
     for idx in range(min(25, len(df_bruto))):
         valores_linha = [
-            str(v).replace("\xa0", " ").strip().lower()
+            _normalizar_texto_censo(v).lower()
             for v in df_bruto.iloc[idx].tolist()
             if pd.notna(v)
         ]
@@ -6202,33 +6917,74 @@ def processar_planilha_censo(caminho_original: str) -> tuple[str, list[dict]]:
     df = df_bruto.iloc[linha_cabecalho + 1 :].copy()
     df.columns = colunas
 
-    col_unidade = next((c for c in df.columns if "unidade de intern" in c.lower() or c.lower() == "unidade"), None)
+    col_unidade = None
+    col_alta = None
+    col_nir = None
+
+    for c in df.columns:
+        c_norm = _normalizar_texto_censo(c)
+        if not col_unidade and ("UNIDADE DE INTERN" in c_norm or c_norm == "UNIDADE"):
+            col_unidade = c
+        elif not col_alta and ("ALTA MEDICA" in c_norm or c_norm == "ALTA"):
+            col_alta = c
+        elif not col_nir and ("REGULACAO NIR" in c_norm or "REGULACAO" in c_norm or c_norm == "NIR"):
+            col_nir = c
+
     if not col_unidade:
         raise ValueError(f"Coluna 'Unidade de internação' não identificada em '{nome_arquivo}'.")
 
-    serie_unidades = (
-        df[col_unidade]
-        .dropna()
-        .astype(str)
-        .str.replace("\xa0", " ", regex=False)
-        .str.strip()
-    )
-    serie_unidades = serie_unidades[
-        (serie_unidades != "")
-        & (serie_unidades.str.lower() != "unidade de internação")
-        & (~serie_unidades.str.lower().str.startswith("total"))
-    ]
+    agrupado: dict[str, dict] = {}
 
-    contagem = serie_unidades.value_counts().sort_index()
-    registros = [
-        {"nome_unidade": str(unidade), "qtd_internacao": int(qtd)}
-        for unidade, qtd in contagem.items()
-    ]
+    for _, row in df.iterrows():
+        raw_un = row.get(col_unidade)
+        if pd.isna(raw_un):
+            continue
+        unidade_str = str(raw_un).replace("\xa0", " ").strip()
+        unidade_lower = unidade_str.lower()
+        if (
+            not unidade_str
+            or unidade_lower == "unidade de internação"
+            or unidade_lower == "unidade de internacao"
+            or unidade_lower.startswith("total")
+        ):
+            continue
+
+        item = agrupado.setdefault(
+            unidade_str,
+            {
+                "nome_unidade": unidade_str,
+                "qtd_internacao": 0,
+                "qtd_altas": 0,
+                "qtd_leitos_cedidos": 0,
+                "qtd_leitos_regulados": 0,
+            },
+        )
+        item["qtd_internacao"] += 1
+
+        # Coluna Alta Médica
+        if col_alta is not None:
+            raw_alta = row.get(col_alta)
+            if pd.notna(raw_alta):
+                alta_norm = _normalizar_texto_censo(raw_alta)
+                if alta_norm not in ("", "NAN", "NONE", "NULL", "NAO", "N", "-", "0"):
+                    item["qtd_altas"] += 1
+
+        # Coluna Regulação NIR (Leitos Cedidos / Leitos Regulados)
+        if col_nir is not None:
+            raw_nir = row.get(col_nir)
+            if pd.notna(raw_nir):
+                nir_norm = _normalizar_texto_censo(raw_nir)
+                if "CEDID" in nir_norm:
+                    item["qtd_leitos_cedidos"] += 1
+                if "REGULAD" in nir_norm:
+                    item["qtd_leitos_regulados"] += 1
+
+    registros = [agrupado[k] for k in sorted(agrupado.keys())]
     return nome_arquivo, registros
 
 
 def persistir_censo_no_banco(db, itens: list[dict]) -> dict:
-    """Garante a existência da tabela e grava nome_unidade + qtd_internacao no PostgreSQL."""
+    """Garante a existência da tabela e grava nome_unidade, qtd_internacao, altas e NIR no PostgreSQL."""
     from app.models.models import Base, CensoInternacaoUnidade
 
     # Garante que censo_internacao_unidades (e programacoes_assistenciais) existam no banco
@@ -6236,13 +6992,38 @@ def persistir_censo_no_banco(db, itens: list[dict]) -> dict:
     if bind_engine is not None:
         Base.metadata.create_all(bind=bind_engine)
 
+    db.execute(text("""
+        ALTER TABLE censo_internacao_unidades
+        ADD COLUMN IF NOT EXISTS qtd_altas INTEGER NOT NULL DEFAULT 0
+    """))
+    db.execute(text("""
+        ALTER TABLE censo_internacao_unidades
+        ADD COLUMN IF NOT EXISTS qtd_leitos_cedidos INTEGER NOT NULL DEFAULT 0
+    """))
+    db.execute(text("""
+        ALTER TABLE censo_internacao_unidades
+        ADD COLUMN IF NOT EXISTS qtd_leitos_regulados INTEGER NOT NULL DEFAULT 0
+    """))
+
     agora_utc = datetime.now(timezone.utc)
-    mapa_unidades = {}
+    mapa_unidades: dict[str, dict] = {}
     for item in itens:
         nome = str(item.get("nome_unidade") or "").replace("\xa0", " ").strip()
-        qtd = int(item.get("qtd_internacao") or 0)
-        if nome:
-            mapa_unidades[nome] = mapa_unidades.get(nome, 0) + qtd
+        if not nome:
+            continue
+        atual = mapa_unidades.setdefault(
+            nome,
+            {
+                "qtd_internacao": 0,
+                "qtd_altas": 0,
+                "qtd_leitos_cedidos": 0,
+                "qtd_leitos_regulados": 0,
+            },
+        )
+        atual["qtd_internacao"] += int(item.get("qtd_internacao") or 0)
+        atual["qtd_altas"] += int(item.get("qtd_altas") or 0)
+        atual["qtd_leitos_cedidos"] += int(item.get("qtd_leitos_cedidos") or 0)
+        atual["qtd_leitos_regulados"] += int(item.get("qtd_leitos_regulados") or 0)
 
     nomes_atuais = set(mapa_unidades.keys())
 
@@ -6250,7 +7031,13 @@ def persistir_censo_no_banco(db, itens: list[dict]) -> dict:
         db.query(CensoInternacaoUnidade).filter(
             CensoInternacaoUnidade.nome_unidade.notin_(list(nomes_atuais))
         ).update(
-            {"qtd_internacao": 0, "atualizado_em": agora_utc},
+            {
+                "qtd_internacao": 0,
+                "qtd_altas": 0,
+                "qtd_leitos_cedidos": 0,
+                "qtd_leitos_regulados": 0,
+                "atualizado_em": agora_utc,
+            },
             synchronize_session=False,
         )
 
@@ -6258,16 +7045,22 @@ def persistir_censo_no_banco(db, itens: list[dict]) -> dict:
         valores_upsert = [
             {
                 "nome_unidade": nome,
-                "qtd_internacao": qtd,
+                "qtd_internacao": dados["qtd_internacao"],
+                "qtd_altas": dados["qtd_altas"],
+                "qtd_leitos_cedidos": dados["qtd_leitos_cedidos"],
+                "qtd_leitos_regulados": dados["qtd_leitos_regulados"],
                 "atualizado_em": agora_utc,
             }
-            for nome, qtd in mapa_unidades.items()
+            for nome, dados in mapa_unidades.items()
         ]
         stmt = pg_insert(CensoInternacaoUnidade.__table__).values(valores_upsert)
         stmt = stmt.on_conflict_do_update(
             index_elements=["nome_unidade"],
             set_={
                 "qtd_internacao": stmt.excluded.qtd_internacao,
+                "qtd_altas": stmt.excluded.qtd_altas,
+                "qtd_leitos_cedidos": stmt.excluded.qtd_leitos_cedidos,
+                "qtd_leitos_regulados": stmt.excluded.qtd_leitos_regulados,
                 "atualizado_em": stmt.excluded.atualizado_em,
             },
         )
@@ -6277,7 +7070,7 @@ def persistir_censo_no_banco(db, itens: list[dict]) -> dict:
     return {
         "sucesso": True,
         "unidades_atualizadas": len(mapa_unidades),
-        "total_internados": sum(mapa_unidades.values()),
+        "total_internados": sum(d["qtd_internacao"] for d in mapa_unidades.values()),
     }
 
 
@@ -7060,6 +7853,293 @@ class NotificadorEmail:
             corpo_texto=corpo_texto,
             corpo_html=corpo_html,
         )
+```
+
+### Arquivo: `app/services/permissoes_service.py`
+```python
+import re
+import unicodedata
+from datetime import datetime, timezone
+from functools import wraps
+from flask import g, jsonify, session
+from sqlalchemy import func
+from sqlalchemy.orm import selectinload
+
+from app.models.models import PerfilAcesso, PerfilPermissao, Usuario
+
+
+CATALOGO_PERMISSOES = [
+    {
+        "grupo": "Faltas & Hora Extra",
+        "itens": [
+            {
+                "codigo": "faltas_analisar",
+                "nome": "Análise de Faltas (Operacional)",
+                "descricao": "Visualiza e analisa faltas dos Centros de Custo vinculados ao usuário.",
+            },
+            {
+                "codigo": "faltas_visao_global",
+                "nome": "Visão Global por Gestor",
+                "descricao": "Exibe os cards consolidados de todos os gestores e KPIs globais.",
+            },
+        ],
+    },
+    {
+        "grupo": "Programação Assistencial",
+        "itens": [
+            {
+                "codigo": "prog_gerar_relatorio",
+                "nome": "Programação Assistencial → Gerar Relatório",
+                "descricao": "Permite preencher e salvar o dimensionamento por turno (Diurno/Noturno).",
+            },
+            {
+                "codigo": "prog_consultar_relatorios",
+                "nome": "Programação Assistencial → Consultar Relatórios",
+                "descricao": "Permite consultar e editar relatórios salvos na pasta por data.",
+            },
+        ],
+    },
+    {
+        "grupo": "Mapa Assistencial & Integrada",
+        "itens": [
+            {
+                "codigo": "mapa_integrada",
+                "nome": "Integrada (Leitos / Colaborador)",
+                "descricao": "Mapa por andar com régua Leitos/Colab e ação de Emprestar/Receber colaborador.",
+            },
+            {
+                "codigo": "mapa_executivo",
+                "nome": "Mapa Assistencial Executivo",
+                "descricao": "Visão executiva com ocupação, Pac/Colab, Estrutura por Andar e Matriz de Criticidade.",
+            },
+        ],
+    },
+    {
+        "grupo": "Ocorrências & Histórico",
+        "itens": [
+            {
+                "codigo": "mapa_registrar_ocorrencia",
+                "nome": "Registrar Ocorrência na Unidade",
+                "descricao": "Libera o botão Registro de Ocorrência dentro do modal de cada unidade no Mapa.",
+            },
+            {
+                "codigo": "ocorrencia_cc_externo",
+                "nome": "Registro Ocorrência (Fora HCM/HB)",
+                "descricao": "Botão no menu lateral para registrar ocorrências em CCs não mapeados (ex.: Copa).",
+            },
+            {
+                "codigo": "historico_ocorrencias",
+                "nome": "Histórico de Ocorrência",
+                "descricao": "Acesso à tela de histórico consolidado de ocorrências por data.",
+            },
+        ],
+    },
+    {
+        "grupo": "Aprovações & Administração",
+        "itens": [
+            {
+                "codigo": "solicitacoes_he_aprovar",
+                "nome": "Solicitações de HE (Aprovar / Recusar)",
+                "descricao": "Exibe o botão Solicitações de HE e inclui o usuário na lista de aprovadores.",
+            },
+            {
+                "codigo": "convites_acesso",
+                "nome": "Convites de Acesso",
+                "descricao": "Permite gerar e reenviar convites de primeiro acesso.",
+            },
+            {
+                "codigo": "gestao_perfis",
+                "nome": "Gestão de Perfis",
+                "descricao": "Gerencia usuários, setores vinculados e criação de perfis personalizados.",
+            },
+            {
+                "codigo": "integracao_senior",
+                "nome": "Integração Senior (ETL & SQL)",
+                "descricao": "Acesso aos agendadores ETL, logs e Console SQL Read-Only.",
+            },
+            {
+                "codigo": "dashboard_powerbi",
+                "nome": "Dashboard",
+                "descricao": "Exibe o botão Dashboard (Power BI) no menu lateral.",
+            },
+            {
+                "codigo": "configuracao_global",
+                "nome": "Configuração Global",
+                "descricao": "Acesso ao hub de papéis, calibragem de leitos, mapeamento de CCs e condutas.",
+            },
+        ],
+    },
+]
+
+CODIGOS_PERMISSOES_VALIDOS = {
+    item["codigo"]
+    for grp in CATALOGO_PERMISSOES
+    for item in grp["itens"]
+}
+
+PERMISSOES_PADRAO_GESTOR = [
+    "faltas_analisar",
+    "prog_gerar_relatorio",
+    "prog_consultar_relatorios",
+    "mapa_integrada",
+]
+
+PERMISSOES_PADRAO_ROOT = sorted(list(CODIGOS_PERMISSOES_VALIDOS))
+
+
+def gerar_codigo_perfil(nome: str) -> str:
+    nfd = unicodedata.normalize("NFD", str(nome or "").strip().upper())
+    sem_acento = "".join(c for c in nfd if unicodedata.category(c) != "Mn")
+    slug = re.sub(r"[^A-Z0-9]+", "_", sem_acento).strip("_")
+    return (slug or "PERFIL")[:55]
+
+
+def garantir_perfis_sistema(db) -> dict[str, PerfilAcesso]:
+    """Garante os perfis base ROOT e GESTOR e vincula usuários legados que ainda não têm perfil_id."""
+    perfis_existentes = {
+        p.codigo: p
+        for p in db.query(PerfilAcesso).options(selectinload(PerfilAcesso.permissoes)).all()
+    }
+    agora = datetime.now(timezone.utc)
+    alterou = False
+
+    if "ROOT" not in perfis_existentes:
+        p_root = PerfilAcesso(
+            codigo="ROOT",
+            nome="Administrador (ROOT)",
+            descricao="Acesso total a todos os módulos, setores e configurações do sistema.",
+            escopo_global=True,
+            is_superadmin=True,
+            is_sistema=True,
+            ativo=True,
+            criado_em=agora,
+            atualizado_em=agora,
+        )
+        db.add(p_root)
+        db.flush()
+        for cod in PERMISSOES_PADRAO_ROOT:
+            db.add(PerfilPermissao(perfil_id=p_root.id, permissao_codigo=cod))
+        perfis_existentes["ROOT"] = p_root
+        alterou = True
+
+    if "GESTOR" not in perfis_existentes:
+        p_gestor = PerfilAcesso(
+            codigo="GESTOR",
+            nome="Gestor Operacional",
+            descricao="Análise de faltas, Programação Assistencial e visão Integrada dos setores vinculados.",
+            escopo_global=False,
+            is_superadmin=False,
+            is_sistema=True,
+            ativo=True,
+            criado_em=agora,
+            atualizado_em=agora,
+        )
+        db.add(p_gestor)
+        db.flush()
+        for cod in PERMISSOES_PADRAO_GESTOR:
+            db.add(PerfilPermissao(perfil_id=p_gestor.id, permissao_codigo=cod))
+        perfis_existentes["GESTOR"] = p_gestor
+        alterou = True
+
+    # Migra automaticamente usuários antigos sem perfil_id
+    p_root_id = perfis_existentes["ROOT"].id
+    p_gestor_id = perfis_existentes["GESTOR"].id
+
+    upd_root = (
+        db.query(Usuario)
+        .filter(Usuario.perfil_id.is_(None), func.upper(Usuario.role) == "ROOT")
+        .update({"perfil_id": p_root_id}, synchronize_session=False)
+    )
+    upd_gestor = (
+        db.query(Usuario)
+        .filter(Usuario.perfil_id.is_(None), func.upper(Usuario.role) != "ROOT")
+        .update({"perfil_id": p_gestor_id}, synchronize_session=False)
+    )
+
+    if alterou or upd_root or upd_gestor:
+        db.commit()
+
+    return perfis_existentes
+
+
+def carregar_contexto_permissoes_usuario(db) -> None:
+    """Popula g.permissoes, g.escopo_global e g.is_superadmin para a requisição atual."""
+    g.permissoes = set()
+    g.escopo_global = False
+    g.is_superadmin = False
+    g.perfil_nome = ""
+
+    uid = session.get("usuario_id")
+    if not uid:
+        return
+
+    user = (
+        db.query(Usuario)
+        .options(
+            selectinload(Usuario.perfil_acesso).selectinload(PerfilAcesso.permissoes)
+        )
+        .filter(Usuario.id == int(uid))
+        .first()
+    )
+    if not user:
+        return
+
+    role_legado = (user.role or "GESTOR").upper()
+
+    if user.perfil_acesso and user.perfil_acesso.ativo:
+        pa = user.perfil_acesso
+        g.perfil_nome = pa.nome
+        g.escopo_global = bool(pa.escopo_global or pa.is_superadmin)
+        g.is_superadmin = bool(pa.is_superadmin)
+        if pa.is_superadmin:
+            g.permissoes = set(CODIGOS_PERMISSOES_VALIDOS)
+        else:
+            g.permissoes = {pp.permissao_codigo for pp in pa.permissoes}
+    else:
+        # Fallback seguro caso o usuário ainda não tenha sido vinculado
+        if role_legado == "ROOT":
+            g.perfil_nome = "Administrador (ROOT)"
+            g.escopo_global = True
+            g.is_superadmin = True
+            g.permissoes = set(CODIGOS_PERMISSOES_VALIDOS)
+        else:
+            g.perfil_nome = "Gestor Operacional"
+            g.escopo_global = False
+            g.is_superadmin = False
+            g.permissoes = set(PERMISSOES_PADRAO_GESTOR)
+
+
+def tem_permissao(codigo: str) -> bool:
+    if getattr(g, "is_superadmin", False):
+        return True
+    perms = getattr(g, "permissoes", None)
+    if perms is None:
+        return session.get("usuario_perfil") == "ROOT"
+    return codigo in perms
+
+
+def tem_alguma_permissao(*codigos: str) -> bool:
+    return any(tem_permissao(c) for c in codigos)
+
+
+def usuario_tem_escopo_global() -> bool:
+    if getattr(g, "is_superadmin", False) or getattr(g, "escopo_global", False):
+        return True
+    return session.get("usuario_perfil") == "ROOT"
+
+
+def requer_permissao(*codigos: str):
+    """Decorator para proteger rotas da API por uma ou mais permissões (OR)."""
+    def decorator(fn):
+        @wraps(fn)
+        def wrapper(*args, **kwargs):
+            if not session.get("usuario_id"):
+                return jsonify({"sucesso": False, "mensagem": "Não autenticado."}), 401
+            if not tem_alguma_permissao(*codigos):
+                return jsonify({"sucesso": False, "mensagem": "Seu perfil não possui permissão para este recurso."}), 403
+            return fn(*args, **kwargs)
+        return wrapper
+    return decorator
 ```
 
 ### Arquivo: `app/services/queries_senior.py`
@@ -12600,9 +13680,7 @@ body {
         }
     </style>
 
-    <!-- ====================================================================== -->
-    <!-- VISÃO HUB: CARDS PRINCIPAIS DA CONFIGURAÇÃO GLOBAL                     -->
-    <!-- ====================================================================== -->
+    <!-- VISÃO HUB: CARDS PRINCIPAIS DA CONFIGURAÇÃO GLOBAL -->
     <div id="cg-pane-HUB" class="cg-sub-pane active">
         <div class="cg-panel-card">
             <div class="cg-panel-header" style="margin-bottom: 6px;">
@@ -12672,7 +13750,7 @@ body {
                             </svg>
                         </div>
                         <h3 style="margin-top:14px;">Condutas Assistenciais</h3>
-                        <p>Personalize as opções de conduta aplicadas pelo administrador no Registro de Ocorrência do Mapa Assistencial.</p>
+                        <p>Personalize as opções de conduta aplicadas no Registro de Ocorrência do Mapa Assistencial.</p>
                     </div>
                     <span class="cg-hub-cta" style="color:#7e22ce;">Editar catálogo →</span>
                 </button>
@@ -12680,9 +13758,7 @@ body {
         </div>
     </div>
 
-    <!-- ====================================================================== -->
-    <!-- SUB-TELA 1: DEFINIR PAPÉIS (GER/COORD/SUP & PLANTÃO ADM + VÍNCULO)     -->
-    <!-- ====================================================================== -->
+    <!-- SUB-TELA 1: DEFINIR PAPÉIS (GER/COORD/SUP & PLANTÃO ADM + VÍNCULO) -->
     <div id="cg-pane-COORDENADORES" class="cg-sub-pane">
         <div class="cg-panel-card">
             <div class="cg-panel-header">
@@ -12735,9 +13811,7 @@ body {
         </div>
     </div>
 
-    <!-- ====================================================================== -->
-    <!-- SUB-TELA 2: CALIBRAGEM DE LEITOS                                       -->
-    <!-- ====================================================================== -->
+    <!-- SUB-TELA 2: CALIBRAGEM DE LEITOS -->
     <div id="cg-pane-LEITOS" class="cg-sub-pane">
         <div class="cg-panel-card">
             <div class="cg-panel-header">
@@ -12777,9 +13851,7 @@ body {
         </div>
     </div>
 
-    <!-- ====================================================================== -->
-    <!-- SUB-TELA 3: MAPEAMENTO CENTRO DE CUSTO & KANBAN                        -->
-    <!-- ====================================================================== -->
+    <!-- SUB-TELA 3: MAPEAMENTO CENTRO DE CUSTO & KANBAN -->
     <div id="cg-pane-MAPEAMENTO" class="cg-sub-pane">
         <div class="cg-panel-card">
             <div class="cg-panel-header">
@@ -12809,9 +13881,7 @@ body {
         </div>
     </div>
 
-    <!-- ====================================================================== -->
-    <!-- SUB-TELA 3B: AGRUPAMENTO KANBAN                                        -->
-    <!-- ====================================================================== -->
+    <!-- SUB-TELA 3B: AGRUPAMENTO KANBAN -->
     <div id="cg-pane-KANBAN" class="cg-sub-pane">
         <div class="cg-panel-card">
             <div class="cg-panel-header">
@@ -12834,9 +13904,7 @@ body {
         </div>
     </div>
 
-    <!-- ====================================================================== -->
-    <!-- SUB-TELA 4: CATÁLOGO DE CONDUTAS ASSISTENCIAIS                         -->
-    <!-- ====================================================================== -->
+    <!-- SUB-TELA 4: CATÁLOGO DE CONDUTAS ASSISTENCIAIS -->
     <div id="cg-pane-CONDUTAS" class="cg-sub-pane">
         <div class="cg-panel-card">
             <div class="cg-panel-header">
@@ -12910,10 +13978,10 @@ body {
             <div class="field-group" style="margin-bottom:0;">
                 <label for="cg-coord-usuario-id">Perfil do Sistema Vinculado (para receber Solicitações de HE)</label>
                 <select id="cg-coord-usuario-id" class="select-control">
-                    <option value="">Sem vínculo específico (visível a todos os ROOTs)</option>
+                    <option value="">Sem vínculo específico (não aparece na fila individual)</option>
                 </select>
                 <small style="display:block; margin-top:5px; font-size:0.74rem; color:#64748b;">
-                    Quando um gestor solicitar Hora Extra para este nome, a solicitação aparecerá destacada para o usuário vinculado.
+                    Quando um gestor solicitar Hora Extra para este responsável, a solicitação aparecerá diretamente na fila de aprovação do usuário vinculado.
                 </small>
             </div>
 
@@ -12968,6 +14036,22 @@ body {
     let cgKanbanGruposState = [];
     let cgKanbanNaoAgrupadasState = [];
 
+    function _escHtmlCG(texto) {
+        return String(texto ?? "")
+            .replace(/&/g, "&amp;")
+            .replace(/</g, "&lt;")
+            .replace(/>/g, "&gt;")
+            .replace(/"/g, "&quot;")
+            .replace(/'/g, "&#39;");
+    }
+
+    function _escAttrJsCG(texto) {
+        return String(texto ?? "")
+            .replace(/\\/g, "\\\\")
+            .replace(/'/g, "\\'")
+            .replace(/"/g, "&quot;");
+    }
+
     function inicializarConfiguracaoGlobal() {
         alternarSubabaConfigGlobal("HUB");
     }
@@ -12996,7 +14080,7 @@ body {
             const res = await fetch("/api/root/configuracao-global/coordenadores", { cache: "no-store" });
             const d = await res.json();
             if (!d.sucesso) {
-                tbody.innerHTML = `<tr><td colspan="5" style="text-align:center; padding:24px; color:#dc2626;">${d.mensagem}</td></tr>`;
+                tbody.innerHTML = `<tr><td colspan="5" style="text-align:center; padding:24px; color:#dc2626;">${_escHtmlCG(d.mensagem)}</td></tr>`;
                 return;
             }
             cgCoordenadoresCache = d.coordenadores || [];
@@ -13011,8 +14095,8 @@ body {
     function popularSelectUsuariosCoordenadorCG(usuarioIdSelecionado = "") {
         const sel = document.getElementById("cg-coord-usuario-id");
         if (!sel) return;
-        sel.innerHTML = '<option value="">Sem vínculo específico (visível a todos os ROOTs)</option>' +
-            cgUsuariosSistemaCache.map(u => `<option value="${u.id}">${u.label}</option>`).join("");
+        sel.innerHTML = '<option value="">Sem vínculo específico (não aparece na fila individual)</option>' +
+            cgUsuariosSistemaCache.map(u => `<option value="${Number(u.id)}">${_escHtmlCG(u.label)}</option>`).join("");
         if (usuarioIdSelecionado) {
             sel.value = String(usuarioIdSelecionado);
         }
@@ -13049,18 +14133,18 @@ body {
                 : '<span class="cg-badge-grupo is-coord">GER/COORD/SUP</span>';
 
             const badgeVinculo = item.usuario_vinculado_nome
-                ? `<span class="cg-badge-vinculo linked">✓ ${item.usuario_vinculado_nome}</span>`
+                ? `<span class="cg-badge-vinculo linked">✓ ${_escHtmlCG(item.usuario_vinculado_nome)}</span>`
                 : '<span class="cg-badge-vinculo unlinked">Sem perfil vinculado</span>';
 
             return `
                 <tr>
-                    <td><strong>${item.nome}</strong></td>
+                    <td><strong>${_escHtmlCG(item.nome)}</strong></td>
                     <td>${badgeGrupo}</td>
                     <td>${badgeVinculo}</td>
-                    <td style="color:#64748b; font-size:0.78rem;">${item.atualizado_em || "--"}</td>
+                    <td style="color:#64748b; font-size:0.78rem;">${_escHtmlCG(item.atualizado_em || "--")}</td>
                     <td style="text-align:right; white-space:nowrap;">
-                        <button type="button" class="btn btn-outline btn-sm" onclick="abrirModalCoordenadorCG(${item.id})">Editar</button>
-                        <button type="button" class="btn btn-danger btn-sm" onclick="excluirCoordenadorCG(${item.id}, '${item.nome.replace(/'/g, "\\'")}')">Excluir</button>
+                        <button type="button" class="btn btn-outline btn-sm" onclick="abrirModalCoordenadorCG(${Number(item.id)})">Editar</button>
+                        <button type="button" class="btn btn-danger btn-sm" onclick="excluirCoordenadorCG(${Number(item.id)}, '${_escAttrJsCG(item.nome)}')">Excluir</button>
                     </td>
                 </tr>
             `;
@@ -13137,7 +14221,7 @@ body {
     function excluirCoordenadorCG(coordId, nome) {
         abrirModalConfirmacao({
             titulo: "Excluir Responsável",
-            mensagem: `Deseja remover <strong>${nome}</strong> da lista de autorização e solicitação de Hora Extra?`,
+            mensagem: `Deseja remover <strong>${_escHtmlCG(nome)}</strong> da lista de autorização e solicitação de Hora Extra?`,
             textoBotao: "Excluir",
             onConfirm: async () => {
                 try {
@@ -13164,7 +14248,7 @@ body {
             const res = await fetch("/api/root/configuracao-global/leitos", { cache: "no-store" });
             const d = await res.json();
             if (!d.sucesso) {
-                tbody.innerHTML = `<tr><td colspan="6" style="text-align:center; padding:24px; color:#dc2626;">${d.mensagem}</td></tr>`;
+                tbody.innerHTML = `<tr><td colspan="6" style="text-align:center; padding:24px; color:#dc2626;">${_escHtmlCG(d.mensagem)}</td></tr>`;
                 return;
             }
             const lista = d.leitos || [];
@@ -13174,12 +14258,12 @@ body {
             }
             tbody.innerHTML = lista.map(l => `
                 <tr>
-                    <td><span style="font-family:monospace; font-weight:700;">${l.codigo_cc}</span></td>
-                    <td><strong>${l.nome_setor}</strong></td>
-                    <td>${l.qtd_leitos}</td>
-                    <td>${l.qtd_leitos_pcp}</td>
-                    <td><strong style="color:#059669;">${l.total_leitos}</strong></td>
-                    <td style="color:#64748b; font-size:0.78rem;">${l.atualizado_em}</td>
+                    <td><span style="font-family:monospace; font-weight:700;">${_escHtmlCG(l.codigo_cc)}</span></td>
+                    <td><strong>${_escHtmlCG(l.nome_setor)}</strong></td>
+                    <td>${Number(l.qtd_leitos)}</td>
+                    <td>${Number(l.qtd_leitos_pcp)}</td>
+                    <td><strong style="color:#059669;">${Number(l.total_leitos)}</strong></td>
+                    <td style="color:#64748b; font-size:0.78rem;">${_escHtmlCG(l.atualizado_em)}</td>
                 </tr>
             `).join("");
         } catch (err) {
@@ -13231,7 +14315,7 @@ body {
             const res = await fetch("/api/root/configuracao-global/mapeamento-cc", { cache: "no-store" });
             const d = await res.json();
             if (!d.sucesso) {
-                container.innerHTML = `<div style="text-align:center; padding:24px; color:#dc2626;">${d.mensagem}</div>`;
+                container.innerHTML = `<div style="text-align:center; padding:24px; color:#dc2626;">${_escHtmlCG(d.mensagem)}</div>`;
                 return;
             }
 
@@ -13242,17 +14326,17 @@ body {
             container.innerHTML = grupos.map(g => `
                 <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:14px; padding:14px 16px;">
                     <div style="font-size:0.82rem; font-weight:800; color:#1e3a8a; margin-bottom:10px;">
-                        ${g.complexo_label} • ${g.andar_label}
+                        ${_escHtmlCG(g.complexo_label)} • ${_escHtmlCG(g.andar_label)}
                     </div>
                     <div style="display:grid; grid-template-columns:repeat(auto-fill, minmax(280px, 1fr)); gap:10px;">
                         ${(g.unidades || []).map(u => `
                             <div style="background:#ffffff; border:1px solid #cbd5e1; border-radius:11px; padding:10px 12px; display:flex; align-items:center; justify-content:space-between; gap:10px;">
                                 <div>
-                                    <div style="font-size:0.8rem; font-weight:800; color:#0f172a;">${u.nome_unidade}</div>
-                                    <div style="font-size:0.72rem; color:#64748b;">${u.bloco_label} • Censo: ${u.qtd_internacao_atual} pac.</div>
+                                    <div style="font-size:0.8rem; font-weight:800; color:#0f172a;">${_escHtmlCG(u.nome_unidade)}</div>
+                                    <div style="font-size:0.72rem; color:#64748b;">${_escHtmlCG(u.bloco_label)} • Censo: ${Number(u.qtd_internacao_atual)} pac.</div>
                                 </div>
                                 <label class="cg-switch-label">
-                                    <input type="checkbox" ${u.ativo_mapa ? "checked" : ""} onchange="registrarToggleMapeamentoCG('${u.nome_unidade.replace(/'/g, "\\'")}', this.checked)">
+                                    <input type="checkbox" ${u.ativo_mapa ? "checked" : ""} onchange="registrarToggleMapeamentoCG('${_escAttrJsCG(u.nome_unidade)}', this.checked)">
                                     <span class="cg-switch-slider"></span>
                                 </label>
                             </div>
@@ -13309,7 +14393,7 @@ body {
             const res = await fetch("/api/mapa-assistencial/agrupamentos", { cache: "no-store" });
             const d = await res.json();
             if (!d.sucesso) {
-                board.innerHTML = `<div style="text-align:center; padding:24px; color:#dc2626;">${d.mensagem}</div>`;
+                board.innerHTML = `<div style="text-align:center; padding:24px; color:#dc2626;">${_escHtmlCG(d.mensagem)}</div>`;
                 return;
             }
             cgKanbanGruposState = d.grupos || [];
@@ -13332,22 +14416,22 @@ body {
         board.innerHTML = colunas.map(col => `
             <div class="cg-kanban-col">
                 <div class="cg-kanban-col-header">
-                    <span>${col.label}</span>
+                    <span>${_escHtmlCG(col.label)}</span>
                     <span class="pasta-qtd-pill">${(col.unidades || []).length}</span>
                 </div>
                 <div
                     class="cg-kanban-dropzone"
                     ondragover="event.preventDefault(); this.classList.add('drag-over');"
                     ondragleave="this.classList.remove('drag-over');"
-                    ondrop="onDropKanbanCG(event, '${col.codigo}', this)"
+                    ondrop="onDropKanbanCG(event, '${_escAttrJsCG(col.codigo)}', this)"
                 >
                     ${(col.unidades || []).map(un => `
                         <div
                             class="cg-kanban-item"
                             draggable="true"
-                            ondragstart="event.dataTransfer.setData('text/plain', '${un.replace(/'/g, "\\'")}')"
+                            ondragstart="event.dataTransfer.setData('text/plain', '${_escAttrJsCG(un)}')"
                         >
-                            ${un}
+                            ${_escHtmlCG(un)}
                         </div>
                     `).join("")}
                 </div>
@@ -13408,7 +14492,7 @@ body {
             const res = await fetch("/api/root/configuracao-global/condutas", { cache: "no-store" });
             const d = await res.json();
             if (!d.sucesso) {
-                tbody.innerHTML = `<tr><td colspan="4" style="text-align:center; padding:24px; color:#dc2626;">${d.mensagem}</td></tr>`;
+                tbody.innerHTML = `<tr><td colspan="4" style="text-align:center; padding:24px; color:#dc2626;">${_escHtmlCG(d.mensagem)}</td></tr>`;
                 return;
             }
             const lista = d.condutas || [];
@@ -13419,12 +14503,12 @@ body {
             };
             tbody.innerHTML = lista.map(c => `
                 <tr>
-                    <td><strong>${c.nome}</strong></td>
-                    <td>${mapComp[c.tipo_complemento] || c.tipo_complemento}</td>
-                    <td style="color:#64748b; font-size:0.78rem;">${c.atualizado_em || "--"}</td>
+                    <td><strong>${_escHtmlCG(c.nome)}</strong></td>
+                    <td>${_escHtmlCG(mapComp[c.tipo_complemento] || c.tipo_complemento)}</td>
+                    <td style="color:#64748b; font-size:0.78rem;">${_escHtmlCG(c.atualizado_em || "--")}</td>
                     <td style="text-align:right; white-space:nowrap;">
-                        <button type="button" class="btn btn-outline btn-sm" onclick="abrirModalCondutaCG(${c.id}, '${c.nome.replace(/'/g, "\\'")}', '${c.tipo_complemento}')">Editar</button>
-                        <button type="button" class="btn btn-danger btn-sm" onclick="excluirCondutaCG(${c.id}, '${c.nome.replace(/'/g, "\\'")}')">Excluir</button>
+                        <button type="button" class="btn btn-outline btn-sm" onclick="abrirModalCondutaCG(${Number(c.id)}, '${_escAttrJsCG(c.nome)}', '${_escAttrJsCG(c.tipo_complemento)}')">Editar</button>
+                        <button type="button" class="btn btn-danger btn-sm" onclick="excluirCondutaCG(${Number(c.id)}, '${_escAttrJsCG(c.nome)}')">Excluir</button>
                     </td>
                 </tr>
             `).join("");
@@ -13483,7 +14567,7 @@ body {
     function excluirCondutaCG(id, nome) {
         abrirModalConfirmacao({
             titulo: "Excluir Conduta",
-            mensagem: `Deseja excluir a conduta <strong>${nome}</strong> do catálogo?`,
+            mensagem: `Deseja excluir a conduta <strong>${_escHtmlCG(nome)}</strong> do catálogo?`,
             textoBotao: "Excluir",
             onConfirm: async () => {
                 try {
@@ -13509,8 +14593,8 @@ body {
             <button type="button" class="btn btn-outline" onclick="abrirModalHistoricoConvites()">Histórico</button>
         </div>
 
-        <div class="stepper-bar">
-            <div class="step-item active" id="step-ind-1"><div class="step-circle">1</div><span class="step-title">Identificação</span></div>
+        <div class="stepper-bar" role="navigation" aria-label="Etapas do convite">
+            <div class="step-item active" id="step-ind-1"><div class="step-circle">1</div><span class="step-title">Identificação &amp; Perfil</span></div>
             <div class="step-divider"></div>
             <div class="step-item" id="step-ind-2"><div class="step-circle">2</div><span class="step-title">Centros de Custo</span></div>
             <div class="step-divider"></div>
@@ -13523,11 +14607,17 @@ body {
             <div class="form-grid">
                 <div class="field-group">
                     <label for="conv-cracha">Crachá *</label>
-                    <input type="text" id="conv-cracha" class="input-control" placeholder="Ex: 12345" oninput="ocultarAlertaDuplicado()">
+                    <input type="text" id="conv-cracha" class="input-control" placeholder="Ex: 12345" oninput="ocultarAlertaDuplicado()" onkeydown="if(event.key==='Enter'){event.preventDefault();validarEAvancarStep2();}">
                 </div>
                 <div class="field-group">
                     <label for="conv-email">E-mail de Envio *</label>
-                    <input type="email" id="conv-email" class="input-control" required placeholder="gestor@funfarme.com.br">
+                    <input type="email" id="conv-email" class="input-control" required placeholder="colaborador@funfarme.com.br" onkeydown="if(event.key==='Enter'){event.preventDefault();validarEAvancarStep2();}">
+                </div>
+                <div class="field-group">
+                    <label for="conv-perfil-id">Perfil de Acesso *</label>
+                    <select id="conv-perfil-id" class="select-control">
+                        <option value="">Carregando perfis...</option>
+                    </select>
                 </div>
                 <div class="field-group">
                     <label for="conv-validade">Validade</label>
@@ -13551,12 +14641,15 @@ body {
 
         <div id="step-pane-2" class="step-pane">
             <div class="gestor-pill-banner" id="banner-gestor-validado"><span id="lbl-gestor-validado">--</span></div>
+            <div id="aviso-perfil-global-convite" style="display:none; margin-bottom:12px; padding:10px 14px; border-radius:10px; background:#eff6ff; border:1px solid #bfdbfe; color:#1e40af; font-size:0.82rem; font-weight:700;">
+                Este perfil possui Visão Global (todos os setores). A seleção de Centros de Custo abaixo é opcional.
+            </div>
             <div class="field-group">
-                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom: 6px;">
+                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom: 8px;">
                     <label>Selecionados: <span id="lbl-qtd-ccs" style="color:var(--funfarme-blue); font-weight:800;">0</span></label>
-                    <div style="display:flex; gap:6px; align-items:center;">
+                    <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
                         <input type="text" id="busca-cc" class="input-control" style="padding: 7px 11px; font-size:0.8rem;" placeholder="Buscar setor..." oninput="filtrarCheckboxesCC()">
-                        <button type="button" class="btn btn-secondary" style="padding: 7px 12px; font-size:0.78rem;" onclick="alternarTodosCCs(false)">Limpar</button>
+                        <button type="button" class="btn btn-secondary btn-sm" onclick="alternarTodosCCs(false)">Limpar</button>
                     </div>
                 </div>
                 <div id="lista-ccs-checkbox" class="cc-checklist"><span style="color:#64748b; font-size:0.8rem;">Carregando setores...</span></div>
@@ -13569,14 +14662,15 @@ body {
 
         <div id="step-pane-3" class="step-pane">
             <div class="review-card">
-                <div class="review-row"><span style="color:var(--text-muted);">Gestor:</span><strong id="rev-gestor" style="color:var(--funfarme-blue);">--</strong></div>
+                <div class="review-row"><span style="color:var(--text-muted);">Colaborador:</span><strong id="rev-gestor" style="color:var(--funfarme-blue);">--</strong></div>
+                <div class="review-row"><span style="color:var(--text-muted);">Perfil:</span><strong id="rev-perfil-nome">--</strong></div>
                 <div class="review-row"><span style="color:var(--text-muted);">E-mail:</span><strong id="rev-email">--</strong></div>
                 <div class="review-row"><span style="color:var(--text-muted);">Validade:</span><strong id="rev-validade">--</strong></div>
                 <div class="review-row" style="flex-direction: column;"><span style="color:var(--text-muted);">Setores:</span><div id="rev-ccs-lista" class="review-chips"></div></div>
             </div>
             <div class="step-actions">
                 <button type="button" class="btn btn-secondary" id="btn-voltar-step3" onclick="irParaStep(2)">Voltar</button>
-                <button type="button" class="btn btn-success" id="btn-gerar-convite" onclick="submeterConviteStepper()">Gerar Hash & Enviar</button>
+                <button type="button" class="btn btn-success" id="btn-gerar-convite" onclick="submeterConviteStepper()">Gerar Hash &amp; Enviar</button>
             </div>
         </div>
 
@@ -13599,19 +14693,18 @@ body {
     </div>
 </section>
 
-<!-- MODAL HISTÓRICO DE CONVITES -->
-<div id="modal-historico-convites" class="modal-backdrop">
-    <div class="modal-card modal-lg">
+<div id="modal-historico-convites" class="modal-backdrop" onclick="fecharModalHistoricoConvites()">
+    <div class="modal-card modal-lg" onclick="event.stopPropagation()">
         <div class="modal-header">
             <h3>Histórico de Convites</h3>
-            <div style="display:flex; gap:8px; align-items:center;">
-                <input type="text" id="filtro-hist-convites" class="input-control" style="padding:7px 11px; font-size:0.8rem;" placeholder="Buscar..." oninput="filtrarHistoricoConvites()">
-                <button type="button" class="btn btn-secondary" style="padding:7px 12px;" onclick="fecharModalHistoricoConvites()">Fechar</button>
+            <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+                <input type="text" id="filtro-hist-convites" class="input-control" style="padding:7px 11px; font-size:0.8rem;" placeholder="Buscar crachá, nome, perfil..." oninput="filtrarHistoricoConvites()">
+                <button type="button" class="btn btn-secondary btn-sm" onclick="fecharModalHistoricoConvites()">Fechar</button>
             </div>
         </div>
         <div class="modal-body-scroll table-wrapper">
             <table>
-                <thead><tr><th>Crachá</th><th>Gestor</th><th>E-mail</th><th>Setores</th><th>Status</th><th>Expira em</th><th>Ações</th></tr></thead>
+                <thead><tr><th>Crachá</th><th>Colaborador</th><th>Perfil</th><th>E-mail</th><th>Setores</th><th>Status</th><th>Expira em</th><th>Ações</th></tr></thead>
                 <tbody id="tbody-convites"></tbody>
             </table>
         </div>
@@ -13621,10 +14714,36 @@ body {
 <script>
     let listaConvitesCache = [];
     let gestorValidadoAtual = null;
+    let perfisConviteCache = [];
+
+    function _normalizarTextoConvite(str) {
+        return String(str || "")
+            .normalize("NFD")
+            .replace(/[\u0300-\u036f]/g, "")
+            .toLowerCase()
+            .replace(/\s+/g, " ")
+            .trim();
+    }
 
     function ocultarAlertaDuplicado() {
         const box = document.getElementById("alerta-convite-duplicado");
         if (box) box.style.display = "none";
+    }
+
+    async function carregarPerfisParaConvite() {
+        const sel = document.getElementById("conv-perfil-id");
+        if (!sel) return;
+        try {
+            const res = await fetch("/api/root/perfis-acesso", { cache: "no-store" });
+            const d = await res.json();
+            if (d.sucesso && Array.isArray(d.perfis)) {
+                perfisConviteCache = d.perfis;
+                const perfilGestor = perfisConviteCache.find(p => p.codigo === "GESTOR");
+                sel.innerHTML = perfisConviteCache.map(p =>
+                    `<option value="${p.id}" ${perfilGestor && p.id === perfilGestor.id ? "selected" : ""}>${p.nome}</option>`
+                ).join("");
+            }
+        } catch (_) {}
     }
 
     async function validarEAvancarStep2() {
@@ -13633,83 +14752,157 @@ body {
         const cracha = crachaInput.value.trim();
         const email = emailInput.value.trim();
         ocultarAlertaDuplicado();
-        if (!cracha) { mostrarToast("Informe o crachá do gestor.", true); crachaInput.focus(); return; }
-        const btnNext = document.getElementById("btn-step1-next");
-        btnNext.disabled = true;
+
+        if (!cracha) {
+            mostrarToast("Informe o crachá do colaborador.", true);
+            crachaInput.focus();
+            return;
+        }
+        if (!email || !email.includes("@")) {
+            mostrarToast("Informe um e-mail válido para envio.", true);
+            emailInput.focus();
+            return;
+        }
+
+        const btn = document.getElementById("btn-step1-next");
+        btn.disabled = true;
+        btn.innerText = "Validando...";
+
         try {
-            const res = await fetch(`/api/colaboradores/${encodeURIComponent(cracha)}`);
-            const data = await res.json();
-            if (!res.ok || !data.sucesso) {
-                gestorValidadoAtual = null;
-                if (data.convite_duplicado) {
-                    document.getElementById("lbl-alerta-duplicado").innerText = data.mensagem;
-                    document.getElementById("alerta-convite-duplicado").style.display = "flex";
-                }
-                mostrarToast(data.mensagem || "Crachá não encontrado.", true);
+            const res = await fetch(`/api/colaboradores/${encodeURIComponent(cracha)}`, { cache: "no-store" });
+            const textoResposta = await res.text();
+            let d = {};
+            try {
+                d = textoResposta ? JSON.parse(textoResposta) : {};
+            } catch (_) {
+                mostrarToast(`Erro ${res.status} ao validar crachá no servidor.`, true);
                 return;
             }
-            gestorValidadoAtual = data.colaborador;
-            if (!email && gestorValidadoAtual.email) emailInput.value = gestorValidadoAtual.email;
-            const emailFinal = emailInput.value.trim();
-            if (!emailFinal || !emailFinal.includes("@")) { mostrarToast("Informe um e-mail válido.", true); emailInput.focus(); return; }
-            document.getElementById("lbl-gestor-validado").innerText = `${gestorValidadoAtual.cracha} — ${gestorValidadoAtual.nome}`;
+
+            if (!res.ok || !d.sucesso) {
+                if (d.convite_duplicado) {
+                    const box = document.getElementById("alerta-convite-duplicado");
+                    const lbl = document.getElementById("lbl-alerta-duplicado");
+                    if (lbl) lbl.innerText = d.mensagem;
+                    if (box) box.style.display = "flex";
+                }
+                mostrarToast(d.mensagem || `Não foi possível validar o crachá (${res.status}).`, true);
+                return;
+            }
+
+            gestorValidadoAtual = d.colaborador;
+            const perfilIdSel = parseInt(document.getElementById("conv-perfil-id")?.value || "0", 10);
+            const perfilObj = perfisConviteCache.find(p => p.id === perfilIdSel);
+
+            document.getElementById("lbl-gestor-validado").innerText =
+                `${gestorValidadoAtual.cracha} — ${gestorValidadoAtual.nome} • Perfil: ${perfilObj ? perfilObj.nome : "Gestor Operacional"}`;
+
+            const avisoGlobal = document.getElementById("aviso-perfil-global-convite");
+            if (avisoGlobal) {
+                avisoGlobal.style.display = (perfilObj && (perfilObj.escopo_global || perfilObj.is_superadmin)) ? "block" : "none";
+            }
+
+            await carregarCentrosCusto();
             irParaStep(2);
-        } catch (e) { mostrarToast("Erro ao validar crachá.", true); }
-        finally { btnNext.disabled = false; }
+        } catch (e) {
+            mostrarToast("Falha de comunicação ao validar crachá.", true);
+        } finally {
+            btn.disabled = false;
+            btn.innerText = "Próximo: Selecionar Setores";
+        }
     }
 
-    function irParaStep(numeroStep) {
-        if (numeroStep === 3) {
+    function irParaStep(step) {
+        if (step === 3) {
+            const perfilIdSel = parseInt(document.getElementById("conv-perfil-id")?.value || "0", 10);
+            const perfilObj = perfisConviteCache.find(p => p.id === perfilIdSel);
+            const ehGlobal = perfilObj && (perfilObj.escopo_global || perfilObj.is_superadmin);
             const selecionados = Array.from(document.querySelectorAll('input[name="ccs_selecionados"]:checked'));
-            if (!selecionados.length) { mostrarToast("Selecione ao menos um Centro de Custo.", true); return; }
-            document.getElementById("rev-gestor").innerText = gestorValidadoAtual ? `${gestorValidadoAtual.cracha} — ${gestorValidadoAtual.nome}` : document.getElementById("conv-cracha").value.trim();
+
+            if (!ehGlobal && !selecionados.length) {
+                mostrarToast("Selecione pelo menos um Centro de Custo.", true);
+                return;
+            }
+
+            const validadeDias = document.getElementById("conv-validade").value;
+            document.getElementById("rev-gestor").innerText = gestorValidadoAtual
+                ? `${gestorValidadoAtual.cracha} — ${gestorValidadoAtual.nome}`
+                : document.getElementById("conv-cracha").value.trim();
+            document.getElementById("rev-perfil-nome").innerText = perfilObj ? perfilObj.nome : "Gestor Operacional";
             document.getElementById("rev-email").innerText = document.getElementById("conv-email").value.trim();
-            document.getElementById("rev-validade").innerText = `${document.getElementById("conv-validade").value} dias`;
-            document.getElementById("rev-ccs-lista").innerHTML = selecionados.map(cb => `<span class="review-chip">${cb.parentElement.querySelector("span").innerText}</span>`).join("");
+            document.getElementById("rev-validade").innerText = `${validadeDias} dias`;
+            document.getElementById("rev-ccs-lista").innerHTML = selecionados.length
+                ? selecionados.map(cb => `<span class="review-chip">${cb.parentElement.querySelector("span").innerText}</span>`).join("")
+                : '<span class="review-chip">Acesso Global (Todos os Setores)</span>';
         }
-        [1, 2, 3, 4].forEach(idx => {
-            document.getElementById(`step-pane-${idx}`).classList.toggle("active", idx === numeroStep);
-            const ind = document.getElementById(`step-ind-${idx}`);
-            ind.classList.remove("active", "completed");
-            if (idx < numeroStep) ind.classList.add("completed");
-            else if (idx === numeroStep) ind.classList.add(numeroStep === 4 ? "completed" : "active");
-        });
+
+        for (let i = 1; i <= 4; i++) {
+            const pane = document.getElementById(`step-pane-${i}`);
+            const ind = document.getElementById(`step-ind-${i}`);
+            if (pane) pane.classList.toggle("active", i === step);
+            if (ind) {
+                ind.classList.toggle("active", i === step);
+                ind.classList.toggle("completed", i < step);
+            }
+        }
     }
 
     function resetarStepperConvite() {
         gestorValidadoAtual = null;
-        ocultarAlertaDuplicado();
         document.getElementById("conv-cracha").value = "";
         document.getElementById("conv-email").value = "";
         document.getElementById("conv-validade").value = "7";
+        document.getElementById("busca-cc").value = "";
+        ocultarAlertaDuplicado();
         alternarTodosCCs(false);
+        filtrarCheckboxesCC();
         irParaStep(1);
     }
 
     async function submeterConviteStepper() {
         const cracha = document.getElementById("conv-cracha").value.trim();
         const email_destino = document.getElementById("conv-email").value.trim();
-        const dias_validade = parseInt(document.getElementById("conv-validade").value);
-        const ccs = Array.from(document.querySelectorAll('input[name="ccs_selecionados"]:checked')).map(el => parseInt(el.value));
-        if (!cracha || !email_destino || !ccs.length) { mostrarToast("Verifique os dados.", true); return; }
+        const dias_validade = parseInt(document.getElementById("conv-validade").value || "7", 10);
+        const perfil_id = parseInt(document.getElementById("conv-perfil-id")?.value || "0", 10) || null;
+        const centros_custo_ids = Array.from(document.querySelectorAll('input[name="ccs_selecionados"]:checked'))
+            .map(cb => parseInt(cb.value, 10));
+
         const btn = document.getElementById("btn-gerar-convite");
+        const btnVoltar = document.getElementById("btn-voltar-step3");
         btn.disabled = true;
+        if (btnVoltar) btnVoltar.disabled = true;
+        btn.innerText = "Gerando e Enviando...";
+
         try {
-            const res = await fetch("/api/convites", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ cracha, email_destino, dias_validade, centros_custo_ids: ccs }) });
+            const res = await fetch("/api/convites", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ cracha, email_destino, dias_validade, perfil_id, centros_custo_ids })
+            });
             const data = await res.json();
             if (res.ok && data.sucesso) {
                 document.getElementById("lbl-codigo-hash").innerText = data.codigo_ativacao;
                 document.getElementById("step4-card").className = `step4-status-card ${data.email_enviado ? "status-ok" : "status-warn"}`;
+                document.getElementById("step4-icon").innerHTML = data.email_enviado
+                    ? `<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"></polyline></svg>`
+                    : `<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="8" x2="12" y2="12"></line><line x1="12" y1="16" x2="12.01" y2="16"></line></svg>`;
                 document.getElementById("step4-titulo").innerText = data.email_enviado ? "Hash Gerada e Enviada!" : "Hash Gerada (Falha no E-mail)";
-                document.getElementById("step4-descricao").innerHTML = `Convite de <strong>${data.colaborador}</strong> para <strong>${email_destino}</strong>.`;
+                document.getElementById("step4-descricao").innerHTML = `Convite (${data.perfil_nome || ""}) de <strong>${data.colaborador}</strong> para <strong>${email_destino}</strong>.`;
                 const erroBox = document.getElementById("step4-erro-box");
                 erroBox.style.display = data.email_enviado ? "none" : "block";
                 erroBox.innerText = data.erro_envio || "";
                 irParaStep(4);
                 carregarMetricasRoot();
-            } else mostrarToast(data.mensagem || "Erro ao gerar convite.", true);
-        } catch (e) { mostrarToast("Erro de comunicação.", true); }
-        finally { btn.disabled = false; }
+            } else {
+                mostrarToast(data.mensagem || "Erro ao gerar convite.", true);
+            }
+        } catch (e) {
+            mostrarToast("Erro de comunicação.", true);
+        } finally {
+            btn.disabled = false;
+            if (btnVoltar) btnVoltar.disabled = false;
+            btn.innerText = "Gerar Hash & Enviar";
+        }
     }
 
     function atualizarContadorCCs() {
@@ -13718,22 +14911,28 @@ body {
     }
 
     async function carregarCentrosCusto() {
+        await carregarPerfisParaConvite();
         const box = document.getElementById("lista-ccs-checkbox");
         if (!box || box.dataset.carregado === "1") return;
         const ccs = await garantirCCsCarregados();
         if (ccs.length) {
             box.dataset.carregado = "1";
-            box.innerHTML = ccs.map(cc => `<label class="cc-item" data-texto="${cc.codigo_cc.toLowerCase()} ${cc.nome.toLowerCase()}"><input type="checkbox" name="ccs_selecionados" value="${cc.id}" onchange="atualizarContadorCCs()"><span><strong>${cc.codigo_cc}</strong> - ${cc.nome}</span></label>`).join("");
+            box.innerHTML = ccs.map(cc => `<label class="cc-item" data-texto="${_normalizarTextoConvite(`${cc.codigo_cc} ${cc.nome}`)}"><input type="checkbox" name="ccs_selecionados" value="${cc.id}" onchange="atualizarContadorCCs()"><span><strong>${cc.codigo_cc}</strong> - ${cc.nome}</span></label>`).join("");
         }
     }
+
     function filtrarCheckboxesCC() {
-        const t = document.getElementById("busca-cc").value.toLowerCase().trim();
-        document.querySelectorAll("#lista-ccs-checkbox .cc-item").forEach(el => el.style.display = el.dataset.texto.includes(t) ? "flex" : "none");
+        const t = _normalizarTextoConvite(document.getElementById("busca-cc").value);
+        document.querySelectorAll("#lista-ccs-checkbox .cc-item").forEach(el => {
+            el.style.display = el.dataset.texto.includes(t) ? "flex" : "none";
+        });
     }
+
     function alternarTodosCCs(m) {
         document.querySelectorAll('input[name="ccs_selecionados"]').forEach(cb => cb.checked = m);
         atualizarContadorCCs();
     }
+
     function copiarCodigo() {
         navigator.clipboard.writeText(document.getElementById("lbl-codigo-hash").innerText);
         mostrarToast("Hash copiada!");
@@ -13745,6 +14944,7 @@ body {
         document.getElementById("modal-historico-convites").style.display = "flex";
         carregarConvites();
     }
+
     function fecharModalHistoricoConvites() {
         document.getElementById("modal-historico-convites").style.display = "none";
     }
@@ -13752,40 +14952,73 @@ body {
     async function carregarConvites() {
         const tbody = document.getElementById("tbody-convites");
         if (!tbody) return;
-        const res = await fetch("/api/convites");
+        tbody.innerHTML = '<tr><td colspan="8" style="text-align:center; color:#64748b;">Carregando convites...</td></tr>';
+        const res = await fetch("/api/convites", { cache: "no-store" });
         const data = await res.json();
-        if (data.sucesso) { listaConvitesCache = data.convites; filtrarHistoricoConvites(); }
+        if (data.sucesso) {
+            listaConvitesCache = data.convites;
+            filtrarHistoricoConvites();
+        }
     }
 
     function filtrarHistoricoConvites() {
-        const termo = document.getElementById("filtro-hist-convites").value.toLowerCase().trim();
-        renderizarHistoricoConvites(listaConvitesCache.filter(c => c.cracha.toLowerCase().includes(termo) || c.colaborador.toLowerCase().includes(termo) || c.status.toLowerCase().includes(termo)));
+        const termo = _normalizarTextoConvite(document.getElementById("filtro-hist-convites").value);
+        renderizarHistoricoConvites(listaConvitesCache.filter(c =>
+            _normalizarTextoConvite(c.cracha).includes(termo) ||
+            _normalizarTextoConvite(c.colaborador).includes(termo) ||
+            _normalizarTextoConvite(c.perfil_nome || "").includes(termo) ||
+            _normalizarTextoConvite(c.email_destino).includes(termo) ||
+            _normalizarTextoConvite(c.centros_custo.join(" ")).includes(termo) ||
+            _normalizarTextoConvite(c.status).includes(termo)
+        ));
     }
 
     function renderizarHistoricoConvites(lista) {
         const tbody = document.getElementById("tbody-convites");
-        if (!lista.length) { tbody.innerHTML = '<tr><td colspan="7" style="text-align:center;">Nenhum convite encontrado.</td></tr>'; return; }
+        if (!lista.length) {
+            tbody.innerHTML = '<tr><td colspan="8" style="text-align:center;">Nenhum convite encontrado.</td></tr>';
+            return;
+        }
         tbody.innerHTML = lista.map(c => {
             const pill = c.status === "DISPONIVEL" ? "pill-disponivel" : (c.status === "UTILIZADO" ? "pill-utilizado" : "pill-expirado");
             const acoes = c.status === "DISPONIVEL"
                 ? `<div class="acoes-row"><button type="button" class="btn btn-primary btn-sm" onclick="reenviarConvite(${c.id}, this)">Reenviar</button><button type="button" class="btn btn-danger btn-sm" onclick="removerConvite(${c.id}, '${c.cracha}', this)">Remover</button></div>`
                 : (c.status === "EXPIRADO" ? `<button type="button" class="btn btn-danger btn-sm" onclick="removerConvite(${c.id}, '${c.cracha}', this)">Remover</button>` : "—");
-            return `<tr><td><strong>${c.cracha}</strong></td><td>${c.colaborador}</td><td>${c.email_destino}</td><td>${c.centros_custo.join(", ")}</td><td><span class="status-pill ${pill}">${c.status}</span></td><td>${c.expira_em}</td><td>${acoes}</td></tr>`;
+            return `<tr><td><strong>${c.cracha}</strong></td><td>${c.colaborador}</td><td><span class="status-pill pill-gestor-badge">${c.perfil_nome || "Gestor"}</span></td><td>${c.email_destino}</td><td>${c.centros_custo.join(", ") || "Global"}</td><td><span class="status-pill ${pill}">${c.status}</span></td><td>${c.expira_em}</td><td>${acoes}</td></tr>`;
         }).join("");
     }
 
     async function reenviarConvite(id, btn) {
+        const txtOrig = btn.innerText;
         btn.disabled = true;
-        const res = await fetch(`/api/convites/${id}/reenviar`, { method: "POST" });
-        const d = await res.json();
-        mostrarToast(d.mensagem, !d.sucesso);
-        btn.disabled = false;
-        if (d.sucesso) carregarConvites();
+        btn.innerText = "Enviando...";
+        try {
+            const res = await fetch(`/api/convites/${id}/reenviar`, { method: "POST" });
+            const d = await res.json();
+            mostrarToast(d.mensagem, !d.sucesso);
+            if (d.sucesso) carregarConvites();
+        } finally {
+            btn.disabled = false;
+            btn.innerText = txtOrig;
+        }
     }
+
     function removerConvite(id, cracha, btn) {
         abrirModalConfirmacao({
-            titulo: "Remover Hash", mensagem: `Remover hash do crachá <strong>${cracha}</strong>?`, textoBotao: "Sim, Remover",
-            onConfirm: async () => { if (btn) btn.disabled = true; const res = await fetch(`/api/convites/${id}`, { method: "DELETE" }); const d = await res.json(); mostrarToast(d.mensagem, !d.sucesso); if (d.sucesso) { ocultarAlertaDuplicado(); carregarConvites(); carregarMetricasRoot(); } }
+            titulo: "Remover Hash",
+            mensagem: `Remover hash do crachá <strong>${cracha}</strong>?`,
+            textoBotao: "Sim, Remover",
+            onConfirm: async () => {
+                if (btn) btn.disabled = true;
+                const res = await fetch(`/api/convites/${id}`, { method: "DELETE" });
+                const d = await res.json();
+                mostrarToast(d.mensagem, !d.sucesso);
+                if (d.sucesso) {
+                    ocultarAlertaDuplicado();
+                    carregarConvites();
+                    carregarMetricasRoot();
+                }
+            }
         });
     }
 </script>
@@ -13898,36 +15131,128 @@ body {
 ```html
 <section id="aba-gestores" class="tab-content">
     <div class="panel">
-        <div class="panel-header">
-            <h2 class="panel-title">Gestão de Perfis</h2>
-            <div class="filters-row">
-                <input type="text" id="filtro-perfis" class="input-control" placeholder="Buscar crachá, nome ou perfil..." oninput="filtrarTabelaPerfis()">
-                <button type="button" class="btn btn-primary" onclick="carregarGestores()">Atualizar</button>
+        <div class="panel-header" style="border-bottom: 1px solid #e2e8f0; padding-bottom: 16px; margin-bottom: 18px;">
+            <div>
+                <h2 class="panel-title" style="margin-bottom: 4px;">Gestão de Perfis e Permissões</h2>
+                <div style="font-size: 0.8rem; color: #64748b;">
+                    Crie perfis personalizados marcando os botões permitidos e vincule aos usuários do sistema
+                </div>
+            </div>
+
+            <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+                <button type="button" id="btn-tab-gp-usuarios" class="btn btn-primary" onclick="alternarSubabaGestaoPerfis('USUARIOS')">
+                    Usuários Vinculados
+                </button>
+                <button type="button" id="btn-tab-gp-perfis" class="btn btn-outline" onclick="alternarSubabaGestaoPerfis('PERFIS')">
+                    Perfis Personalizados
+                </button>
             </div>
         </div>
-        <div class="table-wrapper">
-            <table>
-                <thead>
-                    <tr>
-                        <th style="width: 100px;">Crachá</th>
-                        <th>Usuário</th>
-                        <th style="width: 110px;">Perfil</th>
-                        <th>Centros de Custo</th>
-                        <th style="width: 120px;">Status</th>
-                        <th style="width: 140px; text-align: right;">Ações</th>
-                    </tr>
-                </thead>
-                <tbody id="tbody-gestores">
-                    <tr><td colspan="6" style="text-align:center; color:#64748b;">Carregando perfis...</td></tr>
-                </tbody>
-            </table>
+
+        <div id="gp-pane-usuarios">
+            <div class="filters-row" style="justify-content: space-between; margin-bottom: 14px;">
+                <input type="text" id="filtro-perfis" class="input-control" style="min-width: 280px;" placeholder="Buscar crachá, nome, perfil ou setor..." oninput="filtrarTabelaPerfis()">
+                <button type="button" id="btn-atualizar-perfis" class="btn btn-outline" onclick="carregarGestores()">Atualizar</button>
+            </div>
+
+            <div class="table-wrapper">
+                <table>
+                    <thead>
+                        <tr>
+                            <th style="width: 100px;">Crachá</th>
+                            <th>Usuário</th>
+                            <th style="width: 190px;">Perfil de Acesso</th>
+                            <th>Centros de Custo</th>
+                            <th style="width: 120px;">Status</th>
+                            <th style="width: 140px; text-align: right;">Ações</th>
+                        </tr>
+                    </thead>
+                    <tbody id="tbody-gestores">
+                        <tr><td colspan="6" style="text-align:center; color:#64748b;">Carregando usuários...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <div id="gp-pane-perfis" style="display:none;">
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:16px;">
+                <div style="font-size:0.84rem; color:#475569;">
+                    Cada perfil define quais <strong>botões/telas</strong> aparecem no menu e se o acesso é <strong>Global</strong> ou restrito aos <strong>Centros de Custo</strong> do usuário.
+                </div>
+                <button type="button" class="btn btn-success" onclick="abrirModalCriarOuEditarPerfilAcesso()">
+                    + Novo Perfil Personalizado
+                </button>
+            </div>
+
+            <div id="grid-perfis-personalizados" style="display:grid; grid-template-columns: repeat(auto-fill, minmax(310px, 1fr)); gap:14px;">
+                <div style="text-align:center; color:#64748b; padding:24px;">Carregando perfis...</div>
+            </div>
         </div>
     </div>
 </section>
 
-<!-- MODAL EDITAR CENTROS DE CUSTO -->
-<div id="modal-editar-cc" class="modal-backdrop">
-    <div class="modal-card modal-md">
+<div id="modal-crud-perfil-acesso" class="modal-backdrop" onclick="fecharModalPerfilAcesso()">
+    <div class="modal-card modal-lg" onclick="event.stopPropagation()">
+        <div class="modal-header">
+            <div>
+                <h3 id="modal-pa-titulo">Novo Perfil Personalizado</h3>
+                <div class="modal-info">Marque os botões e recursos que este perfil poderá acessar</div>
+            </div>
+            <button type="button" class="btn btn-secondary btn-sm" onclick="fecharModalPerfilAcesso()">Fechar</button>
+        </div>
+
+        <form onsubmit="salvarPerfilAcesso(event)" class="modal-body-scroll" style="display:flex; flex-direction:column; gap:16px;">
+            <input type="hidden" id="pa-id">
+
+            <div style="display:grid; grid-template-columns: 1.2fr 1.8fr; gap:12px;">
+                <div class="field-group" style="margin:0;">
+                    <label for="pa-nome">Nome do Perfil *</label>
+                    <input type="text" id="pa-nome" class="input-control" placeholder="Ex: Plantão Administrativo" required minlength="3">
+                </div>
+
+                <div class="field-group" style="margin:0;">
+                    <label for="pa-descricao">Descrição (opcional)</label>
+                    <input type="text" id="pa-descricao" class="input-control" placeholder="Ex: Acesso ao Mapa Assistencial, Solicitações HE e Ocorrências">
+                </div>
+            </div>
+
+            <div style="background:#f8fafc; border:1px solid #cbd5e1; border-radius:12px; padding:12px 14px; display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px;">
+                <div>
+                    <div style="font-size:0.84rem; font-weight:800; color:#0f172a;">Escopo de Setores / Centros de Custo</div>
+                    <div style="font-size:0.75rem; color:#64748b;">
+                        Se desmarcado, o usuário verá apenas os Centros de Custo vinculados ao seu cadastro.
+                    </div>
+                </div>
+                <label style="display:inline-flex; align-items:center; gap:8px; font-size:0.84rem; font-weight:800; color:#1e3a8a; cursor:pointer; background:#eff6ff; padding:8px 14px; border-radius:999px; border:1px solid #bfdbfe;">
+                    <input type="checkbox" id="pa-escopo-global" style="width:16px; height:16px; accent-color:#1d4ed8;">
+                    <span>Visão Global (Todos os Setores)</span>
+                </label>
+            </div>
+
+            <div>
+                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+                    <span style="font-size:0.84rem; font-weight:800; color:#0f172a;">
+                        Botões e Permissões Liberadas (<strong id="pa-contador-perms" style="color:#059669;">0</strong> selecionados)
+                    </span>
+                    <div style="display:flex; gap:6px;">
+                        <button type="button" class="btn btn-outline btn-sm" onclick="marcarTodasPermissoesPA(true)">Marcar Todos</button>
+                        <button type="button" class="btn btn-secondary btn-sm" onclick="marcarTodasPermissoesPA(false)">Desmarcar Todos</button>
+                    </div>
+                </div>
+
+                <div id="pa-grupos-permissoes" style="display:flex; flex-direction:column; gap:12px;"></div>
+            </div>
+
+            <div class="modal-actions">
+                <button type="button" class="btn btn-secondary" onclick="fecharModalPerfilAcesso()">Cancelar</button>
+                <button type="submit" id="btn-salvar-pa" class="btn btn-success">Salvar Perfil</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<div id="modal-editar-cc" class="modal-backdrop" onclick="fecharModalEditarCC()">
+    <div class="modal-card modal-md" onclick="event.stopPropagation()">
         <div class="modal-header">
             <div><h3>Editar Centros de Custo</h3><div class="modal-info" id="edit-cc-subtitulo">--</div></div>
             <button type="button" class="btn btn-secondary btn-sm" onclick="fecharModalEditarCC()">Fechar</button>
@@ -13935,51 +15260,46 @@ body {
         <input type="hidden" id="edit-cc-usuario-id">
         <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:10px; flex-wrap:wrap;">
             <span style="font-size:0.82rem; font-weight:700;">Vinculados: <strong id="edit-cc-contador" style="color:var(--funfarme-blue);">0</strong></span>
-            <div style="display:flex; gap:6px;">
+            <div style="display:flex; gap:8px; flex-wrap:wrap;">
                 <input type="text" id="edit-cc-busca" class="input-control" style="padding:6px 10px; font-size:0.8rem;" placeholder="Buscar setor..." oninput="filtrarCheckboxesEditarCC()">
                 <button type="button" class="btn btn-secondary btn-sm" onclick="limparCheckboxesEditarCC()">Limpar</button>
             </div>
         </div>
         <div id="edit-cc-checklist" class="cc-checklist modal-body-scroll"></div>
-        <div class="modal-actions" style="justify-content: flex-end;">
+        <div class="modal-actions">
             <button type="button" class="btn btn-secondary" onclick="fecharModalEditarCC()">Cancelar</button>
             <button type="button" class="btn btn-success" id="btn-salvar-edit-cc" onclick="salvarEditarCC()">Salvar Setores</button>
         </div>
     </div>
 </div>
 
-<!-- MODAL EDITAR PRIVILÉGIOS -->
-<div id="modal-editar-privilegios" class="modal-backdrop">
-    <div class="modal-card">
-        <div class="modal-header"><div><h3>Editar Privilégios</h3><div class="modal-info" id="edit-priv-subtitulo">--</div></div></div>
-        <input type="hidden" id="edit-priv-usuario-id">
-        <input type="hidden" id="edit-priv-role-selecionado">
-        <div class="role-option-grid">
-            <div class="role-option-card" id="card-role-GESTOR" onclick="selecionarRoleCard('GESTOR')">
-                <div class="role-option-title"><span>GESTOR</span><span class="status-pill pill-gestor-badge">Operacional</span></div>
-                <p class="role-option-desc">Visualiza e analisa apenas as ocorrências dos Centros de Custo vinculados.</p>
-            </div>
-            <div class="role-option-card" id="card-role-ROOT" onclick="selecionarRoleCard('ROOT')">
-                <div class="role-option-title"><span>ROOT</span><span class="status-pill pill-utilizado">Admin Total</span></div>
-                <p class="role-option-desc">Acesso global a todos os setores, convites, gestão de perfis e cargas ETL.</p>
-            </div>
+<div id="modal-editar-privilegios" class="modal-backdrop" onclick="fecharModalEditarPrivilegios()">
+    <div class="modal-card modal-md" onclick="event.stopPropagation()">
+        <div class="modal-header">
+            <div><h3>Alterar Perfil de Acesso do Usuário</h3><div class="modal-info" id="edit-priv-subtitulo">--</div></div>
+            <button type="button" class="btn btn-secondary btn-sm" onclick="fecharModalEditarPrivilegios()">Fechar</button>
         </div>
-        <div class="modal-actions" style="justify-content: flex-end;">
+        <input type="hidden" id="edit-priv-usuario-id">
+        <input type="hidden" id="edit-priv-perfil-id-selecionado">
+        <div id="grid-selecao-perfil-usuario" style="display:grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap:10px; max-height:360px; overflow-y:auto; padding:4px;"></div>
+        <div class="modal-actions">
             <button type="button" class="btn btn-secondary" onclick="fecharModalEditarPrivilegios()">Cancelar</button>
-            <button type="button" class="btn btn-primary" id="btn-salvar-edit-priv" onclick="salvarEditarPrivilegios()">Salvar Privilégio</button>
+            <button type="button" class="btn btn-primary" id="btn-salvar-edit-priv" onclick="salvarEditarPrivilegios()">Salvar Perfil</button>
         </div>
     </div>
 </div>
 
-<!-- MODAL ALTERAR SENHA -->
-<div id="modal-editar-senha" class="modal-backdrop">
-    <div class="modal-card" style="max-width: 440px;">
-        <div class="modal-header"><div><h3>Alterar Senha</h3><div class="modal-info" id="edit-senha-subtitulo">--</div></div></div>
+<div id="modal-editar-senha" class="modal-backdrop" onclick="fecharModalEditarSenha()">
+    <div class="modal-card" style="max-width: 440px;" onclick="event.stopPropagation()">
+        <div class="modal-header">
+            <div><h3>Alterar Senha</h3><div class="modal-info" id="edit-senha-subtitulo">--</div></div>
+            <button type="button" class="btn btn-secondary btn-sm" onclick="fecharModalEditarSenha()">Fechar</button>
+        </div>
         <form id="form-editar-senha">
             <input type="hidden" id="edit-senha-usuario-id">
             <div class="field-group" style="margin-bottom: 14px;"><label for="edit-nova-senha">Nova Senha *</label><input type="password" id="edit-nova-senha" class="input-control" required minlength="6"></div>
             <div class="field-group"><label for="edit-confirma-senha">Confirmar Nova Senha *</label><input type="password" id="edit-confirma-senha" class="input-control" required minlength="6"></div>
-            <div class="modal-actions" style="justify-content: flex-end;">
+            <div class="modal-actions">
                 <button type="button" class="btn btn-secondary" onclick="fecharModalEditarSenha()">Cancelar</button>
                 <button type="submit" class="btn btn-success" id="btn-salvar-edit-senha">Salvar Senha</button>
             </div>
@@ -13989,7 +15309,27 @@ body {
 
 <script>
     let listaPerfisCache = [];
+    let perfisAcessoDetalhadosCache = [];
+    let catalogoPermissoesCache = [];
     let usuarioLogadoId = null;
+
+    function _normalizarTextoPerfis(str) {
+        return String(str || "")
+            .normalize("NFD")
+            .replace(/[\u0300-\u036f]/g, "")
+            .toLowerCase()
+            .replace(/\s+/g, " ")
+            .trim();
+    }
+
+    function _escHtmlGP(texto) {
+        return String(texto ?? "")
+            .replace(/&/g, "&amp;")
+            .replace(/</g, "&lt;")
+            .replace(/>/g, "&gt;")
+            .replace(/"/g, "&quot;")
+            .replace(/'/g, "&#39;");
+    }
 
     document.addEventListener("click", (e) => {
         if (!e.target.closest(".perfil-action-menu")) fecharTodosMenusPerfil();
@@ -13997,17 +15337,270 @@ body {
     window.addEventListener("scroll", fecharTodosMenusPerfil, true);
     window.addEventListener("resize", fecharTodosMenusPerfil);
 
+    function alternarSubabaGestaoPerfis(aba) {
+        const isUsuarios = aba === "USUARIOS";
+        document.getElementById("gp-pane-usuarios").style.display = isUsuarios ? "block" : "none";
+        document.getElementById("gp-pane-perfis").style.display = isUsuarios ? "none" : "block";
+
+        const btnU = document.getElementById("btn-tab-gp-usuarios");
+        const btnP = document.getElementById("btn-tab-gp-perfis");
+        if (btnU) btnU.className = isUsuarios ? "btn btn-primary" : "btn btn-outline";
+        if (btnP) btnP.className = !isUsuarios ? "btn btn-primary" : "btn btn-outline";
+
+        if (!isUsuarios) {
+            carregarPerfisPersonalizados();
+        }
+    }
+
     async function carregarGestores() {
         const tbody = document.getElementById("tbody-gestores");
         if (!tbody) return;
-        const res = await fetch("/api/gestores");
-        const data = await res.json();
-        if (data.sucesso) { listaPerfisCache = data.gestores; usuarioLogadoId = data.usuario_logado_id; filtrarTabelaPerfis(); }
+
+        const btn = document.getElementById("btn-atualizar-perfis");
+        if (btn) {
+            btn.disabled = true;
+            btn.innerText = "Atualizando...";
+        }
+
+        try {
+            const [resG, resP] = await Promise.all([
+                fetch("/api/gestores", { cache: "no-store" }),
+                fetch("/api/root/perfis-acesso", { cache: "no-store" })
+            ]);
+            const data = await resG.json();
+            const dataP = await resP.json();
+
+            if (dataP.sucesso) {
+                perfisAcessoDetalhadosCache = dataP.perfis || [];
+                catalogoPermissoesCache = dataP.catalogo_permissoes || [];
+            }
+
+            if (data.sucesso) {
+                listaPerfisCache = data.gestores || [];
+                usuarioLogadoId = data.usuario_logado_id;
+                filtrarTabelaPerfis();
+            }
+        } finally {
+            if (btn) {
+                btn.disabled = false;
+                btn.innerText = "Atualizar";
+            }
+        }
+    }
+
+    async function carregarPerfisPersonalizados() {
+        const grid = document.getElementById("grid-perfis-personalizados");
+        if (!grid) return;
+
+        try {
+            const res = await fetch("/api/root/perfis-acesso", { cache: "no-store" });
+            const d = await res.json();
+            if (!d.sucesso) {
+                grid.innerHTML = `<div style="color:#dc2626; padding:16px;">${_escHtmlGP(d.mensagem)}</div>`;
+                return;
+            }
+            perfisAcessoDetalhadosCache = d.perfis || [];
+            catalogoPermissoesCache = d.catalogo_permissoes || [];
+            renderizarCardsPerfisPersonalizados();
+        } catch (_) {
+            grid.innerHTML = '<div style="color:#dc2626; padding:16px;">Erro ao carregar perfis personalizados.</div>';
+        }
+    }
+
+    function renderizarCardsPerfisPersonalizados() {
+        const grid = document.getElementById("grid-perfis-personalizados");
+        if (!grid) return;
+
+        const mapaNomesPerms = {};
+        catalogoPermissoesCache.forEach(g => {
+            (g.itens || []).forEach(it => { mapaNomesPerms[it.codigo] = it.nome; });
+        });
+
+        grid.innerHTML = perfisAcessoDetalhadosCache.map(p => {
+            const badgeTipo = p.is_superadmin
+                ? '<span class="status-pill pill-utilizado">Superadmin</span>'
+                : (p.is_sistema
+                    ? '<span class="status-pill pill-gestor-badge">Padrão Sistema</span>'
+                    : '<span class="status-pill pill-analisada">Personalizado</span>');
+
+            const badgeEscopo = p.escopo_global
+                ? '<span style="font-size:0.72rem; font-weight:700; color:#1e40af; background:#eff6ff; border:1px solid #bfdbfe; padding:2px 8px; border-radius:999px;">Todos os Setores</span>'
+                : '<span style="font-size:0.72rem; font-weight:700; color:#475569; background:#f1f5f9; border:1px solid #cbd5e1; padding:2px 8px; border-radius:999px;">Por Centro de Custo</span>';
+
+            const chipsPerms = p.is_superadmin
+                ? '<span style="font-size:0.76rem; color:#1e40af; font-weight:700;">Acesso irrestrito a todos os botões e configurações.</span>'
+                : (p.permissoes || []).map(cod => `
+                    <span style="font-size:0.71rem; font-weight:700; color:#0f172a; background:#f8fafc; border:1px solid #cbd5e1; padding:3px 8px; border-radius:8px;">
+                        ✓ ${_escHtmlGP(mapaNomesPerms[cod] || cod)}
+                    </span>
+                `).join("");
+
+            const acoesHtml = p.is_superadmin
+                ? '<span style="font-size:0.74rem; color:#64748b; font-style:italic;">Protegido pelo sistema</span>'
+                : `
+                    <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                        <button type="button" class="btn btn-outline btn-sm" onclick="abrirModalCriarOuEditarPerfilAcesso(${p.id})">Editar Botões</button>
+                        ${p.is_sistema ? "" : `<button type="button" class="btn btn-danger btn-sm" onclick="excluirPerfilAcesso(${p.id}, '${_escHtmlGP(p.nome)}')">Excluir</button>`}
+                    </div>
+                `;
+
+            return `
+                <div style="background:#ffffff; border:1.5px solid #dbe4f0; border-radius:16px; padding:16px 18px; display:flex; flex-direction:column; justify-content:space-between; gap:12px;">
+                    <div>
+                        <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:6px;">
+                            <strong style="font-size:0.98rem; color:#0f172a;">${_escHtmlGP(p.nome)}</strong>
+                            ${badgeTipo}
+                        </div>
+                        <div style="font-size:0.78rem; color:#64748b; margin-bottom:10px; line-height:1.4;">
+                            ${_escHtmlGP(p.descricao || "Sem descrição.")}
+                        </div>
+                        <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap; margin-bottom:10px;">
+                            ${badgeEscopo}
+                            <span style="font-size:0.72rem; font-weight:700; color:#059669;">${p.qtd_usuarios} usuário(s)</span>
+                        </div>
+                        <div style="display:flex; flex-wrap:wrap; gap:5px; max-height:140px; overflow-y:auto;">
+                            ${chipsPerms}
+                        </div>
+                    </div>
+
+                    <div style="padding-top:10px; border-top:1px solid #f1f5f9; display:flex; justify-content:flex-end;">
+                        ${acoesHtml}
+                    </div>
+                </div>
+            `;
+        }).join("");
+    }
+
+    function abrirModalCriarOuEditarPerfilAcesso(perfilId = null) {
+        const inpId = document.getElementById("pa-id");
+        const inpNome = document.getElementById("pa-nome");
+        const inpDesc = document.getElementById("pa-descricao");
+        const chkGlobal = document.getElementById("pa-escopo-global");
+        const titulo = document.getElementById("modal-pa-titulo");
+
+        let permsMarcadas = new Set();
+
+        if (perfilId) {
+            const p = perfisAcessoDetalhadosCache.find(x => x.id === perfilId);
+            if (!p || p.is_superadmin) return;
+            inpId.value = p.id;
+            inpNome.value = p.nome;
+            inpNome.disabled = Boolean(p.is_sistema);
+            inpDesc.value = p.descricao || "";
+            chkGlobal.checked = Boolean(p.escopo_global);
+            permsMarcadas = new Set(p.permissoes || []);
+            titulo.innerText = `Editar Perfil: ${p.nome}`;
+        } else {
+            inpId.value = "";
+            inpNome.value = "";
+            inpNome.disabled = false;
+            inpDesc.value = "";
+            chkGlobal.checked = false;
+            titulo.innerText = "Novo Perfil Personalizado";
+        }
+
+        const container = document.getElementById("pa-grupos-permissoes");
+        container.innerHTML = catalogoPermissoesCache.map(grp => `
+            <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:12px; padding:12px 14px;">
+                <div style="font-size:0.75rem; font-weight:800; text-transform:uppercase; letter-spacing:0.04em; color:#1e3a8a; margin-bottom:8px;">
+                    ${_escHtmlGP(grp.grupo)}
+                </div>
+                <div style="display:grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap:8px;">
+                    ${(grp.itens || []).map(item => `
+                        <label style="display:flex; align-items:flex-start; gap:9px; background:#ffffff; border:1px solid #cbd5e1; border-radius:10px; padding:9px 11px; cursor:pointer;">
+                            <input type="checkbox" name="pa_perm_check" value="${_escHtmlGP(item.codigo)}" ${permsMarcadas.has(item.codigo) ? "checked" : ""} onchange="atualizarContadorPermissoesPA()" style="margin-top:2px; width:16px; height:16px; accent-color:#059669;">
+                            <div>
+                                <div style="font-size:0.81rem; font-weight:800; color:#0f172a;">${_escHtmlGP(item.nome)}</div>
+                                <div style="font-size:0.72rem; color:#64748b; line-height:1.35; margin-top:2px;">${_escHtmlGP(item.descricao)}</div>
+                            </div>
+                        </label>
+                    `).join("")}
+                </div>
+            </div>
+        `).join("");
+
+        atualizarContadorPermissoesPA();
+        document.getElementById("modal-crud-perfil-acesso").style.display = "flex";
+    }
+
+    function fecharModalPerfilAcesso() {
+        document.getElementById("modal-crud-perfil-acesso").style.display = "none";
+    }
+
+    function marcarTodasPermissoesPA(marcar) {
+        document.querySelectorAll('input[name="pa_perm_check"]').forEach(cb => { cb.checked = marcar; });
+        atualizarContadorPermissoesPA();
+    }
+
+    function atualizarContadorPermissoesPA() {
+        const total = document.querySelectorAll('input[name="pa_perm_check"]:checked').length;
+        const el = document.getElementById("pa-contador-perms");
+        if (el) el.innerText = total;
+    }
+
+    async function salvarPerfilAcesso(e) {
+        e.preventDefault();
+        const id = document.getElementById("pa-id").value;
+        const nome = document.getElementById("pa-nome").value.trim();
+        const descricao = document.getElementById("pa-descricao").value.trim();
+        const escopo_global = document.getElementById("pa-escopo-global").checked;
+        const permissoes = Array.from(document.querySelectorAll('input[name="pa_perm_check"]:checked')).map(cb => cb.value);
+
+        if (!permissoes.length) {
+            mostrarToast("Marque pelo menos um botão/permissão para este perfil.", true);
+            return;
+        }
+
+        const btn = document.getElementById("btn-salvar-pa");
+        btn.disabled = true;
+        btn.innerText = "Salvando...";
+
+        try {
+            const url = id ? `/api/root/perfis-acesso/${id}` : "/api/root/perfis-acesso";
+            const method = id ? "PUT" : "POST";
+            const res = await fetch(url, {
+                method,
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ nome, descricao, escopo_global, permissoes }),
+            });
+            const d = await res.json();
+            mostrarToast(d.mensagem, !d.sucesso);
+            if (d.sucesso) {
+                fecharModalPerfilAcesso();
+                await carregarPerfisPersonalizados();
+                await carregarGestores();
+            }
+        } finally {
+            btn.disabled = false;
+            btn.innerText = "Salvar Perfil";
+        }
+    }
+
+    function excluirPerfilAcesso(perfilId, nome) {
+        abrirModalConfirmacao({
+            titulo: "Excluir Perfil Personalizado",
+            mensagem: `Deseja excluir permanentemente o perfil <strong>${nome}</strong>?`,
+            textoBotao: "Sim, Excluir",
+            onConfirm: async () => {
+                const res = await fetch(`/api/root/perfis-acesso/${perfilId}`, { method: "DELETE" });
+                const d = await res.json();
+                mostrarToast(d.mensagem, !d.sucesso);
+                if (d.sucesso) {
+                    await carregarPerfisPersonalizados();
+                    await carregarGestores();
+                }
+            }
+        });
     }
 
     function filtrarTabelaPerfis() {
-        const termo = (document.getElementById("filtro-perfis")?.value || "").toLowerCase().trim();
-        renderizarTabelaPerfis(listaPerfisCache.filter(g => g.cracha.toLowerCase().includes(termo) || g.nome.toLowerCase().includes(termo) || g.role.toLowerCase().includes(termo) || g.centros_custo.join(" ").toLowerCase().includes(termo)));
+        const termo = _normalizarTextoPerfis(document.getElementById("filtro-perfis")?.value);
+        renderizarTabelaPerfis(listaPerfisCache.filter(g =>
+            _normalizarTextoPerfis(g.cracha).includes(termo) ||
+            _normalizarTextoPerfis(g.nome).includes(termo) ||
+            _normalizarTextoPerfis(g.perfil_nome || g.role).includes(termo) ||
+            _normalizarTextoPerfis(g.centros_custo.join(" ")).includes(termo)
+        ));
     }
 
     function fecharTodosMenusPerfil() {
@@ -14023,8 +15616,8 @@ body {
         if (estavaAberto) return;
         alvo.classList.add("open");
         const rect = botao.getBoundingClientRect();
-        const menuWidth = Math.max(alvo.offsetWidth || 215, 215);
-        const menuHeight = alvo.offsetHeight || 155;
+        const menuWidth = Math.max(alvo.offsetWidth || 225, 225);
+        const menuHeight = alvo.offsetHeight || 175;
         let left = Math.min(Math.max(12, rect.right - menuWidth), window.innerWidth - menuWidth - 12);
         let top = rect.bottom + 6;
         if (top + menuHeight > window.innerHeight - 12) top = Math.max(12, rect.top - menuHeight - 6);
@@ -14034,27 +15627,48 @@ body {
 
     function renderizarTabelaPerfis(lista) {
         const tbody = document.getElementById("tbody-gestores");
-        if (!lista.length) { tbody.innerHTML = '<tr><td colspan="6" style="text-align:center;">Nenhum perfil encontrado.</td></tr>'; return; }
+        if (!lista.length) {
+            tbody.innerHTML = '<tr><td colspan="6" style="text-align:center;">Nenhum usuário encontrado.</td></tr>';
+            return;
+        }
         tbody.innerHTML = lista.map(g => {
-            const isRoot = g.role === "ROOT";
+            const isSuper = Boolean(g.is_superadmin || g.role === "ROOT");
             const isSelf = g.id === usuarioLogadoId;
-            const itemCC = isRoot ? "" : `<button type="button" class="dropdown-item" onclick="fecharTodosMenusPerfil(); abrirModalEditarCC(${g.id})">Editar Centros de Custo</button>`;
+            const roleBadge = isSuper
+                ? `<span class="status-pill pill-utilizado">${_escHtmlGP(g.perfil_nome || "ROOT")}</span>`
+                : `<span class="status-pill pill-gestor-badge">${_escHtmlGP(g.perfil_nome || g.role)}</span>`;
+            const statusBadge = g.ativo
+                ? '<span class="status-pill pill-analisada">Ativo</span>'
+                : '<span class="status-pill pill-expirado">Bloqueado</span>';
+
+            let ccsTxt = "";
+            if (isSuper) {
+                ccsTxt = '<span style="color:#1e40af; font-weight:700; font-size:0.78rem;">Acesso Global Irrestrito</span>';
+            } else if (g.escopo_global) {
+                ccsTxt = '<span style="color:#059669; font-weight:700; font-size:0.78rem;">Visão Global (Todos Setores)</span>';
+            } else {
+                ccsTxt = g.centros_custo.length ? _escHtmlGP(g.centros_custo.join(", ")) : '<span style="color:#94a3b8;">Nenhum vinculado</span>';
+            }
+
+            const bloquearItem = isSelf
+                ? ""
+                : `<button type="button" class="dropdown-item ${g.ativo ? "item-danger" : "item-success"}" onclick="fecharTodosMenusPerfil(); alternarGestor(${g.id})">${g.ativo ? "Bloquear Acesso" : "Ativar Acesso"}</button>`;
+
             return `
                 <tr>
-                    <td><strong>${g.cracha}</strong></td>
-                    <td>${g.nome}</td>
-                    <td><span class="status-pill ${isRoot ? "pill-utilizado" : "pill-gestor-badge"}">${g.role}</span></td>
-                    <td>${isRoot ? '<span style="color:#64748b; font-style:italic;">Acesso Global</span>' : (g.centros_custo.join(", ") || "Nenhum")}</td>
-                    <td><span class="status-pill ${g.ativo ? "pill-ativo" : "pill-inativo"}">${g.ativo ? "ATIVO" : "BLOQUEADO"}</span></td>
-                    <td style="text-align: right;">
+                    <td><strong>${_escHtmlGP(g.cracha)}</strong></td>
+                    <td>${_escHtmlGP(g.nome)}</td>
+                    <td>${roleBadge}</td>
+                    <td>${ccsTxt}</td>
+                    <td>${statusBadge}</td>
+                    <td style="text-align:right;">
                         <div class="perfil-action-menu">
                             <button type="button" class="btn-gerenciar-perfil" onclick="toggleMenuPerfil(event, ${g.id})"><span>Gerenciar</span> ▾</button>
                             <div id="menu-perfil-${g.id}" class="perfil-dropdown">
-                                ${itemCC}
-                                <button type="button" class="dropdown-item" onclick="fecharTodosMenusPerfil(); abrirModalEditarPrivilegios(${g.id})" ${isSelf ? "disabled" : ""}>Editar Privilégios</button>
+                                ${isSuper ? "" : `<button type="button" class="dropdown-item" onclick="fecharTodosMenusPerfil(); abrirModalEditarCC(${g.id})">Editar Centros de Custo</button>`}
+                                <button type="button" class="dropdown-item" onclick="fecharTodosMenusPerfil(); abrirModalEditarPrivilegios(${g.id})" ${isSelf ? "disabled" : ""}>Alterar Perfil de Acesso</button>
                                 <button type="button" class="dropdown-item" onclick="fecharTodosMenusPerfil(); abrirModalEditarSenha(${g.id})">Alterar Senha</button>
-                                <div class="dropdown-divider"></div>
-                                <button type="button" class="dropdown-item ${g.ativo ? "item-danger" : "item-success"}" onclick="fecharTodosMenusPerfil(); alternarGestor(${g.id})" ${isSelf ? "disabled" : ""}>${g.ativo ? "Bloquear Acesso" : "Ativar Acesso"}</button>
+                                ${bloquearItem}
                             </div>
                         </div>
                     </td>
@@ -14064,54 +15678,175 @@ body {
     }
 
     async function abrirModalEditarCC(id) {
-        const u = listaPerfisCache.find(x => x.id === id); if (!u || u.role === "ROOT") return;
+        const u = listaPerfisCache.find(x => x.id === id);
+        if (!u) return;
         document.getElementById("edit-cc-usuario-id").value = u.id;
         document.getElementById("edit-cc-subtitulo").innerText = `${u.cracha} — ${u.nome}`;
         document.getElementById("edit-cc-busca").value = "";
+        const ccs = await garantirCCsCarregados();
+        const vinculadosSet = new Set(u.centros_custo_ids || []);
+        const box = document.getElementById("edit-cc-checklist");
+        box.innerHTML = ccs.map(cc => {
+            const checked = vinculadosSet.has(cc.id) ? "checked" : "";
+            return `<label class="cc-item" data-texto="${_normalizarTextoPerfis(`${cc.codigo_cc} ${cc.nome}`)}"><input type="checkbox" name="edit_ccs_selecionados" value="${cc.id}" ${checked} onchange="atualizarContadorEditarCC()"><span><strong>${cc.codigo_cc}</strong> - ${cc.nome}</span></label>`;
+        }).join("");
+        atualizarContadorEditarCC();
         document.getElementById("modal-editar-cc").style.display = "flex";
-        const ccs = await garantirCCsCarregados(); const setV = new Set(u.centros_custo_ids || []);
-        document.getElementById("edit-cc-checklist").innerHTML = ccs.map(cc => `<label class="cc-item" data-texto="${cc.codigo_cc.toLowerCase()} ${cc.nome.toLowerCase()}"><input type="checkbox" name="edit_ccs_checks" value="${cc.id}" ${setV.has(cc.id) ? "checked" : ""} onchange="atualizarContadorEditarCC()"><span><strong>${cc.codigo_cc}</strong> - ${cc.nome}</span></label>`).join("");
+    }
+
+    function fecharModalEditarCC() { document.getElementById("modal-editar-cc").style.display = "none"; }
+    function atualizarContadorEditarCC() {
+        const lbl = document.getElementById("edit-cc-contador");
+        if (lbl) lbl.innerText = document.querySelectorAll('input[name="edit_ccs_selecionados"]:checked').length;
+    }
+    function filtrarCheckboxesEditarCC() {
+        const t = _normalizarTextoPerfis(document.getElementById("edit-cc-busca").value);
+        document.querySelectorAll("#edit-cc-checklist .cc-item").forEach(el => {
+            el.style.display = el.dataset.texto.includes(t) ? "flex" : "none";
+        });
+    }
+    function limparCheckboxesEditarCC() {
+        document.querySelectorAll('input[name="edit_ccs_selecionados"]').forEach(cb => cb.checked = false);
         atualizarContadorEditarCC();
     }
-    function fecharModalEditarCC() { document.getElementById("modal-editar-cc").style.display = "none"; }
-    function filtrarCheckboxesEditarCC() { const t = document.getElementById("edit-cc-busca").value.toLowerCase().trim(); document.querySelectorAll("#edit-cc-checklist .cc-item").forEach(el => el.style.display = el.dataset.texto.includes(t) ? "flex" : "none"); }
-    function limparCheckboxesEditarCC() { document.querySelectorAll('input[name="edit_ccs_checks"]').forEach(cb => cb.checked = false); atualizarContadorEditarCC(); }
-    function atualizarContadorEditarCC() { document.getElementById("edit-cc-contador").innerText = document.querySelectorAll('input[name="edit_ccs_checks"]:checked').length; }
+
     async function salvarEditarCC() {
         const id = document.getElementById("edit-cc-usuario-id").value;
-        const ccsIds = Array.from(document.querySelectorAll('input[name="edit_ccs_checks"]:checked')).map(cb => parseInt(cb.value));
-        const res = await fetch(`/api/gestores/${id}/centros-custo`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ centros_custo_ids: ccsIds }) });
-        const d = await res.json(); mostrarToast(d.mensagem, !d.sucesso); if (d.sucesso) { fecharModalEditarCC(); carregarGestores(); }
+        const ccsIds = Array.from(document.querySelectorAll('input[name="edit_ccs_selecionados"]:checked')).map(cb => parseInt(cb.value, 10));
+        const btn = document.getElementById("btn-salvar-edit-cc");
+        btn.disabled = true;
+        btn.innerText = "Salvando...";
+        try {
+            const res = await fetch(`/api/gestores/${id}/centros-custo`, {
+                method: "PUT",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ centros_custo_ids: ccsIds })
+            });
+            const d = await res.json();
+            mostrarToast(d.mensagem, !d.sucesso);
+            if (d.sucesso) {
+                fecharModalEditarCC();
+                carregarGestores();
+            }
+        } finally {
+            btn.disabled = false;
+            btn.innerText = "Salvar Setores";
+        }
     }
 
-    function abrirModalEditarPrivilegios(id) { const u = listaPerfisCache.find(x => x.id === id); if (!u) return; document.getElementById("edit-priv-usuario-id").value = u.id; document.getElementById("edit-priv-subtitulo").innerText = `${u.cracha} — ${u.nome}`; selecionarRoleCard(u.role); document.getElementById("modal-editar-privilegios").style.display = "flex"; }
-    function fecharModalEditarPrivilegios() { document.getElementById("modal-editar-privilegios").style.display = "none"; }
-    function selecionarRoleCard(r) { document.getElementById("edit-priv-role-selecionado").value = r; document.getElementById("card-role-GESTOR").classList.toggle("selected", r === "GESTOR"); document.getElementById("card-role-ROOT").classList.toggle("selected", r === "ROOT"); }
-    async function salvarEditarPrivilegios() { const id = document.getElementById("edit-priv-usuario-id").value; const role = document.getElementById("edit-priv-role-selecionado").value; const res = await fetch(`/api/gestores/${id}/privilegios`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ role }) }); const d = await res.json(); mostrarToast(d.mensagem, !d.sucesso); if (d.sucesso) { fecharModalEditarPrivilegios(); carregarGestores(); carregarMetricasRoot(); } }
+    function abrirModalEditarPrivilegios(id) {
+        const u = listaPerfisCache.find(x => x.id === id);
+        if (!u) return;
+        document.getElementById("edit-priv-usuario-id").value = u.id;
+        document.getElementById("edit-priv-subtitulo").innerText = `${u.cracha} — ${u.nome}`;
 
-    function abrirModalEditarSenha(id) { const u = listaPerfisCache.find(x => x.id === id); if (!u) return; document.getElementById("form-editar-senha").reset(); document.getElementById("edit-senha-usuario-id").value = u.id; document.getElementById("edit-senha-subtitulo").innerText = `${u.cracha} — ${u.nome}`; document.getElementById("modal-editar-senha").style.display = "flex"; }
+        const grid = document.getElementById("grid-selecao-perfil-usuario");
+        grid.innerHTML = perfisAcessoDetalhadosCache.map(p => `
+            <div class="role-option-card" id="card-perfil-opt-${p.id}" tabindex="0" role="button" onclick="selecionarPerfilUsuarioCard(${p.id})">
+                <div class="role-option-title">
+                    <span>${_escHtmlGP(p.nome)}</span>
+                    <span class="status-pill ${p.is_superadmin ? "pill-utilizado" : "pill-gestor-badge"}">${p.is_superadmin ? "Admin" : `${(p.permissoes || []).length} botões`}</span>
+                </div>
+                <p class="role-option-desc">${_escHtmlGP(p.descricao || (p.escopo_global ? "Visão global de todos os setores." : "Restrito aos Centros de Custo vinculados."))}</p>
+            </div>
+        `).join("");
+
+        const inicialId = u.perfil_id || (perfisAcessoDetalhadosCache.find(p => p.codigo === u.role)?.id) || "";
+        selecionarPerfilUsuarioCard(inicialId);
+        document.getElementById("modal-editar-privilegios").style.display = "flex";
+    }
+
+    function fecharModalEditarPrivilegios() { document.getElementById("modal-editar-privilegios").style.display = "none"; }
+
+    function selecionarPerfilUsuarioCard(perfilId) {
+        document.getElementById("edit-priv-perfil-id-selecionado").value = perfilId;
+        document.querySelectorAll("#grid-selecao-perfil-usuario .role-option-card").forEach(el => {
+            el.classList.toggle("selected", el.id === `card-perfil-opt-${perfilId}`);
+        });
+    }
+
+    async function salvarEditarPrivilegios() {
+        const id = document.getElementById("edit-priv-usuario-id").value;
+        const perfil_id = document.getElementById("edit-priv-perfil-id-selecionado").value;
+        if (!perfil_id) {
+            mostrarToast("Selecione um perfil de acesso.", true);
+            return;
+        }
+        const btn = document.getElementById("btn-salvar-edit-priv");
+        btn.disabled = true;
+        btn.innerText = "Salvando...";
+        try {
+            const res = await fetch(`/api/gestores/${id}/privilegios`, {
+                method: "PUT",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ perfil_id: parseInt(perfil_id, 10) })
+            });
+            const d = await res.json();
+            mostrarToast(d.mensagem, !d.sucesso);
+            if (d.sucesso) {
+                fecharModalEditarPrivilegios();
+                carregarGestores();
+                carregarMetricasRoot();
+            }
+        } finally {
+            btn.disabled = false;
+            btn.innerText = "Salvar Perfil";
+        }
+    }
+
+    function abrirModalEditarSenha(id) {
+        const u = listaPerfisCache.find(x => x.id === id);
+        if (!u) return;
+        document.getElementById("form-editar-senha").reset();
+        document.getElementById("edit-senha-usuario-id").value = u.id;
+        document.getElementById("edit-senha-subtitulo").innerText = `${u.cracha} — ${u.nome}`;
+        document.getElementById("modal-editar-senha").style.display = "flex";
+        setTimeout(() => document.getElementById("edit-nova-senha")?.focus(), 60);
+    }
+
     function fecharModalEditarSenha() { document.getElementById("modal-editar-senha").style.display = "none"; }
+
     document.getElementById("form-editar-senha")?.addEventListener("submit", async (e) => {
         e.preventDefault();
         const id = document.getElementById("edit-senha-usuario-id").value;
         const nova_senha = document.getElementById("edit-nova-senha").value;
-        if (nova_senha !== document.getElementById("edit-confirma-senha").value) { mostrarToast("As senhas não conferem.", true); return; }
-        const res = await fetch(`/api/gestores/${id}/senha`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ nova_senha }) });
-        const d = await res.json(); mostrarToast(d.mensagem, !d.sucesso); if (d.sucesso) fecharModalEditarSenha();
+        if (nova_senha !== document.getElementById("edit-confirma-senha").value) {
+            mostrarToast("As senhas não conferem.", true);
+            return;
+        }
+        const btn = document.getElementById("btn-salvar-edit-senha");
+        btn.disabled = true;
+        btn.innerText = "Salvando...";
+        try {
+            const res = await fetch(`/api/gestores/${id}/senha`, {
+                method: "PUT",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ nova_senha })
+            });
+            const d = await res.json();
+            mostrarToast(d.mensagem, !d.sucesso);
+            if (d.sucesso) fecharModalEditarSenha();
+        } finally {
+            btn.disabled = false;
+            btn.innerText = "Salvar Senha";
+        }
     });
 
     async function alternarGestor(id) {
         const res = await fetch(`/api/gestores/${id}/alternar-status`, { method: "PUT" });
         const d = await res.json();
         mostrarToast(d.mensagem, !d.sucesso);
-        if (d.sucesso) { carregarGestores(); carregarMetricasRoot(); }
+        if (d.sucesso) {
+            carregarGestores();
+            carregarMetricasRoot();
+        }
     }
 </script>
 ```
 
 ### Arquivo: `app/views/html/historico_ocorrencias.html`
 ```html
-{% if perfil == 'ROOT' %}
+{% if tem_perm('historico_ocorrencias') %}
 <section id="aba-historico-ocorrencias" class="tab-content">
     <div class="hist-ocorr-panel">
         <div class="hist-ocorr-header">
@@ -14127,12 +15862,17 @@ body {
                 <div>
                     <h2 class="hist-ocorr-title">Histórico de Ocorrência</h2>
                     <div class="hist-ocorr-subtitle">
-                        Registros acumulados por data — Ocorrências Assistenciais e Administrativas
+                        Registros acumulados por data — Ocorrências Assistenciais, Administrativas e CCs Não Mapeados (Fora HCM/HB)
                     </div>
                 </div>
             </div>
 
             <div class="hist-ocorr-filters">
+                {% if tem_perm('ocorrencia_cc_externo') %}
+                <button type="button" class="btn btn-primary btn-sm" onclick="abrirModalRegistroOcorrenciaRoot()">
+                    + Nova Ocorrência (CC Não HCM/HB)
+                </button>
+                {% endif %}
                 <select id="hist-ocorr-categoria" class="select-control" onchange="filtrarHistoricoOcorrenciasMapa()">
                     <option value="TODOS" selected>Todas ocorrências</option>
                     <option value="ASSISTENCIAL">Ocorrência Assistencial</option>
@@ -14165,7 +15905,7 @@ body {
 
             <button type="button" id="hist-kpi-btn-assist" class="hist-ocorr-kpi-tile kpi-assist" onclick="selecionarCategoriaHistoricoOcorr('ASSISTENCIAL')">
                 <div>
-                    <div class="hist-ocorr-kpi-label">Assistenciais</div>
+                    <div class="hist-ocorr-kpi-label">Assistenciais / Apoio</div>
                     <div class="hist-ocorr-kpi-value" id="hist-ocorr-kpi-assist">0</div>
                 </div>
                 <div class="hist-ocorr-kpi-badge" aria-hidden="true">
@@ -14451,7 +16191,7 @@ body {
                                     <span class="hist-ocorr-date-chip">${_escHistOcorr(pasta.data_br)}</span>
                                     <div>
                                         <div class="hist-ocorr-folder-title">Ocorrências de ${_escHistOcorr(pasta.data_br)}</div>
-                                        <div class="hist-ocorr-folder-meta">${qtdAssist} Assistencial • ${qtdAdm} Administrativa</div>
+                                        <div class="hist-ocorr-folder-meta">${qtdAssist} Assistencial/Apoio • ${qtdAdm} Administrativa</div>
                                     </div>
                                 </div>
                                 <div class="hist-ocorr-folder-right">
@@ -14486,17 +16226,28 @@ body {
     <title>Análise de Hora Extra | FUNFARME</title>
     <link rel="stylesheet" href="{{ url_for('static', filename='css/analise_he.css') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/visao_global.css') }}">
-    {% if perfil == 'GESTOR' %}
+    {% if tem_alguma_perm('prog_gerar_relatorio', 'prog_consultar_relatorios') %}
     <link rel="stylesheet" href="{{ url_for('static', filename='css/programacao_assistencial.css') }}">
+    {% endif %}
+    {% if tem_alguma_perm('mapa_integrada', 'mapa_executivo') %}
     <link rel="stylesheet" href="{{ url_for('static', filename='css/mapa_assistencial.css') }}">
     {% endif %}
-    {% if perfil == 'ROOT' %}
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/mapa_assistencial.css') }}">
+    {% if tem_perm('historico_ocorrencias') %}
     <link rel="stylesheet" href="{{ url_for('static', filename='css/historico_ocorrencias.css') }}?v=2">
+    {% endif %}
+    {% if tem_perm('convites_acesso') %}
     <link rel="stylesheet" href="{{ url_for('static', filename='css/convite.css') }}">
+    {% endif %}
+    {% if tem_perm('gestao_perfis') %}
     <link rel="stylesheet" href="{{ url_for('static', filename='css/gestao_perfis.css') }}">
+    {% endif %}
+    {% if tem_perm('integracao_senior') %}
     <link rel="stylesheet" href="{{ url_for('static', filename='css/integracao_senior.css') }}">
+    {% endif %}
+    {% if tem_perm('dashboard_powerbi') %}
     <link rel="stylesheet" href="{{ url_for('static', filename='css/dashboard_powerbi.css') }}">
+    {% endif %}
+    {% if tem_perm('solicitacoes_he_aprovar') %}
     <link rel="stylesheet" href="{{ url_for('static', filename='css/solicitacoes_he.css') }}">
     {% endif %}
     <link rel="stylesheet" href="{{ url_for('static', filename='css/responsive_ui.css') }}">
@@ -14526,7 +16277,12 @@ body {
         }
     </style>
 </head>
-<body>
+<body
+    data-perfil="{{ perfil or '' }}"
+    data-permissoes='{{ ((g.permissoes | list) if (g is defined and g.permissoes is defined and g.permissoes) else []) | tojson }}'
+    data-escopo-global="{{ '1' if (escopo_global_ativo is defined and escopo_global_ativo()) else '0' }}"
+    data-superadmin="{{ '1' if (g is defined and g.is_superadmin is defined and g.is_superadmin) else '0' }}"
+>
 
     <div id="sidebar-overlay" class="sidebar-overlay" onclick="toggleSidebarMobile()"></div>
 
@@ -14539,10 +16295,11 @@ body {
 
             <div>
                 <div class="nav-section-label">Menu</div>
-                <nav class="glass-menu">
-                    <button type="button" class="glass-nav-btn active" onclick="trocarAba('aba-faltas', this)">
+                <nav class="glass-menu" id="sidebar-nav-menu">
+                    {% if tem_alguma_perm('faltas_visao_global', 'faltas_analisar') %}
+                    <button type="button" id="btn-nav-aba-faltas" class="glass-nav-btn" data-tab="aba-faltas" onclick="trocarAba('aba-faltas', this)">
                         <span class="nav-icon-wrap">
-                            {% if perfil == 'ROOT' %}
+                            {% if tem_perm('faltas_visao_global') %}
                             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1.5"></rect><rect x="14" y="3" width="7" height="7" rx="1.5"></rect><rect x="14" y="14" width="7" height="7" rx="1.5"></rect><rect x="3" y="14" width="7" height="7" rx="1.5"></rect></svg>
                             {% else %}
                             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -14553,12 +16310,13 @@ body {
                             </svg>
                             {% endif %}
                         </span>
-                        <span>{{ 'Visão Global' if perfil == 'ROOT' else 'Análise de Faltas' }}</span>
+                        <span>{{ 'Visão Global' if tem_perm('faltas_visao_global') else 'Análise de Faltas' }}</span>
                     </button>
+                    {% endif %}
 
-                    {% if perfil == 'GESTOR' %}
+                    {% if tem_alguma_perm('prog_gerar_relatorio', 'prog_consultar_relatorios') %}
                     <div class="nav-group-prog">
-                        <button type="button" id="btn-menu-prog-pai" class="glass-nav-btn" onclick="toggleSubmenuProgramacao(this)">
+                        <button type="button" id="btn-menu-prog-pai" class="glass-nav-btn" data-tab="aba-programacao" onclick="toggleSubmenuProgramacao(this)">
                             <span class="nav-icon-wrap">
                                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                                     <path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"></path>
@@ -14573,6 +16331,7 @@ body {
                         </button>
 
                         <div id="submenu-programacao" class="glass-submenu" style="display: none; padding-left: 16px; margin-top: 6px; flex-direction: column; gap: 5px;">
+                            {% if tem_perm('prog_gerar_relatorio') %}
                             <button type="button" id="btn-sub-gerar-relatorio" class="glass-nav-btn glass-sub-btn" onclick="abrirGerarRelatorioProgramacao(this)">
                                 <span class="nav-icon-wrap" style="width:24px; height:24px;">
                                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4">
@@ -14582,7 +16341,9 @@ body {
                                 </span>
                                 <span>Gerar Relatório</span>
                             </button>
+                            {% endif %}
 
+                            {% if tem_perm('prog_consultar_relatorios') %}
                             <button type="button" id="btn-sub-consultar-relatorios" class="glass-nav-btn glass-sub-btn" onclick="abrirConsultarRelatoriosProgramacao(this)">
                                 <span class="nav-icon-wrap" style="width:24px; height:24px;">
                                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
@@ -14592,50 +16353,57 @@ body {
                                 </span>
                                 <span>Consultar Relatórios</span>
                             </button>
+                            {% endif %}
                         </div>
                     </div>
+                    {% endif %}
 
-                    <button type="button" class="glass-nav-btn" onclick="trocarAba('aba-mapa-assistencial', this)">
+                    {% if tem_perm('mapa_integrada') %}
+                    <button type="button" class="glass-nav-btn" data-tab="aba-mapa-assistencial" onclick="abrirModoMapaAssistencial('INTEGRADA', this)">
                         <span class="nav-icon-wrap">
                             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                                 <rect x="4" y="2" width="16" height="20" rx="2" ry="2"></rect>
                                 <path d="M9 22v-4h6v4"></path>
-                                <path d="M8 6h.01"></path>
-                                <path d="M16 6h.01"></path>
-                                <path d="M12 6h.01"></path>
-                                <path d="M12 10h.01"></path>
-                                <path d="M12 14h.01"></path>
-                                <path d="M16 10h.01"></path>
-                                <path d="M16 14h.01"></path>
-                                <path d="M8 10h.01"></path>
-                                <path d="M8 14h.01"></path>
+                                <path d="M8 6h.01"></path><path d="M16 6h.01"></path><path d="M12 6h.01"></path>
+                                <path d="M12 10h.01"></path><path d="M12 14h.01"></path>
+                                <path d="M16 10h.01"></path><path d="M16 14h.01"></path>
+                                <path d="M8 10h.01"></path><path d="M8 14h.01"></path>
                             </svg>
                         </span>
                         <span>Integrada</span>
                     </button>
                     {% endif %}
 
-                    {% if perfil == 'ROOT' %}
-                    <button type="button" class="glass-nav-btn" onclick="trocarAba('aba-mapa-assistencial', this)">
+                    {% if tem_perm('mapa_executivo') %}
+                    <button type="button" class="glass-nav-btn" data-tab="aba-mapa-assistencial" onclick="abrirModoMapaAssistencial('EXECUTIVO', this)">
                         <span class="nav-icon-wrap">
                             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                                 <rect x="4" y="2" width="16" height="20" rx="2" ry="2"></rect>
                                 <path d="M9 22v-4h6v4"></path>
-                                <path d="M8 6h.01"></path>
-                                <path d="M16 6h.01"></path>
-                                <path d="M12 6h.01"></path>
-                                <path d="M12 10h.01"></path>
-                                <path d="M12 14h.01"></path>
-                                <path d="M16 10h.01"></path>
-                                <path d="M16 14h.01"></path>
-                                <path d="M8 10h.01"></path>
-                                <path d="M8 14h.01"></path>
+                                <path d="M8 6h.01"></path><path d="M16 6h.01"></path><path d="M12 6h.01"></path>
+                                <path d="M12 10h.01"></path><path d="M12 14h.01"></path>
+                                <path d="M16 10h.01"></path><path d="M16 14h.01"></path>
+                                <path d="M8 10h.01"></path><path d="M8 14h.01"></path>
                             </svg>
                         </span>
                         <span>Mapa Assistencial</span>
                     </button>
+                    {% endif %}
 
-                    <button type="button" id="btn-menu-historico-ocorrencias" class="glass-nav-btn" onclick="abrirHistoricoOcorrenciasMapa(this)">
+                    {% if tem_perm('ocorrencia_cc_externo') %}
+                    <button type="button" id="btn-menu-registro-ocorrencia-root" class="glass-nav-btn" onclick="abrirModalRegistroOcorrenciaRoot()">
+                        <span class="nav-icon-wrap">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path>
+                                <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path>
+                            </svg>
+                        </span>
+                        <span>Registro Ocorrência</span>
+                    </button>
+                    {% endif %}
+
+                    {% if tem_perm('historico_ocorrencias') %}
+                    <button type="button" id="btn-menu-historico-ocorrencias" class="glass-nav-btn" data-tab="aba-historico-ocorrencias" onclick="abrirHistoricoOcorrenciasMapa(this)">
                         <span class="nav-icon-wrap">
                             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                                 <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
@@ -14646,8 +16414,10 @@ body {
                         </span>
                         <span>Histórico de Ocorrência</span>
                     </button>
+                    {% endif %}
 
-                    <button type="button" id="btn-menu-solicitacoes-he" class="glass-nav-btn" onclick="trocarAba('aba-solicitacoes-he', this)">
+                    {% if tem_perm('solicitacoes_he_aprovar') %}
+                    <button type="button" id="btn-menu-solicitacoes-he" class="glass-nav-btn" data-tab="aba-solicitacoes-he" onclick="trocarAba('aba-solicitacoes-he', this)">
                         <span class="nav-icon-wrap">
                             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                                 <circle cx="12" cy="12" r="10"></circle>
@@ -14657,36 +16427,46 @@ body {
                         <span>Solicitações de HE</span>
                         <span id="badge-nav-sol-he" class="nav-badge-count" style="display:none;">0</span>
                     </button>
+                    {% endif %}
 
-                    <button type="button" class="glass-nav-btn" onclick="trocarAba('aba-convites', this)">
+                    {% if tem_perm('convites_acesso') %}
+                    <button type="button" class="glass-nav-btn" data-tab="aba-convites" onclick="trocarAba('aba-convites', this)">
                         <span class="nav-icon-wrap">
                             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4"></path></svg>
                         </span>
                         <span>Convites de Acesso</span>
                     </button>
+                    {% endif %}
 
-                    <button type="button" class="glass-nav-btn" onclick="trocarAba('aba-gestores', this)">
+                    {% if tem_perm('gestao_perfis') %}
+                    <button type="button" class="glass-nav-btn" data-tab="aba-gestores" onclick="trocarAba('aba-gestores', this)">
                         <span class="nav-icon-wrap">
                             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M23 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path></svg>
                         </span>
                         <span>Gestão de Perfis</span>
                     </button>
+                    {% endif %}
 
-                    <button type="button" class="glass-nav-btn" onclick="trocarAba('aba-etl', this)">
+                    {% if tem_perm('integracao_senior') %}
+                    <button type="button" class="glass-nav-btn" data-tab="aba-etl" onclick="trocarAba('aba-etl', this)">
                         <span class="nav-icon-wrap">
                             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><ellipse cx="12" cy="5" rx="9" ry="3"></ellipse><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"></path><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"></path></svg>
                         </span>
                         <span>Integração Senior</span>
                     </button>
+                    {% endif %}
 
-                    <button type="button" class="glass-nav-btn" onclick="trocarAba('aba-dashboard', this)">
+                    {% if tem_perm('dashboard_powerbi') %}
+                    <button type="button" class="glass-nav-btn" data-tab="aba-dashboard" onclick="trocarAba('aba-dashboard', this)">
                         <span class="nav-icon-wrap">
                             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="20" x2="18" y2="10"></line><line x1="12" y1="20" x2="12" y2="4"></line><line x1="6" y1="20" x2="6" y2="14"></line></svg>
                         </span>
                         <span>Dashboard</span>
                     </button>
+                    {% endif %}
 
-                    <button type="button" id="btn-menu-config-global" class="glass-nav-btn" onclick="abrirHubConfigGlobal(this)">
+                    {% if tem_perm('configuracao_global') %}
+                    <button type="button" id="btn-menu-config-global" class="glass-nav-btn" data-tab="aba-configuracao-global" onclick="abrirHubConfigGlobal(this)">
                         <span class="nav-icon-wrap">
                             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
                         </span>
@@ -14708,8 +16488,8 @@ body {
                 </div>
                 <div class="user-meta">
                     <span class="user-cracha">Crachá: {{ cracha }}</span>
-                    <span class="badge-role {{ 'badge-root' if perfil == 'ROOT' else 'badge-gestor' }}">
-                        {{ 'ADMIN' if perfil == 'ROOT' else 'GESTOR' }}
+                    <span id="sidebar-badge-perfil-nome" class="badge-role {{ 'badge-root' if perfil == 'ROOT' else 'badge-gestor' }}">
+                        {{ (g.perfil_nome if g is defined and g.perfil_nome is defined and g.perfil_nome else ('ADMIN' if perfil == 'ROOT' else 'GESTOR')) }}
                     </span>
                 </div>
                 <div id="sidebar-user-ccs-preview" style="margin-top: 8px; padding-top: 7px; border-top: 1px solid rgba(255,255,255,0.12); font-size: 0.7rem; color: #cbd5e1; line-height: 1.35;">
@@ -14727,13 +16507,14 @@ body {
             </button>
             <span class="mobile-topbar-title" style="font-weight:700; font-size:0.95rem;">Análise de Hora Extra</span>
             <div class="mobile-topbar-actions">
-                <span class="badge-role {{ 'badge-root' if perfil == 'ROOT' else 'badge-gestor' }}" onclick="abrirModalMeuPerfil()" style="cursor:pointer;">{{ 'ADMIN' if perfil == 'ROOT' else 'GESTOR' }}</span>
+                <span class="badge-role {{ 'badge-root' if perfil == 'ROOT' else 'badge-gestor' }}" onclick="abrirModalMeuPerfil()" style="cursor:pointer;">{{ (g.perfil_nome if g is defined and g.perfil_nome is defined and g.perfil_nome else ('ADMIN' if perfil == 'ROOT' else 'GESTOR')) }}</span>
                 <a href="/logout" class="btn-logout-mobile" title="Encerrar sessão">Sair</a>
             </div>
         </div>
 
         <main class="container">
-            <div id="kpi-grid" class="{{ 'kpi-grid-root' if perfil == 'ROOT' else 'kpi-grid-gestor' }}">
+            {% if tem_alguma_perm('faltas_visao_global', 'faltas_analisar') %}
+            <div id="kpi-grid" class="{{ 'kpi-grid-root' if tem_perm('faltas_visao_global') else 'kpi-grid-gestor' }}">
 
                 <section class="premium-kpi-panel" style="margin-bottom: 0; border-top: 4px solid #1e3a8a;">
                     <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:10px;">
@@ -14753,7 +16534,7 @@ body {
                             <span class="premium-kpi-num" id="kpi-analisadas">--</span>
                             <span class="premium-kpi-lbl">Analisadas</span>
                         </div>
-                        {% if perfil == 'ROOT' %}
+                        {% if tem_perm('faltas_visao_global') %}
                         <div class="premium-kpi-ring-card ring-info">
                             <span class="premium-kpi-num" id="kpi-gestores">--</span>
                             <span class="premium-kpi-lbl">Gestores Ativos</span>
@@ -14767,7 +16548,7 @@ body {
                     <div class="premium-kpi-footer-pill">Controle de Absenteísmo e Hora Extra • FUNFARME</div>
                 </section>
 
-                {% if perfil == 'ROOT' %}
+                {% if tem_perm('faltas_visao_global') %}
                 <section class="premium-kpi-panel" style="margin-bottom: 0; border-top: 4px solid #059669; background: linear-gradient(180deg, #f0fdf4 0%, #ffffff 36%);">
                     <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:10px;">
                         <div class="premium-kpi-header" style="margin-bottom:0; color:#065f46;">
@@ -14805,34 +16586,118 @@ body {
                 </section>
                 {% endif %}
             </div>
+            {% endif %}
 
+            {% if tem_alguma_perm('faltas_visao_global', 'faltas_analisar') %}
             {% include 'visao_global.html' %}
+            {% endif %}
 
-            {% if perfil == 'GESTOR' %}
+            {% if tem_alguma_perm('prog_gerar_relatorio', 'prog_consultar_relatorios') %}
             {% include 'programacao_assistencial.html' %}
+            {% endif %}
 
+            {% if tem_alguma_perm('mapa_integrada', 'mapa_executivo') %}
             {% include 'mapa_assistencial.html' %}
             {% endif %}
 
-            {% if perfil == 'ROOT' %}
-            {% include 'mapa_assistencial.html' %}
-
+            {% if tem_perm('historico_ocorrencias') %}
             {% include 'historico_ocorrencias.html' %}
+            {% endif %}
 
+            {% if tem_perm('solicitacoes_he_aprovar') %}
             {% include 'solicitacoes_he.html' %}
+            {% endif %}
 
+            {% if tem_perm('convites_acesso') %}
             {% include 'convite.html' %}
+            {% endif %}
 
+            {% if tem_perm('gestao_perfis') %}
             {% include 'gestao_perfis.html' %}
+            {% endif %}
 
+            {% if tem_perm('integracao_senior') %}
             {% include 'integracao_senior.html' %}
+            {% endif %}
 
+            {% if tem_perm('dashboard_powerbi') %}
             {% include 'dashboard_powerbi.html' %}
+            {% endif %}
 
+            {% if tem_perm('configuracao_global') %}
             {% include 'configuracao_global.html' %}
             {% endif %}
         </main>
     </div>
+
+    {% if tem_perm('ocorrencia_cc_externo') %}
+    <div id="modal-registro-ocorrencia-root" class="modal-backdrop modal-top">
+        <div class="modal-card" style="max-width: 560px;" onclick="event.stopPropagation()">
+            <div class="modal-header">
+                <div>
+                    <h3>Registro de Ocorrência • CC Externo / Apoio</h3>
+                    <div class="modal-info">Exclusivo para Centros de Custo não mapeados em HCM ou HB (ex.: Copa, apoio, áreas administrativas)</div>
+                </div>
+                <button type="button" class="btn btn-secondary btn-sm" onclick="fecharModalRegistroOcorrenciaRoot()">Fechar</button>
+            </div>
+
+            <form id="form-registro-ocorrencia-root" onsubmit="salvarRegistroOcorrenciaRoot(event)" class="modal-body-scroll" style="display:flex; flex-direction:column; gap:14px;">
+                <div class="field-group" style="margin:0;">
+                    <label for="ror-filtro-cc">Filtrar Centro de Custo (Fora de HCM / HB)</label>
+                    <input
+                        type="text"
+                        id="ror-filtro-cc"
+                        class="input-control"
+                        placeholder="Digite o código ou nome do setor (ex.: Copa)..."
+                        oninput="filtrarSelectCCsNaoMapeadosRoot()"
+                    >
+                </div>
+
+                <div class="field-group" style="margin:0;">
+                    <label for="ror-select-cc">Centro de Custo *</label>
+                    <select id="ror-select-cc" class="select-control" required>
+                        <option value="">Carregando Centros de Custo...</option>
+                    </select>
+                </div>
+
+                <div style="display:grid; grid-template-columns: 1fr 1fr; gap:12px;">
+                    <div class="field-group" style="margin:0;">
+                        <label for="ror-data">Data da Ocorrência *</label>
+                        <input type="date" id="ror-data" class="input-control" required>
+                    </div>
+
+                    <div class="field-group" style="margin:0;">
+                        <label for="ror-turno">Turno *</label>
+                        <select id="ror-turno" class="select-control" required>
+                            <option value="DIURNO" selected>Diurno</option>
+                            <option value="NOTURNO">Noturno</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="field-group" style="margin:0;">
+                    <label for="ror-relato">Descrição / Relato da Ocorrência *</label>
+                    <textarea
+                        id="ror-relato"
+                        class="textarea-control"
+                        style="min-height: 110px;"
+                        placeholder="Descreva detalhadamente a ocorrência registrada neste Centro de Custo..."
+                        required
+                    ></textarea>
+                </div>
+
+                <div style="background:#eff6ff; border:1px solid #bfdbfe; border-radius:10px; padding:10px 12px; font-size:0.78rem; color:#1e40af; line-height:1.45;">
+                    Este registro será salvo e exibido imediatamente no <strong>Histórico de Ocorrência</strong> junto com as demais ocorrências do sistema.
+                </div>
+
+                <div class="modal-actions" style="margin-top:4px;">
+                    <button type="button" class="btn btn-secondary" onclick="fecharModalRegistroOcorrenciaRoot()">Cancelar</button>
+                    <button type="submit" id="btn-salvar-ror" class="btn btn-success">Salvar Ocorrência</button>
+                </div>
+            </form>
+        </div>
+    </div>
+    {% endif %}
 
     <div id="modal-meu-perfil" class="modal-backdrop">
         <div class="modal-card" style="max-width: 500px;" onclick="event.stopPropagation()">
@@ -14847,7 +16712,7 @@ body {
             <div class="modal-body-scroll">
                 <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; padding: 12px 14px; margin-bottom: 16px;">
                     <div style="font-size: 0.76rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.03em; color: #475569; margin-bottom: 8px;">
-                        {{ 'Acesso Global (Administrador)' if perfil == 'ROOT' else 'Centros de Custo Vinculados ao Meu Perfil' }}
+                        {{ 'Acesso Global (Todos os Setores)' if (escopo_global_ativo is defined and escopo_global_ativo()) else 'Centros de Custo Vinculados ao Meu Perfil' }}
                     </div>
                     <div id="meu-perfil-lista-ccs" style="display: flex; flex-wrap: wrap; gap: 6px;">
                         <span style="font-size:0.82rem; color:#64748b;">Carregando vínculos...</span>
@@ -14968,6 +16833,30 @@ body {
         let intervaloHeartbeat = null;
         let motivoDesconexaoAtual = "outro_dispositivo";
         let meuPerfilCache = null;
+        let ccsNaoMapeadosRootCache = [];
+
+        const _bodyDataset = document.body ? document.body.dataset : {};
+        const PERFIL_LOGADO = _bodyDataset.perfil || "";
+
+        let _permissoesArray = [];
+        try {
+            const _rawPerms = (_bodyDataset.permissoes || "").trim();
+            if (_rawPerms) {
+                const _parsed = JSON.parse(_rawPerms);
+                if (Array.isArray(_parsed)) _permissoesArray = _parsed;
+            }
+        } catch (_) {
+            _permissoesArray = [];
+        }
+
+        const PERMISSOES_USUARIO = new Set(_permissoesArray);
+        const ESCOPO_GLOBAL_USUARIO = _bodyDataset.escopoGlobal === "1";
+        const IS_SUPERADMIN_USUARIO = _bodyDataset.superadmin === "1" || PERFIL_LOGADO === "ROOT";
+
+        function temPermissaoUI(codigo) {
+            if (IS_SUPERADMIN_USUARIO) return true;
+            return PERMISSOES_USUARIO.has(codigo);
+        }
 
         function redirecionarLoginImediato() {
             clearInterval(intervaloContagem);
@@ -15032,9 +16921,7 @@ body {
         intervaloHeartbeat = setInterval(checarSessaoAtiva, 25000);
 
         window.addEventListener("pageshow", (event) => {
-            if (event.persisted) {
-                checarSessaoAtiva();
-            }
+            if (event.persisted) checarSessaoAtiva();
         });
 
         (function () {
@@ -15060,7 +16947,6 @@ body {
             resetarTimerInatividade();
         })();
 
-        const PERFIL_LOGADO = "{{ perfil }}";
         let listaCCsGlobal = [];
 
         function toggleSidebarMobile() {
@@ -15103,10 +16989,15 @@ body {
                 if (!d.sucesso || !d.perfil) return null;
                 meuPerfilCache = d.perfil;
 
+                const badgeSidebar = document.getElementById("sidebar-badge-perfil-nome");
+                if (badgeSidebar && d.perfil.perfil_nome) {
+                    badgeSidebar.innerText = d.perfil.perfil_nome;
+                }
+
                 const sidebarPreview = document.getElementById("sidebar-user-ccs-preview");
                 const bannerGestorCCs = document.getElementById("lbl-gestor-ccs-vinculados");
 
-                if (d.perfil.role === "ROOT") {
+                if (d.perfil.escopo_global || d.perfil.is_superadmin) {
                     if (sidebarPreview) {
                         sidebarPreview.innerHTML = "<span>Setor: <strong>Todos (Visão Global)</strong></span>";
                     }
@@ -15122,12 +17013,8 @@ body {
                         bannerGestorCCs.innerText = d.perfil.centros_custo.map(c => c.label).join(" • ");
                     }
                 } else {
-                    if (sidebarPreview) {
-                        sidebarPreview.innerHTML = "<span>Nenhum CC vinculado</span>";
-                    }
-                    if (bannerGestorCCs) {
-                        bannerGestorCCs.innerText = "Nenhum Centro de Custo vinculado";
-                    }
+                    if (sidebarPreview) sidebarPreview.innerHTML = "<span>Nenhum CC vinculado</span>";
+                    if (bannerGestorCCs) bannerGestorCCs.innerText = "Nenhum Centro de Custo vinculado";
                 }
 
                 return d.perfil;
@@ -15150,8 +17037,8 @@ body {
                 return;
             }
 
-            if (perfilData.role === "ROOT") {
-                containerCCs.innerHTML = '<span class="status-pill pill-analisada">Administrador ROOT • Acesso a todos os Centros de Custo</span>';
+            if (perfilData.escopo_global || perfilData.is_superadmin) {
+                containerCCs.innerHTML = `<span class="status-pill pill-analisada">${perfilData.perfil_nome || "Acesso Global"} • Todos os Centros de Custo</span>`;
             } else if (perfilData.centros_custo && perfilData.centros_custo.length) {
                 containerCCs.innerHTML = perfilData.centros_custo.map(cc => `
                     <span style="display:inline-flex; align-items:center; padding:5px 10px; border-radius:999px; background:#eff6ff; border:1px solid #bfdbfe; color:#1e40af; font-size:0.76rem; font-weight:700;">
@@ -15182,7 +17069,6 @@ body {
                 mostrarToast("Senha não combina", true);
                 return;
             }
-
             if (novaSenha.length < 6) {
                 exibirErroMeuPerfil("A nova senha deve ter no mínimo 6 caracteres.");
                 mostrarToast("A nova senha deve ter no mínimo 6 caracteres.", true);
@@ -15197,21 +17083,14 @@ body {
                 const res = await fetch("/api/meu-perfil/alterar-senha", {
                     method: "PUT",
                     headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({
-                        cpf,
-                        senha_antiga: senhaAntiga,
-                        nova_senha: novaSenha,
-                        confirmar_senha: confirmarSenha,
-                    }),
+                    body: JSON.stringify({ cpf, senha_antiga: senhaAntiga, nova_senha: novaSenha, confirmar_senha: confirmarSenha }),
                 });
                 const d = await res.json();
                 if (!d.sucesso) {
-                    const msgErro = d.mensagem || "Erro ao alterar senha.";
-                    exibirErroMeuPerfil(msgErro);
-                    mostrarToast(msgErro, true);
+                    exibirErroMeuPerfil(d.mensagem || "Erro ao alterar senha.");
+                    mostrarToast(d.mensagem || "Erro ao alterar senha.", true);
                     return;
                 }
-
                 mostrarToast(d.mensagem || "Senha alterada com sucesso!");
                 fecharModalMeuPerfil();
             } catch (err) {
@@ -15223,6 +17102,106 @@ body {
             }
         }
 
+        async function abrirModalRegistroOcorrenciaRoot() {
+            if (!temPermissaoUI("ocorrencia_cc_externo")) return;
+            const modal = document.getElementById("modal-registro-ocorrencia-root");
+            if (!modal) return;
+
+            const form = document.getElementById("form-registro-ocorrencia-root");
+            if (form) form.reset();
+
+            if (window.innerWidth <= 920) {
+                document.getElementById("sidebar")?.classList.remove("open");
+                document.getElementById("sidebar-overlay")?.classList.remove("open");
+            }
+
+            const sel = document.getElementById("ror-select-cc");
+            if (sel) sel.innerHTML = '<option value="">Carregando Centros de Custo...</option>';
+            modal.style.display = "flex";
+
+            try {
+                const res = await fetch("/api/root/ccs-nao-mapeados", { cache: "no-store" });
+                const d = await res.json();
+                if (!d.sucesso) {
+                    mostrarToast(d.mensagem || "Erro ao carregar Centros de Custo.", true);
+                    return;
+                }
+                ccsNaoMapeadosRootCache = d.centros_custo || [];
+                const inpData = document.getElementById("ror-data");
+                if (inpData && d.data_padrao) inpData.value = d.data_padrao;
+                filtrarSelectCCsNaoMapeadosRoot();
+            } catch (_) {
+                mostrarToast("Erro de conexão ao carregar Centros de Custo.", true);
+            }
+        }
+
+        function fecharModalRegistroOcorrenciaRoot() {
+            const modal = document.getElementById("modal-registro-ocorrencia-root");
+            if (modal) modal.style.display = "none";
+        }
+
+        function filtrarSelectCCsNaoMapeadosRoot() {
+            const sel = document.getElementById("ror-select-cc");
+            if (!sel) return;
+            const termo = (document.getElementById("ror-filtro-cc")?.value || "").toLowerCase().trim();
+            const valorAtual = sel.value;
+
+            const filtrados = termo
+                ? ccsNaoMapeadosRootCache.filter(cc => cc.label.toLowerCase().includes(termo))
+                : ccsNaoMapeadosRootCache;
+
+            sel.innerHTML = '<option value="">Selecione o Centro de Custo...</option>' +
+                filtrados.map(cc => {
+                    const esc = String(cc.label || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+                    return `<option value="${esc}">${esc}</option>`;
+                }).join("");
+
+            if (valorAtual && filtrados.some(c => c.label === valorAtual)) {
+                sel.value = valorAtual;
+            }
+        }
+
+        async function salvarRegistroOcorrenciaRoot(e) {
+            e.preventDefault();
+            if (!temPermissaoUI("ocorrencia_cc_externo")) return;
+
+            const ccLabel = (document.getElementById("ror-select-cc")?.value || "").trim();
+            const dataProg = (document.getElementById("ror-data")?.value || "").trim();
+            const turno = (document.getElementById("ror-turno")?.value || "DIURNO").trim().toUpperCase();
+            const relato = (document.getElementById("ror-relato")?.value || "").trim();
+
+            if (!ccLabel || !dataProg || relato.length < 5) {
+                mostrarToast("Preencha o Centro de Custo, data e relato (mínimo 5 caracteres).", true);
+                return;
+            }
+
+            const btn = document.getElementById("btn-salvar-ror");
+            btn.disabled = true;
+            btn.innerText = "Salvando...";
+
+            try {
+                const res = await fetch("/api/root/registro-ocorrencia-cc-externo", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ centro_custo_label: ccLabel, data_programacao: dataProg, turno, relato }),
+                });
+                const d = await res.json();
+                mostrarToast(d.mensagem, !d.sucesso);
+                if (d.sucesso) {
+                    fecharModalRegistroOcorrenciaRoot();
+                    const secHist = document.getElementById("aba-historico-ocorrencias");
+                    if (secHist && secHist.classList.contains("active") && typeof carregarHistoricoOcorrenciasMapa === "function") {
+                        await carregarHistoricoOcorrenciasMapa();
+                    }
+                }
+            } catch (_) {
+                mostrarToast("Erro ao registrar ocorrência.", true);
+            } finally {
+                btn.disabled = false;
+                btn.innerText = "Salvar Ocorrência";
+            }
+        }
+
         function fecharSubmenuProgramacao() {
             const submenu = document.getElementById("submenu-programacao");
             const chevron = document.getElementById("chevron-prog");
@@ -15230,7 +17209,15 @@ body {
             if (chevron) chevron.style.transform = "rotate(0deg)";
         }
 
+        function abrirModoMapaAssistencial(modo, btn) {
+            window.MODO_MAPA_ASSISTENCIAL_ATIVO = modo;
+            trocarAba("aba-mapa-assistencial", btn);
+        }
+
         function trocarAba(idAba, btn) {
+            const secao = document.getElementById(idAba);
+            if (!secao) return;
+
             if (typeof fecharTodosMenusPerfil === "function") fecharTodosMenusPerfil();
             if (idAba !== "aba-programacao") fecharSubmenuProgramacao();
 
@@ -15241,7 +17228,7 @@ body {
 
             document.querySelectorAll(".tab-content").forEach(el => el.classList.remove("active"));
             document.querySelectorAll(".glass-nav-btn").forEach(el => el.classList.remove("active"));
-            document.getElementById(idAba).classList.add("active");
+            secao.classList.add("active");
             if (btn) btn.classList.add("active");
 
             const kpiGrid = document.getElementById("kpi-grid");
@@ -15287,18 +17274,14 @@ body {
             trocarAba("aba-programacao", btnSub);
             const btnPai = document.getElementById("btn-menu-prog-pai");
             if (btnPai) btnPai.classList.add("active");
-            if (typeof alternarVisaoProgramacao === "function") {
-                alternarVisaoProgramacao("GERAR");
-            }
+            if (typeof alternarVisaoProgramacao === "function") alternarVisaoProgramacao("GERAR");
         }
 
         function abrirConsultarRelatoriosProgramacao(btnSub) {
             trocarAba("aba-programacao", btnSub);
             const btnPai = document.getElementById("btn-menu-prog-pai");
             if (btnPai) btnPai.classList.add("active");
-            if (typeof alternarVisaoProgramacao === "function") {
-                alternarVisaoProgramacao("CONSULTAR");
-            }
+            if (typeof alternarVisaoProgramacao === "function") alternarVisaoProgramacao("CONSULTAR");
         }
 
         function abrirModalConfirmacao({ titulo, mensagem, textoBotao = "Confirmar", onConfirm }) {
@@ -15374,7 +17357,7 @@ body {
         }
 
         async function carregarMetricasRoot() {
-            if (PERFIL_LOGADO !== "ROOT") return;
+            if (!temPermissaoUI("faltas_visao_global")) return;
             try {
                 const [resFaltas, resMapa] = await Promise.all([
                     fetch("/api/dashboard/metricas", { cache: "no-store" }),
@@ -15382,10 +17365,14 @@ body {
                 ]);
                 const dF = await resFaltas.json();
                 if (dF.sucesso) {
-                    document.getElementById("kpi-pendentes").innerText = dF.kpis.pendentes;
-                    document.getElementById("kpi-analisadas").innerText = dF.kpis.analisadas;
-                    document.getElementById("kpi-gestores").innerText = dF.kpis.gestores_ativos;
-                    document.getElementById("kpi-convites").innerText = dF.kpis.convites_disponiveis;
+                    const elP = document.getElementById("kpi-pendentes");
+                    const elA = document.getElementById("kpi-analisadas");
+                    const elG = document.getElementById("kpi-gestores");
+                    const elC = document.getElementById("kpi-convites");
+                    if (elP) elP.innerText = dF.kpis.pendentes;
+                    if (elA) elA.innerText = dF.kpis.analisadas;
+                    if (elG) elG.innerText = dF.kpis.gestores_ativos;
+                    if (elC) elC.innerText = dF.kpis.convites_disponiveis;
                     atualizarBadgeNavSolicitacoesHE(dF.kpis.solicitacoes_he_pendentes);
                 }
                 const dM = await resMapa.json();
@@ -15393,6 +17380,25 @@ body {
                     atualizarCardsAssistenciaisVisaoGlobal(dM);
                 }
             } catch (_) {}
+        }
+
+        function inicializarPrimeiraAbaPermitida() {
+            const btnFaltas = document.getElementById("btn-nav-aba-faltas");
+            if (btnFaltas) {
+                trocarAba("aba-faltas", btnFaltas);
+                return;
+            }
+            const primeiroBtnComAba = document.querySelector("#sidebar-nav-menu .glass-nav-btn[data-tab]");
+            if (primeiroBtnComAba) {
+                const tabId = primeiroBtnComAba.getAttribute("data-tab");
+                if (tabId === "aba-programacao") {
+                    toggleSubmenuProgramacao(primeiroBtnComAba);
+                    const subBtn = document.querySelector("#submenu-programacao button");
+                    if (subBtn) subBtn.click();
+                } else {
+                    primeiroBtnComAba.click();
+                }
+            }
         }
 
         (function iniciarCamadaResponsivaGlobal() {
@@ -15451,9 +17457,7 @@ body {
                 const tipo = (el.type || "text").toLowerCase();
                 if (["text", "search", "email"].includes(tipo) && !el.readOnly && !el.disabled) {
                     const limpo = el.value.replace(/\s{2,}/g, " ").trim();
-                    if (el.value !== limpo) {
-                        el.value = limpo;
-                    }
+                    if (el.value !== limpo) el.value = limpo;
                 }
             }, true);
 
@@ -15478,10 +17482,7 @@ body {
 
             document.addEventListener("DOMContentLoaded", () => {
                 processarTodasTabelas(document);
-                observador.observe(document.body, {
-                    childList: true,
-                    subtree: true
-                });
+                observador.observe(document.body, { childList: true, subtree: true });
             });
 
             window.atualizarTabelasResponsivas = () => processarTodasTabelas(document);
@@ -15489,8 +17490,7 @@ body {
 
         document.addEventListener("DOMContentLoaded", () => {
             carregarDadosMeuPerfil();
-            carregarMetricasRoot();
-            if (typeof carregarFaltas === "function") carregarFaltas();
+            inicializarPrimeiraAbaPermitida();
         });
     </script>
 </body>
@@ -16441,20 +18441,23 @@ body {
     <div class="mapa-toolbar-premium">
         <div class="mapa-header-row">
             <div>
-                <h2 class="panel-title" style="margin-bottom: 3px;">
-                    {{ 'Integrada • Mapa Assistencial' if perfil == 'GESTOR' else 'Mapa Assistencial • Monitoramento Executivo' }}
+                <h2 class="panel-title" id="mapa-titulo-principal" style="margin-bottom: 3px;">
+                    {{ 'Mapa Assistencial • Monitoramento Executivo' if tem_perm('mapa_executivo') else 'Integrada • Mapa Assistencial' }}
                 </h2>
                 <div style="font-size: 0.78rem; color: #64748b;" id="mapa-subtitulo-sync">
                     Cruzamento em tempo real: Censo Hospitalar × Programação Assistencial
                 </div>
             </div>
 
-            {% if perfil == 'ROOT' %}
-            <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+            {% if tem_perm('mapa_executivo') or tem_perm('historico_ocorrencias') %}
+            <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;" id="mapa-header-actions-exec">
+                {% if tem_perm('historico_ocorrencias') %}
                 <button type="button" class="btn btn-outline btn-sm" onclick="abrirHistoricoOcorrenciasMapa()">
                     Histórico de Ocorrência
                 </button>
-                <div class="mapa-view-switcher" role="group" aria-label="Modo de visualização">
+                {% endif %}
+                {% if tem_perm('mapa_executivo') %}
+                <div class="mapa-view-switcher" id="mapa-view-switcher-wrap" role="group" aria-label="Modo de visualização">
                     <button type="button" class="mapa-view-btn active" data-view="PREDIO" onclick="alternarModoVisualizacaoMapa('PREDIO', this)">
                         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
                             <rect x="4" y="2" width="16" height="20" rx="2"></rect>
@@ -16477,12 +18480,13 @@ body {
                         <span>Matriz de Criticidade</span>
                     </button>
                 </div>
+                {% endif %}
             </div>
             {% endif %}
         </div>
 
-        {% if perfil == 'ROOT' %}
-        <div id="mapa-indice-pills-bar" style="display:flex; flex-wrap:wrap; align-items:center; gap:8px; padding:8px 12px; border-radius:12px; background:#f1f5f9; border:1px solid #dbe4f0; font-size:0.74rem; font-weight:700;">
+        {% if tem_perm('mapa_executivo') %}
+        <div id="mapa-indice-pills-executivo" style="display:flex; flex-wrap:wrap; align-items:center; gap:8px; padding:8px 12px; border-radius:12px; background:#f1f5f9; border:1px solid #dbe4f0; font-size:0.74rem; font-weight:700;">
             <span style="color:#475569; text-transform:uppercase; letter-spacing:0.04em; margin-right:4px;">Criticidade (Pac / Colab):</span>
 
             <button type="button" class="mapa-indice-pill" data-faixa="BAIXO" onclick="toggleFiltroPillMapa('BAIXO')"
@@ -16503,13 +18507,15 @@ body {
                 <span>Risco Alto (≥ 8)</span>
             </button>
 
-            <button type="button" id="btn-limpar-filtro-indice" onclick="limparFiltroPillMapa()"
+            <button type="button" class="btn-limpar-filtro-indice-js" onclick="limparFiltroPillMapa()"
                 style="display:none; align-items:center; gap:4px; padding:4px 10px; border-radius:999px; background:#334155; color:#ffffff; border:none; cursor:pointer; font-weight:700; font-size:0.72rem; margin-left:auto;">
                 <span>× Limpar filtro</span>
             </button>
         </div>
-        {% else %}
-        <div id="mapa-indice-pills-bar" style="display:flex; flex-wrap:wrap; align-items:center; gap:8px; padding:8px 12px; border-radius:12px; background:#f1f5f9; border:1px solid #dbe4f0; font-size:0.74rem; font-weight:700;">
+        {% endif %}
+
+        {% if tem_perm('mapa_integrada') %}
+        <div id="mapa-indice-pills-integrada" {% if tem_perm('mapa_executivo') %}hidden{% endif %} style="display:flex; flex-wrap:wrap; align-items:center; gap:8px; padding:8px 12px; border-radius:12px; background:#f1f5f9; border:1px solid #dbe4f0; font-size:0.74rem; font-weight:700;">
             <span style="color:#475569; text-transform:uppercase; letter-spacing:0.04em; margin-right:4px;">Índice Leitos / Colaborador:</span>
 
             <button type="button" class="mapa-indice-pill" data-faixa="BAIXO" onclick="toggleFiltroPillMapa('BAIXO')"
@@ -16521,22 +18527,22 @@ body {
             <button type="button" class="mapa-indice-pill" data-faixa="ADEQUADO" onclick="toggleFiltroPillMapa('ADEQUADO')"
                 style="display:inline-flex; align-items:center; gap:6px; padding:4px 11px; border-radius:999px; background:#dbeafe; color:#1d4ed8; border:1.5px solid #93c5fd; cursor:pointer; font-weight:700; font-size:0.74rem; transition:all 0.15s ease;">
                 <span style="width:8px; height:8px; border-radius:50%; background:#2563eb;"></span>
-                <span>Adequado (5,5 até 6,5)</span>
+                <span>Adequado (5,5 até 6)</span>
             </button>
 
             <button type="button" class="mapa-indice-pill" data-faixa="MEDIO" onclick="toggleFiltroPillMapa('MEDIO')"
                 style="display:inline-flex; align-items:center; gap:6px; padding:4px 11px; border-radius:999px; background:#fef3c7; color:#c2410c; border:1.5px solid #fcd34d; cursor:pointer; font-weight:700; font-size:0.74rem; transition:all 0.15s ease;">
                 <span style="width:8px; height:8px; border-radius:50%; background:#ea580c;"></span>
-                <span>Sem sobra (&gt; 6,5 até 7)</span>
+                <span>Sem sobra (&gt; 6 até 6,5)</span>
             </button>
 
             <button type="button" class="mapa-indice-pill" data-faixa="ALTO" onclick="toggleFiltroPillMapa('ALTO')"
                 style="display:inline-flex; align-items:center; gap:6px; padding:4px 11px; border-radius:999px; background:#fee2e2; color:#b91c1c; border:1.5px solid #fca5a5; cursor:pointer; font-weight:700; font-size:0.74rem; transition:all 0.15s ease;">
                 <span style="width:8px; height:8px; border-radius:50%; background:#dc2626;"></span>
-                <span>Déficit (&gt; 7)</span>
+                <span>Déficit (&gt; 6,5)</span>
             </button>
 
-            <button type="button" id="btn-limpar-filtro-indice" onclick="limparFiltroPillMapa()"
+            <button type="button" class="btn-limpar-filtro-indice-js" onclick="limparFiltroPillMapa()"
                 style="display:none; align-items:center; gap:4px; padding:4px 10px; border-radius:999px; background:#334155; color:#ffffff; border:none; cursor:pointer; font-weight:700; font-size:0.72rem; margin-left:auto;">
                 <span>× Limpar filtro</span>
             </button>
@@ -16555,7 +18561,7 @@ body {
                     <option value="TODOS" selected>Setores: Todos</option>
                 </select>
 
-                {% if perfil == 'ROOT' %}
+                {% if tem_perm('mapa_executivo') %}
                 <select id="mapa-filtro-indicador" class="mapa-premium-select" onchange="aoMudarSelectIndicadorMapa(this.value)" title="Modo de exibição dos indicadores nos cartões">
                     <option value="AMBOS" selected>Exibir: Ocupação + Criticidade</option>
                     <option value="CRITICIDADE">Exibir: Apenas Criticidade (Pac/Colab)</option>
@@ -16606,14 +18612,25 @@ body {
                 <h3 id="mu-titulo">--</h3>
                 <div class="modal-info" id="mu-subtitulo">--</div>
             </div>
-            <div style="display:flex; align-items:center; gap:8px;">
-                {% if perfil == 'ROOT' %}
+            <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                {% if tem_perm('mapa_registrar_ocorrencia') %}
                 <button type="button" class="btn btn-primary btn-sm" onclick="abrirModalRegistroOcorrenciaMapa()">
                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
                         <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path>
                         <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path>
                     </svg>
                     <span>Registro de Ocorrência</span>
+                </button>
+                {% endif %}
+                {% if tem_perm('mapa_integrada') %}
+                <button type="button" id="btn-mu-remanejamento-integrada" class="btn btn-primary btn-sm" onclick="abrirModalRemanejamentoIntegrada()">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
+                        <polyline points="17 1 21 5 17 9"></polyline>
+                        <path d="M3 11V9a4 4 0 0 1 4-4h14"></path>
+                        <polyline points="7 23 3 19 7 15"></polyline>
+                        <path d="M21 13v2a4 4 0 0 1-4 4H3"></path>
+                    </svg>
+                    <span>Emprestar / Receber Colaborador</span>
                 </button>
                 {% endif %}
                 <button type="button" class="btn btn-secondary btn-sm" onclick="fecharModalUnidadeMapa()">Fechar</button>
@@ -16624,7 +18641,78 @@ body {
     </div>
 </div>
 
-{% if perfil == 'ROOT' %}
+{% if tem_perm('mapa_integrada') %}
+<div id="modal-remanejamento-integrada" class="modal-backdrop modal-top">
+    <div class="modal-card" style="max-width: 540px;" onclick="event.stopPropagation()">
+        <div class="modal-header">
+            <div>
+                <h3>Emprestar / Receber Colaborador</h3>
+                <div class="modal-info" id="rem-int-subtitulo">--</div>
+            </div>
+            <button type="button" class="btn btn-secondary btn-sm" onclick="fecharModalRemanejamentoIntegrada()">Fechar</button>
+        </div>
+
+        <form id="form-remanejamento-integrada" onsubmit="salvarRemanejamentoIntegrada(event)" class="modal-body-scroll" style="display:flex; flex-direction:column; gap:14px;">
+            <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:14px; padding:14px 16px;">
+                <div style="font-size:0.84rem; font-weight:800; color:#0f172a; margin-bottom:10px;">
+                    Tipo de Movimentação *
+                </div>
+                <div style="display:grid; grid-template-columns: 1fr 1fr; gap:10px;">
+                    <label class="ro-radio-row">
+                        <input type="radio" name="rem_int_tipo" value="EMPRESTIMO" checked onchange="aoMudarTipoRemanejamentoIntegrada()">
+                        <div>
+                            <strong style="display:block; color:#b91c1c;">Emprestar (-)</strong>
+                            <span style="font-size:0.72rem; color:#64748b; font-weight:600;">Retira desta unidade e envia</span>
+                        </div>
+                    </label>
+                    <label class="ro-radio-row">
+                        <input type="radio" name="rem_int_tipo" value="RECEBIMENTO" onchange="aoMudarTipoRemanejamentoIntegrada()">
+                        <div>
+                            <strong style="display:block; color:#047857;">Receber (+)</strong>
+                            <span style="font-size:0.72rem; color:#64748b; font-weight:600;">Adiciona nesta unidade</span>
+                        </div>
+                    </label>
+                </div>
+            </div>
+
+            <div style="display:grid; grid-template-columns: 1fr 2fr; gap:12px;">
+                <div class="field-group" style="margin:0;">
+                    <label for="rem-int-qtd">Quantidade *</label>
+                    <input type="number" id="rem-int-qtd" class="input-control" min="1" max="15" value="1" required>
+                </div>
+
+                <div class="field-group" style="margin:0;">
+                    <label id="lbl-rem-int-contraparte" for="rem-int-contraparte">Unidade de Destino *</label>
+                    <select id="rem-int-contraparte" class="select-control" required>
+                        <option value="">Selecione a unidade...</option>
+                    </select>
+                </div>
+            </div>
+
+            <div class="field-group" style="margin:0;">
+                <label for="rem-int-justificativa-sel">Justificativa *</label>
+                <select id="rem-int-justificativa-sel" class="select-control" onchange="aoMudarJustificativaRemIntegrada()" required></select>
+            </div>
+
+            <div id="rem-int-outro-wrap" class="field-group" style="display:none; margin:0;">
+                <label for="rem-int-justificativa-outro">Descreva o motivo (mínimo 5 caracteres) *</label>
+                <textarea id="rem-int-justificativa-outro" class="textarea-control" style="min-height:70px;" placeholder="Informe o motivo da movimentação..."></textarea>
+            </div>
+
+            <div style="background:#eff6ff; border:1px solid #bfdbfe; border-radius:10px; padding:10px 12px; font-size:0.78rem; color:#1e40af; line-height:1.45;">
+                <strong>Sincronização automática:</strong> O sistema atualizará imediatamente o quadro efetivo e os relatórios de Programação Assistencial de ambas as unidades envolvidas.
+            </div>
+
+            <div class="modal-actions" style="margin-top:4px;">
+                <button type="button" class="btn btn-secondary" onclick="fecharModalRemanejamentoIntegrada()">Cancelar</button>
+                <button type="submit" id="btn-salvar-rem-integrada" class="btn btn-success">Confirmar Movimentação</button>
+            </div>
+        </form>
+    </div>
+</div>
+{% endif %}
+
+{% if tem_perm('mapa_registrar_ocorrencia') %}
 <div id="modal-registro-ocorrencia-mapa" class="modal-backdrop modal-top">
     <div class="modal-card" style="max-width: 580px;" onclick="event.stopPropagation()">
         <div class="modal-header">
@@ -16715,6 +18803,67 @@ body {
     let filtroPillAtivo = "TODOS";
     let unidadesMapaIndex = new Map();
     let unidadeModalAtual = null;
+
+    function _getModoMapaAtual() {
+        if (window.MODO_MAPA_ASSISTENCIAL_ATIVO === "INTEGRADA" && temPermissaoUI("mapa_integrada")) {
+            return "INTEGRADA";
+        }
+        if (window.MODO_MAPA_ASSISTENCIAL_ATIVO === "EXECUTIVO" && temPermissaoUI("mapa_executivo")) {
+            return "EXECUTIVO";
+        }
+        return temPermissaoUI("mapa_executivo") ? "EXECUTIVO" : "INTEGRADA";
+    }
+
+    function _isModoIntegradaAtivo() {
+        return _getModoMapaAtual() === "INTEGRADA";
+    }
+
+    function _sincronizarInterfaceModoMapa() {
+        const isInt = _isModoIntegradaAtivo();
+
+        const tituloEl = document.getElementById("mapa-titulo-principal");
+        if (tituloEl) {
+            tituloEl.innerText = isInt
+                ? "Integrada • Mapa Assistencial"
+                : "Mapa Assistencial • Monitoramento Executivo";
+        }
+
+        const pillsExec = document.getElementById("mapa-indice-pills-executivo");
+        const pillsInt = document.getElementById("mapa-indice-pills-integrada");
+        if (pillsExec) {
+            pillsExec.hidden = isInt;
+            pillsExec.style.display = isInt ? "none" : "flex";
+        }
+        if (pillsInt) {
+            pillsInt.hidden = !isInt;
+            pillsInt.style.display = isInt ? "flex" : "none";
+        }
+
+        const switcherWrap = document.getElementById("mapa-view-switcher-wrap");
+        if (switcherWrap) switcherWrap.style.display = isInt ? "none" : "flex";
+
+        const selInd = document.getElementById("mapa-filtro-indicador");
+        if (selInd) selInd.style.display = isInt ? "none" : "inline-block";
+
+        if (isInt) {
+            modoVisualizacaoMapa = "PREDIO";
+        }
+    }
+
+    const JUSTIFICATIVAS_INT_EMP = [
+        "Sobra de colaborador",
+        "Redução de ocupação",
+        "Remanejamento solicitado pela coordenação",
+        "Outro"
+    ];
+
+    const JUSTIFICATIVAS_INT_REC = [
+        "Ausência de colaborador",
+        "Licença médica de até 15 dias",
+        "Licença médica superior a 15 dias",
+        "Aumento da demanda do setor",
+        "Outro"
+    ];
 
     const PESO_ALERTA = {
         ALTO: 1,
@@ -16827,9 +18976,9 @@ body {
         const pctAlturaLeitos = Math.min(100, Math.max(14, Math.round((leitosCol / 10) * 100)));
 
         let indiceLeitos;
-        if (leitosCol > 7.0) {
+        if (leitosCol > 6.5) {
             indiceLeitos = { codigo: "ALTO", label: "Déficit", cor: "#ef4444", badgeCls: "crit", valorFmt: leitosColFmt, pctAltura: pctAlturaLeitos };
-        } else if (leitosCol > 6.5) {
+        } else if (leitosCol > 6.0) {
             indiceLeitos = { codigo: "MEDIO", label: "Sem sobra", cor: "#ea580c", badgeCls: "warn", valorFmt: leitosColFmt, pctAltura: pctAlturaLeitos };
         } else if (leitosCol >= 5.5) {
             indiceLeitos = { codigo: "ADEQUADO", label: "Adequado", cor: "#2563eb", badgeCls: "info", valorFmt: leitosColFmt, pctAltura: pctAlturaLeitos };
@@ -16888,10 +19037,9 @@ body {
             btn.style.opacity = esmaecido ? "0.55" : "1";
         });
 
-        const btnLimpar = document.getElementById("btn-limpar-filtro-indice");
-        if (btnLimpar) {
+        document.querySelectorAll(".btn-limpar-filtro-indice-js").forEach(btnLimpar => {
             btnLimpar.style.display = (filtroPillAtivo !== "TODOS") ? "inline-flex" : "none";
-        }
+        });
     }
 
     function toggleFiltroPillMapa(faixa) {
@@ -16907,7 +19055,7 @@ body {
     }
 
     function alternarModoVisualizacaoMapa(modo, btn) {
-        if (PERFIL_LOGADO !== "ROOT") {
+        if (_isModoIntegradaAtivo() || !temPermissaoUI("mapa_executivo")) {
             modoVisualizacaoMapa = "PREDIO";
             return;
         }
@@ -16933,6 +19081,8 @@ body {
         const container = document.getElementById("mapa-predios-container");
         if (!container) return;
 
+        _sincronizarInterfaceModoMapa();
+
         const inpData = document.getElementById("mapa-filtro-data");
         const selTurno = document.getElementById("mapa-filtro-turno");
         const params = new URLSearchParams();
@@ -16941,7 +19091,7 @@ body {
 
         container.innerHTML = '<div style="text-align:center; padding: 40px; color:#64748b;">Carregando dados assistenciais...</div>';
 
-        const endpointMapa = (PERFIL_LOGADO === "GESTOR")
+        const endpointMapa = _isModoIntegradaAtivo()
             ? "/api/gestor/mapa-integrado"
             : "/api/root/mapa-assistencial";
 
@@ -16983,7 +19133,7 @@ body {
             complexoSelecionadoMapa === "TODOS" || c.complexo === complexoSelecionadoMapa
         );
 
-        if (PERFIL_LOGADO === "ROOT" && modoVisualizacaoMapa === "MATRIZ") {
+        if (!_isModoIntegradaAtivo() && modoVisualizacaoMapa === "MATRIZ") {
             renderizarMatrizCriticidade(complexosDoEscopo);
         } else {
             renderizarPredioMapa(complexosDoEscopo);
@@ -17012,7 +19162,7 @@ body {
 
         if (filtroPillAtivo !== "TODOS") {
             if (!u.programado) return false;
-            if (PERFIL_LOGADO === "ROOT") {
+            if (!_isModoIntegradaAtivo()) {
                 return avaliacao.riscoPac.codigo === filtroPillAtivo;
             }
             return avaliacao.indiceLeitos.codigo === filtroPillAtivo;
@@ -17198,7 +19348,7 @@ body {
         if (!container || !mapaAssistencialData) return;
 
         const termo = (document.getElementById("mapa-filtro-busca")?.value || "").toLowerCase().trim();
-        const isGestor = (PERFIL_LOGADO === "GESTOR");
+        const isIntegrada = _isModoIntegradaAtivo();
         unidadesMapaIndex.clear();
 
         if (!complexosFiltrados.length) {
@@ -17228,7 +19378,7 @@ body {
                             ? `<div class="room-conduta-badge" title="${_escaparHtmlMapa(ca.resumo_completo)}">✓ Conduta Aplicada: <strong>${_escaparHtmlMapa(ca.conduta_label)}</strong></div>`
                             : "";
 
-                        if (isGestor) {
+                        if (isIntegrada) {
                             const badgeGestor = u.programado
                                 ? `${il.valorFmt} leitos/col • ${il.label}`
                                 : "Pendente";
@@ -17324,7 +19474,7 @@ body {
                     ? "is-terreo"
                     : (andar.andar_cod === "SUBSOLO" ? "is-subsolo" : "");
 
-                const totalSubAndar = isGestor
+                const totalSubAndar = isIntegrada
                     ? `${(andar.blocos || []).reduce((acc, b) => acc + (b.unidades || []).filter(u => _unidadePassaFiltros(u, avaliarIndicadoresUnidade(u), termo)).length, 0)} unid.`
                     : `${(andar.blocos || []).reduce((acc, b) => acc + (b.unidades || []).filter(u => _unidadePassaFiltros(u, avaliarIndicadoresUnidade(u), termo)).reduce((s, u) => s + (u.pacientes_internados || 0), 0), 0)} pac.`;
 
@@ -17363,7 +19513,7 @@ body {
         if (!u) return;
 
         unidadeModalAtual = u;
-        const isGestor = (PERFIL_LOGADO === "GESTOR");
+        const isIntegrada = _isModoIntegradaAtivo();
         const av = u.avaliacao || avaliarIndicadoresUnidade(u);
         const il = av.indiceLeitos;
         const rp = av.riscoPac;
@@ -17373,6 +19523,41 @@ body {
         document.getElementById("mu-titulo").innerText = u.nome_unidade;
         document.getElementById("mu-subtitulo").innerText =
             `${u.bloco_label} • ${mapaAssistencialData.data_br} (${mapaAssistencialData.turno})`;
+
+        const qtdAltas = Number(u.qtd_altas || 0);
+        const qtdLeitosCedidos = Number(u.qtd_leitos_cedidos || 0);
+        const qtdLeitosRegulados = Number(u.qtd_leitos_regulados || 0);
+
+        const blocoCensoNirHtml = `
+            <div style="margin-bottom:14px; background:#f8fafc; border:1px solid #dbe4f0; border-radius:12px; padding:11px 13px;">
+                <div style="font-size:0.72rem; font-weight:800; color:#475569; text-transform:uppercase; letter-spacing:0.04em; margin-bottom:8px;">
+                    Movimentação Censo MV • Alta Médica &amp; Regulação NIR
+                </div>
+                <div style="display:grid; grid-template-columns: repeat(3, 1fr); gap:8px;">
+                    <div style="background:#ffffff; border:1px solid #cbd5e1; border-radius:10px; padding:8px 10px;">
+                        <div style="font-size:0.68rem; font-weight:700; color:#64748b; text-transform:uppercase;">Qtd. Altas (Médica)</div>
+                        <div style="font-size:1.1rem; font-weight:800; color:#059669; margin-top:2px;">${qtdAltas}</div>
+                    </div>
+                    <div style="background:#ffffff; border:1px solid #cbd5e1; border-radius:10px; padding:8px 10px;">
+                        <div style="font-size:0.68rem; font-weight:700; color:#64748b; text-transform:uppercase;">Leitos Cedidos (NIR)</div>
+                        <div style="font-size:1.1rem; font-weight:800; color:#1d4ed8; margin-top:2px;">${qtdLeitosCedidos}</div>
+                    </div>
+                    <div style="background:#ffffff; border:1px solid #cbd5e1; border-radius:10px; padding:8px 10px;">
+                        <div style="font-size:0.68rem; font-weight:700; color:#64748b; text-transform:uppercase;">Leitos Regulados (NIR)</div>
+                        <div style="font-size:1.1rem; font-weight:800; color:#d97706; margin-top:2px;">${qtdLeitosRegulados}</div>
+                    </div>
+                </div>
+            </div>
+        `;
+
+        const remsHtml = (u.remanejamentos && u.remanejamentos.length)
+            ? u.remanejamentos.map(r => `
+                <div style="display:flex; justify-content:space-between; align-items:center; padding:7px 10px; border-radius:8px; background:#f8fafc; border:1px solid #e2e8f0; font-size:0.8rem;">
+                    <span><strong>${r.tipo === "EMPRESTIMO" ? "Emprestou para" : "Recebeu de"}:</strong> ${_escaparHtmlMapa(r.unidade_contraparte)}</span>
+                    <span class="status-pill ${r.tipo === "EMPRESTIMO" ? "pill-pendente" : "pill-analisada"}">${r.quantidade} colab.</span>
+                </div>
+            `).join("")
+            : '<div style="font-size:0.8rem; color:#64748b;">Sem remanejamentos registrados neste turno.</div>';
 
         const listaRegistrosHtml = listaOcorr.length
             ? `<div style="margin-top:12px; display:flex; flex-direction:column; gap:8px;">
@@ -17409,27 +19594,23 @@ body {
         const body = document.getElementById("mu-conteudo");
         if (!u.programado) {
             body.innerHTML = `
-                <div style="background:#fffbeb; border:1px solid #fde68a; border-radius:12px; padding:16px; color:#92400e; font-size:0.86rem; line-height:1.5;">
+                <div style="background:#fffbeb; border:1px solid #fde68a; border-radius:12px; padding:16px; color:#92400e; font-size:0.86rem; line-height:1.5; margin-bottom:12px;">
                     <strong>Programação Assistencial ainda não lançada para este turno.</strong>
-                    ${isGestor ? "" : `<br>Pacientes internados no Censo MV atual: <strong>${u.internados_censo_atual}</strong>.`}
+                    ${isIntegrada ? "<br>Você pode registrar empréstimo ou recebimento de colaborador acima; o saldo será pré-carregado no relatório da unidade." : `<br>Pacientes internados no Censo MV atual: <strong>${u.internados_censo_atual}</strong>.`}
+                </div>
+                ${blocoCensoNirHtml}
+                <div style="margin-bottom:12px;">
+                    <div style="font-size:0.78rem; font-weight:800; color:#334155; margin-bottom:6px; text-transform:uppercase;">Remanejamentos no Turno</div>
+                    <div style="display:flex; flex-direction:column; gap:6px;">${remsHtml}</div>
                 </div>
                 ${listaRegistrosHtml}
             `;
         } else {
-            const remsHtml = (u.remanejamentos && u.remanejamentos.length)
-                ? u.remanejamentos.map(r => `
-                    <div style="display:flex; justify-content:space-between; align-items:center; padding:7px 10px; border-radius:8px; background:#f8fafc; border:1px solid #e2e8f0; font-size:0.8rem;">
-                        <span><strong>${r.tipo === "EMPRESTIMO" ? "Emprestou para" : "Recebeu de"}:</strong> ${_escaparHtmlMapa(r.unidade_contraparte)}</span>
-                        <span class="status-pill ${r.tipo === "EMPRESTIMO" ? "pill-pendente" : "pill-analisada"}">${r.quantidade} colab.</span>
-                    </div>
-                `).join("")
-                : '<div style="font-size:0.8rem; color:#64748b;">Sem remanejamentos registrados neste turno.</div>';
-
-            const badgeTopoModal = isGestor
+            const badgeTopoModal = isIntegrada
                 ? `<span class="room-badge ${il.badgeCls}" style="font-size:0.74rem; padding:4px 10px;">${_escaparHtmlMapa(il.label.toUpperCase())} (${il.valorFmt} leitos/colab)</span>`
                 : `<span class="room-badge ${rp.badgeCls}" style="font-size:0.74rem; padding:4px 10px;">${_escaparHtmlMapa(rp.label.toUpperCase())} (${u.pacientes_por_colaborador} pac/colab)</span>`;
 
-            const gridMetricasModal = isGestor
+            const gridMetricasModal = isIntegrada
                 ? `
                     <div class="detalhe-grid" style="margin-bottom:14px;">
                         <div class="detalhe-item"><div class="detalhe-item-label">Leitos Físicos / Bloq.</div><div class="detalhe-item-val">${u.leitos_fisicos} / ${u.leitos_bloqueados}</div></div>
@@ -17457,6 +19638,8 @@ body {
 
                 ${gridMetricasModal}
 
+                ${blocoCensoNirHtml}
+
                 <div style="margin-bottom:12px;">
                     <div style="font-size:0.78rem; font-weight:800; color:#334155; margin-bottom:6px; text-transform:uppercase;">Remanejamentos no Turno</div>
                     <div style="display:flex; flex-direction:column; gap:6px;">${remsHtml}</div>
@@ -17475,6 +19658,121 @@ body {
         document.getElementById("modal-detalhe-unidade-mapa").style.display = "none";
     }
 
+    function abrirModalRemanejamentoIntegrada() {
+        if (!temPermissaoUI("mapa_integrada") || !unidadeModalAtual || !mapaAssistencialData) return;
+
+        const form = document.getElementById("form-remanejamento-integrada");
+        if (form) form.reset();
+
+        document.getElementById("rem-int-subtitulo").innerText =
+            `${unidadeModalAtual.nome_unidade} • ${mapaAssistencialData.data_br} (${mapaAssistencialData.turno})`;
+
+        const selUnidades = document.getElementById("rem-int-contraparte");
+        const todas = (mapaAssistencialData.todas_unidades_nomes || Array.from(unidadesMapaIndex.keys()))
+            .filter(nome => nome !== unidadeModalAtual.nome_unidade)
+            .sort((a, b) => a.localeCompare(b));
+
+        selUnidades.innerHTML = '<option value="">Selecione a unidade...</option>' +
+            todas.map(n => `<option value="${_escaparHtmlMapa(n)}">${_escaparHtmlMapa(n)}</option>`).join("");
+
+        aoMudarTipoRemanejamentoIntegrada();
+        document.getElementById("modal-remanejamento-integrada").style.display = "flex";
+    }
+
+    function fecharModalRemanejamentoIntegrada() {
+        const modal = document.getElementById("modal-remanejamento-integrada");
+        if (modal) modal.style.display = "none";
+    }
+
+    function aoMudarTipoRemanejamentoIntegrada() {
+        const tipo = document.querySelector('input[name="rem_int_tipo"]:checked')?.value || "EMPRESTIMO";
+        const isEmp = tipo === "EMPRESTIMO";
+
+        const lblContra = document.getElementById("lbl-rem-int-contraparte");
+        if (lblContra) {
+            lblContra.innerText = isEmp
+                ? "Unidade de Destino (quem recebe) *"
+                : "Unidade de Origem (quem empresta) *";
+        }
+
+        const selJust = document.getElementById("rem-int-justificativa-sel");
+        if (selJust) {
+            const lista = isEmp ? JUSTIFICATIVAS_INT_EMP : JUSTIFICATIVAS_INT_REC;
+            selJust.innerHTML = lista.map(j => `<option value="${_escaparHtmlMapa(j)}">${_escaparHtmlMapa(j)}</option>`).join("");
+        }
+        aoMudarJustificativaRemIntegrada();
+    }
+
+    function aoMudarJustificativaRemIntegrada() {
+        const val = document.getElementById("rem-int-justificativa-sel")?.value || "";
+        const wrapOutro = document.getElementById("rem-int-outro-wrap");
+        if (wrapOutro) {
+            wrapOutro.style.display = (val === "Outro") ? "block" : "none";
+        }
+    }
+
+    async function salvarRemanejamentoIntegrada(e) {
+        e.preventDefault();
+        if (!temPermissaoUI("mapa_integrada") || !unidadeModalAtual || !mapaAssistencialData) return;
+
+        const tipo = document.querySelector('input[name="rem_int_tipo"]:checked')?.value || "EMPRESTIMO";
+        const qtd = parseInt(document.getElementById("rem-int-qtd")?.value || "0", 10);
+        const contraparte = (document.getElementById("rem-int-contraparte")?.value || "").trim();
+        const justSel = (document.getElementById("rem-int-justificativa-sel")?.value || "").trim();
+        const justOutro = (document.getElementById("rem-int-justificativa-outro")?.value || "").trim();
+
+        if (!contraparte) {
+            mostrarToast("Selecione a unidade contraparte.", true);
+            return;
+        }
+        if (qtd < 1 || qtd > 15) {
+            mostrarToast("Informe uma quantidade entre 1 e 15 colaboradores.", true);
+            return;
+        }
+
+        let justificativaFinal = justSel;
+        if (justSel === "Outro") {
+            if (justOutro.length < 5) {
+                mostrarToast("Descreva o motivo com pelo menos 5 caracteres.", true);
+                return;
+            }
+            justificativaFinal = `Outro: ${justOutro}`;
+        }
+
+        const btn = document.getElementById("btn-salvar-rem-integrada");
+        btn.disabled = true;
+        btn.innerText = "Salvando...";
+
+        try {
+            const res = await fetch("/api/gestor/mapa-integrado/remanejamento", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    nome_unidade: unidadeModalAtual.nome_unidade,
+                    data_programacao: mapaAssistencialData.data_iso,
+                    turno: mapaAssistencialData.turno,
+                    tipo,
+                    quantidade: qtd,
+                    unidade_contraparte: contraparte,
+                    justificativa: justificativaFinal,
+                }),
+            });
+            const d = await res.json();
+            mostrarToast(d.mensagem, !d.sucesso);
+            if (d.sucesso) {
+                const nomeUnidadeSalva = unidadeModalAtual.nome_unidade;
+                fecharModalRemanejamentoIntegrada();
+                await carregarMapaAssistencial();
+                abrirDetalheUnidadeMapa(nomeUnidadeSalva);
+            }
+        } catch (err) {
+            mostrarToast("Erro ao registrar movimentação.", true);
+        } finally {
+            btn.disabled = false;
+            btn.innerText = "Confirmar Movimentação";
+        }
+    }
+
     function aoMudarCategoriaOcorrenciaMapa() {
         const cat = document.querySelector('input[name="ro_categoria_tipo"]:checked')?.value || "";
         const blAssist = document.getElementById("ro-bloco-assistencial");
@@ -17484,7 +19782,7 @@ body {
     }
 
     async function abrirModalRegistroOcorrenciaMapa() {
-        if (PERFIL_LOGADO !== "ROOT" || !unidadeModalAtual || !mapaAssistencialData) return;
+        if (!temPermissaoUI("mapa_registrar_ocorrencia") || !unidadeModalAtual || !mapaAssistencialData) return;
 
         document.getElementById("form-registro-ocorrencia-mapa").reset();
         document.getElementById("ro-subtitulo").innerText =
@@ -17603,7 +19901,7 @@ body {
 
     async function salvarRegistroOcorrenciaMapa(e) {
         e.preventDefault();
-        if (PERFIL_LOGADO !== "ROOT" || !unidadeModalAtual || !mapaAssistencialData) return;
+        if (!temPermissaoUI("mapa_registrar_ocorrencia") || !unidadeModalAtual || !mapaAssistencialData) return;
 
         const categoria = document.querySelector('input[name="ro_categoria_tipo"]:checked')?.value || "";
         if (!categoria) {
@@ -18054,6 +20352,7 @@ body {
 <section id="aba-programacao" class="tab-content">
     <div class="prog-wrapper">
 
+        {% if tem_perm('prog_gerar_relatorio') %}
         <div id="view-prog-gerar" class="prog-card-main">
             <div class="prog-header">
                 <div class="prog-header-left">
@@ -18076,6 +20375,7 @@ body {
                         <span id="lbl-prog-censo-sync">Censo: carregando...</span>
                     </span>
 
+                    {% if tem_perm('prog_consultar_relatorios') %}
                     <button type="button" class="btn btn-outline" onclick="alternarVisaoProgramacao('CONSULTAR')">
                         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
                             <circle cx="11" cy="11" r="8"></circle>
@@ -18083,6 +20383,7 @@ body {
                         </svg>
                         <span>Consultar Relatórios</span>
                     </button>
+                    {% endif %}
                 </div>
             </div>
 
@@ -18198,7 +20499,7 @@ body {
                             </div>
                         </div>
 
-                        <div class="prog-grid-2-step2">
+                        <div id="box-aux-6h-diurno" class="prog-grid-2-step2">
                             <div class="prog-field">
                                 <label for="prog-aux-6h-manha">Aux/Téc. Enfermagem — 6h Manhã</label>
                                 <input
@@ -18606,11 +20907,11 @@ body {
                                     <span style="display:block; font-size:0.68rem; font-weight:700; color:#64748b; text-transform:uppercase;">Plantão 12h</span>
                                     <strong id="stat-prog-12h-val" style="font-size:0.95rem; font-weight:800; color:#0f172a;">0 colab.</strong>
                                 </div>
-                                <div style="background:#f1f5f9; border:1px solid #e2e8f0; border-radius:10px; padding:7px 12px; text-align:center; min-width:102px;">
+                                <div id="card-resumo-6hm" style="background:#f1f5f9; border:1px solid #e2e8f0; border-radius:10px; padding:7px 12px; text-align:center; min-width:102px;">
                                     <span style="display:block; font-size:0.68rem; font-weight:700; color:#64748b; text-transform:uppercase;">6h Manhã</span>
                                     <strong id="stat-prog-6hm-val" style="font-size:0.95rem; font-weight:800; color:#0f172a;">0 colab.</strong>
                                 </div>
-                                <div style="background:#f1f5f9; border:1px solid #e2e8f0; border-radius:10px; padding:7px 12px; text-align:center; min-width:102px;">
+                                <div id="card-resumo-6ht" style="background:#f1f5f9; border:1px solid #e2e8f0; border-radius:10px; padding:7px 12px; text-align:center; min-width:102px;">
                                     <span style="display:block; font-size:0.68rem; font-weight:700; color:#64748b; text-transform:uppercase;">6h Tarde</span>
                                     <strong id="stat-prog-6ht-val" style="font-size:0.95rem; font-weight:800; color:#0f172a;">0 colab.</strong>
                                 </div>
@@ -18722,8 +21023,10 @@ body {
             </div>
 
         </div>
+        {% endif %}
 
-        <div id="view-prog-consultar" class="prog-card-main" style="display:none;">
+        {% if tem_perm('prog_consultar_relatorios') %}
+        <div id="view-prog-consultar" class="prog-card-main" {% if tem_perm('prog_gerar_relatorio') %}hidden{% endif %}>
             <div class="prog-header">
                 <div class="prog-header-left">
                     <div class="prog-header-icon">
@@ -18760,9 +21063,11 @@ body {
                         placeholder="Filtrar data ou unidade..."
                         oninput="filtrarBentoRelatoriosProg()"
                     >
+                    {% if tem_perm('prog_gerar_relatorio') %}
                     <button type="button" class="btn btn-primary" onclick="alternarVisaoProgramacao('GERAR')">
                         + Novo Relatório
                     </button>
+                    {% endif %}
                 </div>
             </div>
 
@@ -18772,6 +21077,7 @@ body {
                 </div>
             </div>
         </div>
+        {% endif %}
 
     </div>
 </section>
@@ -18784,7 +21090,9 @@ body {
                 <div class="modal-info" id="det-rel-subtitulo">--</div>
             </div>
             <div style="display:flex; gap:8px;">
+                {% if tem_perm('prog_gerar_relatorio') %}
                 <button type="button" class="btn btn-outline btn-sm" id="btn-det-rel-editar">Editar no Formulário</button>
+                {% endif %}
                 <button type="button" class="btn btn-secondary btn-sm" onclick="fecharModalDetalheRelatorioProg()">Fechar</button>
             </div>
         </div>
@@ -18873,8 +21181,31 @@ body {
         return Number(valor || 0).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     }
 
+    function aplicarVisibilidadeTurnoNoturno() {
+        const isNoturno = progTurnoAtual === "NOTURNO";
+        const box6h = document.getElementById("box-aux-6h-diurno");
+        const inp6m = document.getElementById("prog-aux-6h-manha");
+        const inp6t = document.getElementById("prog-aux-6h-tarde");
+
+        if (box6h) {
+            box6h.style.display = isNoturno ? "none" : "grid";
+        }
+        if (isNoturno) {
+            if (inp6m) inp6m.value = "0";
+            if (inp6t) inp6t.value = "0";
+        }
+
+        const cardRes6m = document.getElementById("card-resumo-6hm");
+        const cardRes6t = document.getElementById("card-resumo-6ht");
+        if (cardRes6m) cardRes6m.style.display = isNoturno ? "none" : "block";
+        if (cardRes6t) cardRes6t.style.display = isNoturno ? "none" : "block";
+    }
+
     function obterTotalAuxiliaresStep2() {
         const v12 = Math.max(0, parseInt(document.getElementById("prog-aux-12h")?.value || "0", 10));
+        if (progTurnoAtual === "NOTURNO") {
+            return v12;
+        }
         const v6m = Math.max(0, parseInt(document.getElementById("prog-aux-6h-manha")?.value || "0", 10));
         const v6t = Math.max(0, parseInt(document.getElementById("prog-aux-6h-tarde")?.value || "0", 10));
         return v12 + v6m + v6t;
@@ -19501,21 +21832,33 @@ body {
         const viewGerar = document.getElementById("view-prog-gerar");
         const viewConsultar = document.getElementById("view-prog-consultar");
 
-        if (modo === "CONSULTAR") {
-            viewGerar.style.display = "none";
+        const podeGerar = Boolean(viewGerar);
+        const podeConsultar = Boolean(viewConsultar);
+
+        if (modo === "CONSULTAR" && podeConsultar) {
+            if (viewGerar) viewGerar.style.display = "none";
+            viewConsultar.hidden = false;
             viewConsultar.style.display = "block";
             _ultimoHashBentoProg = "";
             await carregarBentoRelatoriosProg(false);
-        } else {
-            viewConsultar.style.display = "none";
+        } else if (podeGerar) {
+            if (viewConsultar) {
+                viewConsultar.hidden = true;
+                viewConsultar.style.display = "none";
+            }
             viewGerar.style.display = "block";
             resetarWizardProgramacao();
             await carregarContextoProgramacao(true);
+        } else if (podeConsultar) {
+            viewConsultar.hidden = false;
+            viewConsultar.style.display = "block";
+            _ultimoHashBentoProg = "";
+            await carregarBentoRelatoriosProg(false);
         }
     }
 
     async function inicializarProgramacaoAssistencial() {
-        await alternarVisaoProgramacao("GERAR");
+        await alternarVisaoProgramacao(temPermissaoUI("prog_gerar_relatorio") ? "GERAR" : "CONSULTAR");
     }
 
     function limparCamposFormularioProgramacao() {
@@ -19534,6 +21877,8 @@ body {
             const el = document.getElementById(id);
             if (el) el.value = "0";
         });
+
+        aplicarVisibilidadeTurnoNoturno();
 
         const inpQtdNovos = document.getElementById("prog-qtd-colab-novos");
         if (inpQtdNovos) inpQtdNovos.value = "1";
@@ -19620,7 +21965,7 @@ body {
             }
             if (qtdProg < 1) {
                 marcarErroCampo(inp12);
-                mostrarToast("Informe a quantidade de Aux/Téc. Enfermagem (12h ou 6h).", true);
+                mostrarToast("Informe a quantidade de Aux/Téc. Enfermagem.", true);
                 return false;
             }
             if (leitosFisicos < 1) {
@@ -19697,6 +22042,8 @@ body {
         const barraFill = document.getElementById("barra-prog-step-fill");
         if (barraFill) barraFill.style.width = `${meta.pct}%`;
 
+        aplicarVisibilidadeTurnoNoturno();
+
         if (destino === 3) {
             irParaSubstep3(1);
         } else if (destino === 4) {
@@ -19718,6 +22065,8 @@ body {
         _setTextSafe("resumo-unidade-nome", unidade);
         _setTextSafe("resumo-data-turno", `${dataBr} • ${progTurnoAtual || "--"}`);
         _setTextSafe("resumo-enfermeiros-nomes", enfTexto);
+
+        aplicarVisibilidadeTurnoNoturno();
 
         const boxNovos = document.getElementById("resumo-box-novos");
         const cardsNovosEl = document.getElementById("resumo-novos-cards");
@@ -19781,6 +22130,9 @@ body {
         document.getElementById("btn-turno-pendente")?.classList.toggle("active", progTurnoAtual === "");
         document.getElementById("btn-turno-diurno")?.classList.toggle("active", progTurnoAtual === "DIURNO");
         document.getElementById("btn-turno-noturno")?.classList.toggle("active", progTurnoAtual === "NOTURNO");
+
+        aplicarVisibilidadeTurnoNoturno();
+        atualizarTotalAuxiliaresStep2();
 
         if (recarregarContexto && (progTurnoAtual === "DIURNO" || progTurnoAtual === "NOTURNO")) {
             carregarContextoProgramacao();
@@ -19978,8 +22330,9 @@ body {
                 renderizarEnfermeirosSelecionados();
 
                 document.getElementById("prog-aux-12h").value = pe.eh_rascunho ? "" : (pe.qtd_aux_12h ?? pe.qtd_colaboradores_programados);
-                document.getElementById("prog-aux-6h-manha").value = pe.qtd_aux_6h_manha ?? 0;
-                document.getElementById("prog-aux-6h-tarde").value = pe.qtd_aux_6h_tarde ?? 0;
+                document.getElementById("prog-aux-6h-manha").value = progTurnoAtual === "NOTURNO" ? 0 : (pe.qtd_aux_6h_manha ?? 0);
+                document.getElementById("prog-aux-6h-tarde").value = progTurnoAtual === "NOTURNO" ? 0 : (pe.qtd_aux_6h_tarde ?? 0);
+                aplicarVisibilidadeTurnoNoturno();
                 atualizarTotalAuxiliaresStep2();
 
                 const radioNovos = document.querySelector(`input[name="prog_tem_novos"][value="${pe.tem_colaboradores_novos ? "1" : "0"}"]`);
@@ -20056,6 +22409,7 @@ body {
                 if (bannerEdicao) bannerEdicao.style.display = "none";
             }
 
+            aplicarVisibilidadeTurnoNoturno();
             renderizarListaRemanejamentos();
             recalcularIndicadoresProgramacao();
             if (progStepAtual === 4) atualizarResumoCabecalhoStep4();
@@ -20121,9 +22475,10 @@ body {
     }
 
     function recalcularIndicadoresProgramacao() {
+        const isNoturno = progTurnoAtual === "NOTURNO";
         const qtd12h = Math.max(0, parseInt(document.getElementById("prog-aux-12h")?.value || "0", 10));
-        const qtd6m = Math.max(0, parseInt(document.getElementById("prog-aux-6h-manha")?.value || "0", 10));
-        const qtd6t = Math.max(0, parseInt(document.getElementById("prog-aux-6h-tarde")?.value || "0", 10));
+        const qtd6m = isNoturno ? 0 : Math.max(0, parseInt(document.getElementById("prog-aux-6h-manha")?.value || "0", 10));
+        const qtd6t = isNoturno ? 0 : Math.max(0, parseInt(document.getElementById("prog-aux-6h-tarde")?.value || "0", 10));
         const qtdProg = qtd12h + qtd6m + qtd6t;
 
         const leitosFisicos = Math.max(0, parseInt(document.getElementById("prog-leitos-fisicos")?.value || "0", 10));
@@ -20183,12 +22538,14 @@ body {
     }
 
     async function salvarProgramacaoAssistencial() {
+        if (!temPermissaoUI("prog_gerar_relatorio")) return;
         const nomeUnidade = document.getElementById("prog-select-unidade")?.value || "";
         const dataProg = document.getElementById("prog-data")?.value || "";
         const turnoSalvar = (progTurnoAtual || "").trim().toUpperCase();
+        const isNoturno = turnoSalvar === "NOTURNO";
         const qtd12h = Math.max(0, parseInt(document.getElementById("prog-aux-12h")?.value || "0", 10));
-        const qtd6m = Math.max(0, parseInt(document.getElementById("prog-aux-6h-manha")?.value || "0", 10));
-        const qtd6t = Math.max(0, parseInt(document.getElementById("prog-aux-6h-tarde")?.value || "0", 10));
+        const qtd6m = isNoturno ? 0 : Math.max(0, parseInt(document.getElementById("prog-aux-6h-manha")?.value || "0", 10));
+        const qtd6t = isNoturno ? 0 : Math.max(0, parseInt(document.getElementById("prog-aux-6h-tarde")?.value || "0", 10));
         const qtdProg = qtd12h + qtd6m + qtd6t;
         const leitosFisicos = parseInt(document.getElementById("prog-leitos-fisicos")?.value || "0", 10);
         const leitosBloq = parseInt(document.getElementById("prog-leitos-bloqueados")?.value || "0", 10);
@@ -20264,7 +22621,11 @@ body {
                 limparCamposFormularioProgramacao();
                 const filtroTurno = document.getElementById("filtro-bento-turno");
                 if (filtroTurno) filtroTurno.value = "TODOS";
-                await alternarVisaoProgramacao("CONSULTAR");
+                if (temPermissaoUI("prog_consultar_relatorios")) {
+                    await alternarVisaoProgramacao("CONSULTAR");
+                } else {
+                    resetarWizardProgramacao();
+                }
             }
         } catch (err) {
             mostrarToast("Erro ao salvar relatório.", true);
@@ -20509,6 +22870,7 @@ body {
         if (!r) return;
 
         const turnoNorm = (r.turno || "DIURNO").trim().toUpperCase();
+        const isNoturno = turnoNorm === "NOTURNO";
         _setTextSafe("det-rel-titulo", `${r.nome_unidade} • ${r.data_br} (${turnoNorm})`);
         _setTextSafe("det-rel-subtitulo", `Registrado por ${r.gestor_nome} • Atualizado em ${r.atualizado_em}`);
 
@@ -20644,6 +23006,12 @@ body {
                </div>`
             : "";
 
+        const badgesEscalaHtml = isNoturno
+            ? `<span style="background:#f1f5f9; border:1px solid #e2e8f0; border-radius:8px; padding:5px 10px; font-size:0.78rem; font-weight:700; color:#0f172a;">Plantão 12h: <strong>${r.qtd_aux_12h || 0}</strong></span>`
+            : `<span style="background:#f1f5f9; border:1px solid #e2e8f0; border-radius:8px; padding:5px 10px; font-size:0.78rem; font-weight:700; color:#0f172a;">Plantão 12h: <strong>${r.qtd_aux_12h || 0}</strong></span>
+               <span style="background:#f1f5f9; border:1px solid #e2e8f0; border-radius:8px; padding:5px 10px; font-size:0.78rem; font-weight:700; color:#0f172a;">6h Manhã: <strong>${r.qtd_aux_6h_manha || 0}</strong></span>
+               <span style="background:#f1f5f9; border:1px solid #e2e8f0; border-radius:8px; padding:5px 10px; font-size:0.78rem; font-weight:700; color:#0f172a;">6h Tarde: <strong>${r.qtd_aux_6h_tarde || 0}</strong></span>`;
+
         document.getElementById("det-rel-conteudo").innerHTML = `
             <div style="display:flex; flex-direction:column; gap:16px;">
                 <div style="background:#f0fdf4; border:1px solid #bbf7d0; border-radius:14px; padding:12px 16px;">
@@ -20661,9 +23029,7 @@ body {
                             <strong style="display:block; font-size:1.5rem; font-weight:800; color:#0f172a;">${r.qtd_programados} colab.</strong>
                         </div>
                         <div style="display:flex; gap:8px; flex-wrap:wrap;">
-                            <span style="background:#f1f5f9; border:1px solid #e2e8f0; border-radius:8px; padding:5px 10px; font-size:0.78rem; font-weight:700; color:#0f172a;">Plantão 12h: <strong>${r.qtd_aux_12h || 0}</strong></span>
-                            <span style="background:#f1f5f9; border:1px solid #e2e8f0; border-radius:8px; padding:5px 10px; font-size:0.78rem; font-weight:700; color:#0f172a;">6h Manhã: <strong>${r.qtd_aux_6h_manha || 0}</strong></span>
-                            <span style="background:#f1f5f9; border:1px solid #e2e8f0; border-radius:8px; padding:5px 10px; font-size:0.78rem; font-weight:700; color:#0f172a;">6h Tarde: <strong>${r.qtd_aux_6h_tarde || 0}</strong></span>
+                            ${badgesEscalaHtml}
                         </div>
                     </div>
 
@@ -20747,16 +23113,19 @@ body {
             </div>
         `;
 
-        document.getElementById("btn-det-rel-editar").onclick = async () => {
-            fecharModalDetalheRelatorioProg();
-            await alternarVisaoProgramacao("GERAR");
-            document.getElementById("prog-filtro-unidade").value = "";
-            filtrarSelectUnidadesProg();
-            document.getElementById("prog-select-unidade").value = r.nome_unidade;
-            document.getElementById("prog-data").value = r.data_iso;
-            selecionarTurnoProgramacao(turnoNorm);
-            irParaStepProgramacao(1, true);
-        };
+        const btnEditar = document.getElementById("btn-det-rel-editar");
+        if (btnEditar) {
+            btnEditar.onclick = async () => {
+                fecharModalDetalheRelatorioProg();
+                await alternarVisaoProgramacao("GERAR");
+                document.getElementById("prog-filtro-unidade").value = "";
+                filtrarSelectUnidadesProg();
+                document.getElementById("prog-select-unidade").value = r.nome_unidade;
+                document.getElementById("prog-data").value = r.data_iso;
+                selecionarTurnoProgramacao(turnoNorm);
+                irParaStepProgramacao(1, true);
+            };
+        }
 
         document.getElementById("modal-detalhe-relatorio-prog").style.display = "flex";
     }
@@ -20772,7 +23141,7 @@ body {
             const viewConsultar = document.getElementById("view-prog-consultar");
             const modalDetalhe = document.getElementById("modal-detalhe-relatorio-prog");
             const abaAtiva = abaProg && abaProg.classList.contains("active");
-            const consultaVisivel = viewConsultar && viewConsultar.style.display !== "none";
+            const consultaVisivel = viewConsultar && !viewConsultar.hidden && viewConsultar.style.display !== "none";
             const modalFechado = !modalDetalhe || modalDetalhe.style.display !== "flex";
 
             if (abaAtiva && consultaVisivel && modalFechado) {
@@ -20961,13 +23330,29 @@ body {
 
     async function _garantirUnidadesCCOrigemSolHE() {
         if (_unidadesCCOrigemCache.length > 0) return _unidadesCCOrigemCache;
+
         try {
-            const res = await fetch("/api/root/mapa-assistencial", { cache: "no-store" });
+            const res = await fetch("/api/mapa-assistencial/agrupamentos", { cache: "no-store" });
             if (res.ok) {
                 const d = await res.json();
-                if (d.sucesso && Array.isArray(d.unidades) && d.unidades.length) {
-                    _unidadesCCOrigemCache = d.unidades
-                        .map(u => String(u.nome_unidade || "").trim())
+                if (d.sucesso && Array.isArray(d.todas_unidades) && d.todas_unidades.length) {
+                    _unidadesCCOrigemCache = d.todas_unidades
+                        .map(nome => String(nome || "").trim())
+                        .filter(Boolean)
+                        .sort((a, b) => a.localeCompare(b, "pt-BR"));
+                    return _unidadesCCOrigemCache;
+                }
+            }
+        } catch (_) {}
+
+        try {
+            const resMapa = await fetch("/api/root/mapa-assistencial", { cache: "no-store" });
+            if (resMapa.ok) {
+                const dM = await resMapa.json();
+                const listaMapa = dM.todas_unidades_nomes || (dM.unidades || []).map(u => u.nome_unidade);
+                if (dM.sucesso && Array.isArray(listaMapa) && listaMapa.length) {
+                    _unidadesCCOrigemCache = listaMapa
+                        .map(nome => String(nome || "").trim())
                         .filter(Boolean)
                         .sort((a, b) => a.localeCompare(b, "pt-BR"));
                     return _unidadesCCOrigemCache;
@@ -21318,13 +23703,16 @@ body {
 
             if (abaSol && abaSol.classList.contains("active") && !modalAberto) {
                 carregarSolicitacoesHoraExtraRoot(true);
-            } else if (typeof carregarMetricasRoot === "function") {
-                carregarMetricasRoot();
+            } else if (!modalAberto && typeof temPermissaoUI === "function" && temPermissaoUI("solicitacoes_he_aprovar")) {
+                carregarSolicitacoesHoraExtraRoot(true);
             }
         }, 10000);
     }
 
     document.addEventListener("DOMContentLoaded", () => {
+        if (typeof temPermissaoUI === "function" && temPermissaoUI("solicitacoes_he_aprovar")) {
+            carregarSolicitacoesHoraExtraRoot(true);
+        }
         iniciarPollingTempoRealSolHE();
     });
 </script>
@@ -21353,13 +23741,13 @@ body {
 <section id="aba-faltas" class="tab-content active">
     <div class="panel">
         <div class="panel-header">
-            <h2 class="panel-title" id="titulo-aba-faltas">{{ 'Visão Global por Gestor' if perfil == 'ROOT' else 'Análise de Faltas' }}</h2>
+            <h2 class="panel-title" id="titulo-aba-faltas">{{ 'Visão Global por Gestor' if tem_perm('faltas_visao_global') else 'Análise de Faltas' }}</h2>
             <div class="filters-row">
                 <button type="button" class="btn btn-primary" onclick="carregarFaltas()">Atualizar</button>
             </div>
         </div>
 
-        {% if perfil != 'ROOT' %}
+        {% if not (escopo_global_ativo is defined and escopo_global_ativo()) %}
         <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap; background:#f8fafc; border:1px solid #e2e8f0; border-radius:12px; padding:9px 14px; margin-bottom:14px; font-size:0.8rem; color:#334155;">
             <strong style="color:var(--funfarme-blue);">Meus Centros de Custo:</strong>
             <span id="lbl-gestor-ccs-vinculados">Carregando...</span>
@@ -21380,7 +23768,7 @@ body {
             </div>
         </div>
 
-        <div id="barra-ferramentas-ocorrencias" class="ocorrencias-toolbar {{ 'is-hidden' if perfil == 'ROOT' else '' }}">
+        <div id="barra-ferramentas-ocorrencias" class="ocorrencias-toolbar {{ 'is-hidden' if tem_perm('faltas_visao_global') else '' }}">
             <div class="toolbar-group-filters">
                 <input type="text" id="filtro-busca" class="input-control" placeholder="Buscar nome, crachá ou cargo..." oninput="filtrarTabelaFaltas()">
                 <select id="filtro-status" class="select-control" onchange="aoMudarFiltroStatus()">
@@ -21389,7 +23777,7 @@ body {
                 </select>
             </div>
             <div class="toolbar-group-actions">
-                {% if perfil != 'ROOT' %}
+                {% if not tem_perm('faltas_visao_global') %}
                 <button type="button" class="btn btn-outline" onclick="abrirModalHistoricoGestor()">
                     <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>
                     Histórico
@@ -21407,7 +23795,7 @@ body {
     </div>
 </section>
 
-<!-- MODAL HISTÓRICO DE MOVIMENTAÇÕES (ROOT E GESTOR) -->
+<!-- MODAL HISTÓRICO DE MOVIMENTAÇÕES -->
 <div id="modal-historico-gestor" class="modal-backdrop">
     <div class="modal-card modal-lg">
         <div class="modal-header">
@@ -21730,6 +24118,12 @@ body {
         "Cleber Candido"
     ];
 
+    function _isVisaoGlobalFaltas() {
+        return typeof temPermissaoUI === "function"
+            ? temPermissaoUI("faltas_visao_global")
+            : (PERFIL_LOGADO === "ROOT");
+    }
+
     async function carregarListasAutorizacaoFaltas() {
         try {
             const res = await fetch("/api/listas-autorizacao", { cache: "no-store" });
@@ -21779,13 +24173,13 @@ body {
     }
 
     function atualizarVisibilidadeFiltrosRoot(exibir) {
-        if (PERFIL_LOGADO !== "ROOT") return;
+        if (!_isVisaoGlobalFaltas()) return;
         const barra = document.getElementById("barra-ferramentas-ocorrencias");
         if (barra) barra.classList.toggle("is-hidden", !exibir);
     }
 
     function aoMudarFiltroStatus() {
-        if (PERFIL_LOGADO === "ROOT" && gestorSelecionadoGlobal) {
+        if (_isVisaoGlobalFaltas() && gestorSelecionadoGlobal) {
             aplicarFiltroNoGestorSelecionado();
             return;
         }
@@ -21883,7 +24277,7 @@ body {
 
         carregarListasAutorizacaoFaltas();
 
-        if (PERFIL_LOGADO === "ROOT") {
+        if (_isVisaoGlobalFaltas()) {
             const gridGestores = document.getElementById("grid-gestores-global");
             const gridBento = document.getElementById("grid-faltas-bento");
             gridGestores.innerHTML = '<div style="grid-column:1/-1;text-align:center;color:#64748b;padding:24px;">Carregando gestores...</div>';
@@ -21944,7 +24338,7 @@ body {
     }
 
     function filtrarTabelaFaltas() {
-        if (PERFIL_LOGADO === "ROOT") {
+        if (_isVisaoGlobalFaltas()) {
             if (gestorSelecionadoGlobal) aplicarFiltroNoGestorSelecionado();
             return;
         }
@@ -21953,10 +24347,10 @@ body {
     }
 
     // =========================================================================
-    // MODAL HISTÓRICO DE MOVIMENTAÇÕES (ROOT E GESTOR)
+    // MODAL HISTÓRICO DE MOVIMENTAÇÕES
     // =========================================================================
     async function abrirModalHistoricoGestor() {
-        const targetId = PERFIL_LOGADO === "ROOT" ? gestorSelecionadoGlobal?.id : usuarioProprioId;
+        const targetId = _isVisaoGlobalFaltas() ? gestorSelecionadoGlobal?.id : usuarioProprioId;
         if (!targetId) {
             mostrarToast("Não foi possível identificar o perfil para carregar o histórico.", true);
             return;
@@ -21967,7 +24361,7 @@ body {
         const inp = document.getElementById("filtro-hist-gestor");
         if (inp) inp.value = "";
         document.getElementById("hist-gestor-subtitulo").innerText =
-            PERFIL_LOGADO === "ROOT" && gestorSelecionadoGlobal
+            _isVisaoGlobalFaltas() && gestorSelecionadoGlobal
                 ? `${gestorSelecionadoGlobal.nome} (Crachá ${gestorSelecionadoGlobal.cracha})`
                 : "Todas as movimentações dos meus Centros de Custo";
         tbody.innerHTML = '<tr><td colspan="7" style="text-align:center; color:#64748b;">Carregando movimentações...</td></tr>';
@@ -23376,6 +25770,61 @@ def downgrade() -> None:
     # ### end Alembic commands ###
 ```
 
+### Arquivo: `migrations/versions/468da2a297b8_nova_coluna.py`
+```python
+"""Nova coluna
+
+Revision ID: 468da2a297b8
+Revises: 00f4c8b5c0dd
+Create Date: 2026-12-09 11:38:00.000000
+
+"""
+from typing import Sequence, Union
+
+from alembic import op
+import sqlalchemy as sa
+
+
+# revision identifiers, used by Alembic.
+revision: str = '468da2a297b8'
+down_revision: Union[str, Sequence[str], None] = '00f4c8b5c0dd'
+branch_labels: Union[str, Sequence[str], None] = None
+depends_on: Union[str, Sequence[str], None] = None
+
+
+def upgrade() -> None:
+    op.execute("""
+        ALTER TABLE censo_internacao_unidades
+        ADD COLUMN IF NOT EXISTS qtd_altas INTEGER NOT NULL DEFAULT 0
+    """)
+    op.execute("""
+        ALTER TABLE censo_internacao_unidades
+        ADD COLUMN IF NOT EXISTS qtd_leitos_cedidos INTEGER NOT NULL DEFAULT 0
+    """)
+    op.execute("""
+        ALTER TABLE censo_internacao_unidades
+        ADD COLUMN IF NOT EXISTS qtd_leitos_regulados INTEGER NOT NULL DEFAULT 0
+    """)
+    op.execute("""
+        ALTER TABLE ocorrencias_condutas_assistenciais
+        ADD COLUMN IF NOT EXISTS categoria_ocorrencia VARCHAR(20) NOT NULL DEFAULT 'ADMINISTRATIVA'
+    """)
+    op.execute("""
+        ALTER TABLE ocorrencias_condutas_assistenciais
+        ADD COLUMN IF NOT EXISTS relato_assistencial TEXT NULL
+    """)
+    op.execute("""
+        ALTER TABLE ocorrencias_condutas_assistenciais
+        DROP CONSTRAINT IF EXISTS uq_ocorr_conduta_unidade_data_turno
+    """)
+
+
+def downgrade() -> None:
+    op.drop_column('censo_internacao_unidades', 'qtd_leitos_regulados')
+    op.drop_column('censo_internacao_unidades', 'qtd_leitos_cedidos')
+    op.drop_column('censo_internacao_unidades', 'qtd_altas')
+```
+
 ### Arquivo: `migrations/versions/4be20ac9860f_otimizacao_indices_performance.py`
 ```python
 """otimizacao_indices_performance
@@ -24152,6 +26601,92 @@ def downgrade() -> None:
     op.drop_index('ix_ocorr_conduta_data_turno', table_name='ocorrencias_condutas_assistenciais')
     op.drop_table('ocorrencias_condutas_assistenciais')
     # ### end Alembic commands ###
+```
+
+### Arquivo: `migrations/versions/e1e7b3c213bc_rbca.py`
+```python
+"""RBCA
+
+Revision ID: e1e7b3c213bc
+Revises: 468da2a297b8
+Create Date: 2026-12-09 14:00:00.000000
+
+"""
+from typing import Sequence, Union
+
+from alembic import op
+import sqlalchemy as sa
+
+
+# revision identifiers, used by Alembic.
+revision: str = 'e1e7b3c213bc'
+down_revision: Union[str, Sequence[str], None] = '468da2a297b8'
+branch_labels: Union[str, Sequence[str], None] = None
+depends_on: Union[str, Sequence[str], None] = None
+
+
+def upgrade() -> None:
+    op.create_table(
+        'perfis_acesso',
+        sa.Column('id', sa.Integer(), nullable=False),
+        sa.Column('codigo', sa.String(length=60), nullable=False),
+        sa.Column('nome', sa.String(length=100), nullable=False),
+        sa.Column('descricao', sa.String(length=255), nullable=True),
+        sa.Column('escopo_global', sa.Boolean(), server_default=sa.text('false'), nullable=False),
+        sa.Column('is_superadmin', sa.Boolean(), server_default=sa.text('false'), nullable=False),
+        sa.Column('is_sistema', sa.Boolean(), server_default=sa.text('false'), nullable=False),
+        sa.Column('ativo', sa.Boolean(), server_default=sa.text('true'), nullable=False),
+        sa.Column('criado_em', sa.DateTime(timezone=True), nullable=False),
+        sa.Column('atualizado_em', sa.DateTime(timezone=True), nullable=False),
+        sa.PrimaryKeyConstraint('id'),
+        sa.UniqueConstraint('codigo'),
+        sa.UniqueConstraint('nome'),
+    )
+    op.create_index('ix_perfis_acesso_ativo_nome', 'perfis_acesso', ['ativo', 'nome'], unique=False)
+    op.create_index(op.f('ix_perfis_acesso_codigo'), 'perfis_acesso', ['codigo'], unique=True)
+
+    op.create_table(
+        'perfil_permissoes',
+        sa.Column('perfil_id', sa.Integer(), nullable=False),
+        sa.Column('permissao_codigo', sa.String(length=60), nullable=False),
+        sa.ForeignKeyConstraint(['perfil_id'], ['perfis_acesso.id'], ondelete='CASCADE'),
+        sa.PrimaryKeyConstraint('perfil_id', 'permissao_codigo'),
+    )
+
+    op.add_column('usuarios', sa.Column('perfil_id', sa.Integer(), nullable=True))
+    op.create_index(op.f('ix_usuarios_perfil_id'), 'usuarios', ['perfil_id'], unique=False)
+    op.create_foreign_key(
+        'fk_usuarios_perfil_id',
+        'usuarios',
+        'perfis_acesso',
+        ['perfil_id'],
+        ['id'],
+        ondelete='SET NULL',
+    )
+
+    op.add_column('convites_acesso', sa.Column('perfil_id', sa.Integer(), nullable=True))
+    op.create_foreign_key(
+        'fk_convites_acesso_perfil_id',
+        'convites_acesso',
+        'perfis_acesso',
+        ['perfil_id'],
+        ['id'],
+        ondelete='SET NULL',
+    )
+
+
+def downgrade() -> None:
+    op.drop_constraint('fk_convites_acesso_perfil_id', 'convites_acesso', type_='foreignkey')
+    op.drop_column('convites_acesso', 'perfil_id')
+
+    op.drop_constraint('fk_usuarios_perfil_id', 'usuarios', type_='foreignkey')
+    op.drop_index(op.f('ix_usuarios_perfil_id'), table_name='usuarios')
+    op.drop_column('usuarios', 'perfil_id')
+
+    op.drop_table('perfil_permissoes')
+    op.drop_index(op.f('ix_perfis_acesso_codigo'), table_name='perfis_acesso')
+    op.drop_index('ix_perfis_acesso_ativo_nome', table_name='perfis_acesso')
+    op.drop_table('perfis_acesso')
 ```
 
 ### Arquivo: `migrations/versions/e974ad4309c8_criacao_tabelas.py`
