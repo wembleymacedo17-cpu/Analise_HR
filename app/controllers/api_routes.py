@@ -2243,8 +2243,18 @@ def gerenciar_perfis_acesso_api():
 
 
 @api_bp.route('/root/perfis-acesso/<int:perfil_id>', methods=['PUT', 'DELETE'])
-@requer_permissao('gestao_perfis')
 def editar_ou_excluir_perfil_acesso_api(perfil_id):
+    if not session.get('usuario_id'):
+        return jsonify({'sucesso': False, 'mensagem': 'Não autenticado.'}), 401
+
+    pode_gerenciar = (
+        session.get('usuario_perfil') == 'ROOT'
+        or usuario_tem_escopo_global()
+        or tem_permissao('gestao_perfis')
+    )
+    if not pode_gerenciar:
+        return jsonify({'sucesso': False, 'mensagem': 'Seu perfil não possui permissão para este recurso.'}), 403
+
     db = get_db()
     garantir_perfis_sistema(db)
 
