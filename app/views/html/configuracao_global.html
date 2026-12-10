@@ -280,9 +280,7 @@
         }
     </style>
 
-    <!-- ====================================================================== -->
-    <!-- VISÃO HUB: CARDS PRINCIPAIS DA CONFIGURAÇÃO GLOBAL                     -->
-    <!-- ====================================================================== -->
+    <!-- VISÃO HUB: CARDS PRINCIPAIS DA CONFIGURAÇÃO GLOBAL -->
     <div id="cg-pane-HUB" class="cg-sub-pane active">
         <div class="cg-panel-card">
             <div class="cg-panel-header" style="margin-bottom: 6px;">
@@ -352,7 +350,7 @@
                             </svg>
                         </div>
                         <h3 style="margin-top:14px;">Condutas Assistenciais</h3>
-                        <p>Personalize as opções de conduta aplicadas pelo administrador no Registro de Ocorrência do Mapa Assistencial.</p>
+                        <p>Personalize as opções de conduta aplicadas no Registro de Ocorrência do Mapa Assistencial.</p>
                     </div>
                     <span class="cg-hub-cta" style="color:#7e22ce;">Editar catálogo →</span>
                 </button>
@@ -360,9 +358,7 @@
         </div>
     </div>
 
-    <!-- ====================================================================== -->
-    <!-- SUB-TELA 1: DEFINIR PAPÉIS (GER/COORD/SUP & PLANTÃO ADM + VÍNCULO)     -->
-    <!-- ====================================================================== -->
+    <!-- SUB-TELA 1: DEFINIR PAPÉIS (GER/COORD/SUP & PLANTÃO ADM + VÍNCULO) -->
     <div id="cg-pane-COORDENADORES" class="cg-sub-pane">
         <div class="cg-panel-card">
             <div class="cg-panel-header">
@@ -415,9 +411,7 @@
         </div>
     </div>
 
-    <!-- ====================================================================== -->
-    <!-- SUB-TELA 2: CALIBRAGEM DE LEITOS                                       -->
-    <!-- ====================================================================== -->
+    <!-- SUB-TELA 2: CALIBRAGEM DE LEITOS -->
     <div id="cg-pane-LEITOS" class="cg-sub-pane">
         <div class="cg-panel-card">
             <div class="cg-panel-header">
@@ -457,9 +451,7 @@
         </div>
     </div>
 
-    <!-- ====================================================================== -->
-    <!-- SUB-TELA 3: MAPEAMENTO CENTRO DE CUSTO & KANBAN                        -->
-    <!-- ====================================================================== -->
+    <!-- SUB-TELA 3: MAPEAMENTO CENTRO DE CUSTO & KANBAN -->
     <div id="cg-pane-MAPEAMENTO" class="cg-sub-pane">
         <div class="cg-panel-card">
             <div class="cg-panel-header">
@@ -489,9 +481,7 @@
         </div>
     </div>
 
-    <!-- ====================================================================== -->
-    <!-- SUB-TELA 3B: AGRUPAMENTO KANBAN                                        -->
-    <!-- ====================================================================== -->
+    <!-- SUB-TELA 3B: AGRUPAMENTO KANBAN -->
     <div id="cg-pane-KANBAN" class="cg-sub-pane">
         <div class="cg-panel-card">
             <div class="cg-panel-header">
@@ -514,9 +504,7 @@
         </div>
     </div>
 
-    <!-- ====================================================================== -->
-    <!-- SUB-TELA 4: CATÁLOGO DE CONDUTAS ASSISTENCIAIS                         -->
-    <!-- ====================================================================== -->
+    <!-- SUB-TELA 4: CATÁLOGO DE CONDUTAS ASSISTENCIAIS -->
     <div id="cg-pane-CONDUTAS" class="cg-sub-pane">
         <div class="cg-panel-card">
             <div class="cg-panel-header">
@@ -590,10 +578,10 @@
             <div class="field-group" style="margin-bottom:0;">
                 <label for="cg-coord-usuario-id">Perfil do Sistema Vinculado (para receber Solicitações de HE)</label>
                 <select id="cg-coord-usuario-id" class="select-control">
-                    <option value="">Sem vínculo específico (visível a todos os ROOTs)</option>
+                    <option value="">Sem vínculo específico (não aparece na fila individual)</option>
                 </select>
                 <small style="display:block; margin-top:5px; font-size:0.74rem; color:#64748b;">
-                    Quando um gestor solicitar Hora Extra para este nome, a solicitação aparecerá destacada para o usuário vinculado.
+                    Quando um gestor solicitar Hora Extra para este responsável, a solicitação aparecerá diretamente na fila de aprovação do usuário vinculado.
                 </small>
             </div>
 
@@ -648,6 +636,22 @@
     let cgKanbanGruposState = [];
     let cgKanbanNaoAgrupadasState = [];
 
+    function _escHtmlCG(texto) {
+        return String(texto ?? "")
+            .replace(/&/g, "&amp;")
+            .replace(/</g, "&lt;")
+            .replace(/>/g, "&gt;")
+            .replace(/"/g, "&quot;")
+            .replace(/'/g, "&#39;");
+    }
+
+    function _escAttrJsCG(texto) {
+        return String(texto ?? "")
+            .replace(/\\/g, "\\\\")
+            .replace(/'/g, "\\'")
+            .replace(/"/g, "&quot;");
+    }
+
     function inicializarConfiguracaoGlobal() {
         alternarSubabaConfigGlobal("HUB");
     }
@@ -676,7 +680,7 @@
             const res = await fetch("/api/root/configuracao-global/coordenadores", { cache: "no-store" });
             const d = await res.json();
             if (!d.sucesso) {
-                tbody.innerHTML = `<tr><td colspan="5" style="text-align:center; padding:24px; color:#dc2626;">${d.mensagem}</td></tr>`;
+                tbody.innerHTML = `<tr><td colspan="5" style="text-align:center; padding:24px; color:#dc2626;">${_escHtmlCG(d.mensagem)}</td></tr>`;
                 return;
             }
             cgCoordenadoresCache = d.coordenadores || [];
@@ -691,8 +695,8 @@
     function popularSelectUsuariosCoordenadorCG(usuarioIdSelecionado = "") {
         const sel = document.getElementById("cg-coord-usuario-id");
         if (!sel) return;
-        sel.innerHTML = '<option value="">Sem vínculo específico (visível a todos os ROOTs)</option>' +
-            cgUsuariosSistemaCache.map(u => `<option value="${u.id}">${u.label}</option>`).join("");
+        sel.innerHTML = '<option value="">Sem vínculo específico (não aparece na fila individual)</option>' +
+            cgUsuariosSistemaCache.map(u => `<option value="${Number(u.id)}">${_escHtmlCG(u.label)}</option>`).join("");
         if (usuarioIdSelecionado) {
             sel.value = String(usuarioIdSelecionado);
         }
@@ -729,18 +733,18 @@
                 : '<span class="cg-badge-grupo is-coord">GER/COORD/SUP</span>';
 
             const badgeVinculo = item.usuario_vinculado_nome
-                ? `<span class="cg-badge-vinculo linked">✓ ${item.usuario_vinculado_nome}</span>`
+                ? `<span class="cg-badge-vinculo linked">✓ ${_escHtmlCG(item.usuario_vinculado_nome)}</span>`
                 : '<span class="cg-badge-vinculo unlinked">Sem perfil vinculado</span>';
 
             return `
                 <tr>
-                    <td><strong>${item.nome}</strong></td>
+                    <td><strong>${_escHtmlCG(item.nome)}</strong></td>
                     <td>${badgeGrupo}</td>
                     <td>${badgeVinculo}</td>
-                    <td style="color:#64748b; font-size:0.78rem;">${item.atualizado_em || "--"}</td>
+                    <td style="color:#64748b; font-size:0.78rem;">${_escHtmlCG(item.atualizado_em || "--")}</td>
                     <td style="text-align:right; white-space:nowrap;">
-                        <button type="button" class="btn btn-outline btn-sm" onclick="abrirModalCoordenadorCG(${item.id})">Editar</button>
-                        <button type="button" class="btn btn-danger btn-sm" onclick="excluirCoordenadorCG(${item.id}, '${item.nome.replace(/'/g, "\\'")}')">Excluir</button>
+                        <button type="button" class="btn btn-outline btn-sm" onclick="abrirModalCoordenadorCG(${Number(item.id)})">Editar</button>
+                        <button type="button" class="btn btn-danger btn-sm" onclick="excluirCoordenadorCG(${Number(item.id)}, '${_escAttrJsCG(item.nome)}')">Excluir</button>
                     </td>
                 </tr>
             `;
@@ -817,7 +821,7 @@
     function excluirCoordenadorCG(coordId, nome) {
         abrirModalConfirmacao({
             titulo: "Excluir Responsável",
-            mensagem: `Deseja remover <strong>${nome}</strong> da lista de autorização e solicitação de Hora Extra?`,
+            mensagem: `Deseja remover <strong>${_escHtmlCG(nome)}</strong> da lista de autorização e solicitação de Hora Extra?`,
             textoBotao: "Excluir",
             onConfirm: async () => {
                 try {
@@ -844,7 +848,7 @@
             const res = await fetch("/api/root/configuracao-global/leitos", { cache: "no-store" });
             const d = await res.json();
             if (!d.sucesso) {
-                tbody.innerHTML = `<tr><td colspan="6" style="text-align:center; padding:24px; color:#dc2626;">${d.mensagem}</td></tr>`;
+                tbody.innerHTML = `<tr><td colspan="6" style="text-align:center; padding:24px; color:#dc2626;">${_escHtmlCG(d.mensagem)}</td></tr>`;
                 return;
             }
             const lista = d.leitos || [];
@@ -854,12 +858,12 @@
             }
             tbody.innerHTML = lista.map(l => `
                 <tr>
-                    <td><span style="font-family:monospace; font-weight:700;">${l.codigo_cc}</span></td>
-                    <td><strong>${l.nome_setor}</strong></td>
-                    <td>${l.qtd_leitos}</td>
-                    <td>${l.qtd_leitos_pcp}</td>
-                    <td><strong style="color:#059669;">${l.total_leitos}</strong></td>
-                    <td style="color:#64748b; font-size:0.78rem;">${l.atualizado_em}</td>
+                    <td><span style="font-family:monospace; font-weight:700;">${_escHtmlCG(l.codigo_cc)}</span></td>
+                    <td><strong>${_escHtmlCG(l.nome_setor)}</strong></td>
+                    <td>${Number(l.qtd_leitos)}</td>
+                    <td>${Number(l.qtd_leitos_pcp)}</td>
+                    <td><strong style="color:#059669;">${Number(l.total_leitos)}</strong></td>
+                    <td style="color:#64748b; font-size:0.78rem;">${_escHtmlCG(l.atualizado_em)}</td>
                 </tr>
             `).join("");
         } catch (err) {
@@ -911,7 +915,7 @@
             const res = await fetch("/api/root/configuracao-global/mapeamento-cc", { cache: "no-store" });
             const d = await res.json();
             if (!d.sucesso) {
-                container.innerHTML = `<div style="text-align:center; padding:24px; color:#dc2626;">${d.mensagem}</div>`;
+                container.innerHTML = `<div style="text-align:center; padding:24px; color:#dc2626;">${_escHtmlCG(d.mensagem)}</div>`;
                 return;
             }
 
@@ -922,17 +926,17 @@
             container.innerHTML = grupos.map(g => `
                 <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:14px; padding:14px 16px;">
                     <div style="font-size:0.82rem; font-weight:800; color:#1e3a8a; margin-bottom:10px;">
-                        ${g.complexo_label} • ${g.andar_label}
+                        ${_escHtmlCG(g.complexo_label)} • ${_escHtmlCG(g.andar_label)}
                     </div>
                     <div style="display:grid; grid-template-columns:repeat(auto-fill, minmax(280px, 1fr)); gap:10px;">
                         ${(g.unidades || []).map(u => `
                             <div style="background:#ffffff; border:1px solid #cbd5e1; border-radius:11px; padding:10px 12px; display:flex; align-items:center; justify-content:space-between; gap:10px;">
                                 <div>
-                                    <div style="font-size:0.8rem; font-weight:800; color:#0f172a;">${u.nome_unidade}</div>
-                                    <div style="font-size:0.72rem; color:#64748b;">${u.bloco_label} • Censo: ${u.qtd_internacao_atual} pac.</div>
+                                    <div style="font-size:0.8rem; font-weight:800; color:#0f172a;">${_escHtmlCG(u.nome_unidade)}</div>
+                                    <div style="font-size:0.72rem; color:#64748b;">${_escHtmlCG(u.bloco_label)} • Censo: ${Number(u.qtd_internacao_atual)} pac.</div>
                                 </div>
                                 <label class="cg-switch-label">
-                                    <input type="checkbox" ${u.ativo_mapa ? "checked" : ""} onchange="registrarToggleMapeamentoCG('${u.nome_unidade.replace(/'/g, "\\'")}', this.checked)">
+                                    <input type="checkbox" ${u.ativo_mapa ? "checked" : ""} onchange="registrarToggleMapeamentoCG('${_escAttrJsCG(u.nome_unidade)}', this.checked)">
                                     <span class="cg-switch-slider"></span>
                                 </label>
                             </div>
@@ -989,7 +993,7 @@
             const res = await fetch("/api/mapa-assistencial/agrupamentos", { cache: "no-store" });
             const d = await res.json();
             if (!d.sucesso) {
-                board.innerHTML = `<div style="text-align:center; padding:24px; color:#dc2626;">${d.mensagem}</div>`;
+                board.innerHTML = `<div style="text-align:center; padding:24px; color:#dc2626;">${_escHtmlCG(d.mensagem)}</div>`;
                 return;
             }
             cgKanbanGruposState = d.grupos || [];
@@ -1012,22 +1016,22 @@
         board.innerHTML = colunas.map(col => `
             <div class="cg-kanban-col">
                 <div class="cg-kanban-col-header">
-                    <span>${col.label}</span>
+                    <span>${_escHtmlCG(col.label)}</span>
                     <span class="pasta-qtd-pill">${(col.unidades || []).length}</span>
                 </div>
                 <div
                     class="cg-kanban-dropzone"
                     ondragover="event.preventDefault(); this.classList.add('drag-over');"
                     ondragleave="this.classList.remove('drag-over');"
-                    ondrop="onDropKanbanCG(event, '${col.codigo}', this)"
+                    ondrop="onDropKanbanCG(event, '${_escAttrJsCG(col.codigo)}', this)"
                 >
                     ${(col.unidades || []).map(un => `
                         <div
                             class="cg-kanban-item"
                             draggable="true"
-                            ondragstart="event.dataTransfer.setData('text/plain', '${un.replace(/'/g, "\\'")}')"
+                            ondragstart="event.dataTransfer.setData('text/plain', '${_escAttrJsCG(un)}')"
                         >
-                            ${un}
+                            ${_escHtmlCG(un)}
                         </div>
                     `).join("")}
                 </div>
@@ -1088,7 +1092,7 @@
             const res = await fetch("/api/root/configuracao-global/condutas", { cache: "no-store" });
             const d = await res.json();
             if (!d.sucesso) {
-                tbody.innerHTML = `<tr><td colspan="4" style="text-align:center; padding:24px; color:#dc2626;">${d.mensagem}</td></tr>`;
+                tbody.innerHTML = `<tr><td colspan="4" style="text-align:center; padding:24px; color:#dc2626;">${_escHtmlCG(d.mensagem)}</td></tr>`;
                 return;
             }
             const lista = d.condutas || [];
@@ -1099,12 +1103,12 @@
             };
             tbody.innerHTML = lista.map(c => `
                 <tr>
-                    <td><strong>${c.nome}</strong></td>
-                    <td>${mapComp[c.tipo_complemento] || c.tipo_complemento}</td>
-                    <td style="color:#64748b; font-size:0.78rem;">${c.atualizado_em || "--"}</td>
+                    <td><strong>${_escHtmlCG(c.nome)}</strong></td>
+                    <td>${_escHtmlCG(mapComp[c.tipo_complemento] || c.tipo_complemento)}</td>
+                    <td style="color:#64748b; font-size:0.78rem;">${_escHtmlCG(c.atualizado_em || "--")}</td>
                     <td style="text-align:right; white-space:nowrap;">
-                        <button type="button" class="btn btn-outline btn-sm" onclick="abrirModalCondutaCG(${c.id}, '${c.nome.replace(/'/g, "\\'")}', '${c.tipo_complemento}')">Editar</button>
-                        <button type="button" class="btn btn-danger btn-sm" onclick="excluirCondutaCG(${c.id}, '${c.nome.replace(/'/g, "\\'")}')">Excluir</button>
+                        <button type="button" class="btn btn-outline btn-sm" onclick="abrirModalCondutaCG(${Number(c.id)}, '${_escAttrJsCG(c.nome)}', '${_escAttrJsCG(c.tipo_complemento)}')">Editar</button>
+                        <button type="button" class="btn btn-danger btn-sm" onclick="excluirCondutaCG(${Number(c.id)}, '${_escAttrJsCG(c.nome)}')">Excluir</button>
                     </td>
                 </tr>
             `).join("");
@@ -1163,7 +1167,7 @@
     function excluirCondutaCG(id, nome) {
         abrirModalConfirmacao({
             titulo: "Excluir Conduta",
-            mensagem: `Deseja excluir a conduta <strong>${nome}</strong> do catálogo?`,
+            mensagem: `Deseja excluir a conduta <strong>${_escHtmlCG(nome)}</strong> do catálogo?`,
             textoBotao: "Excluir",
             onConfirm: async () => {
                 try {

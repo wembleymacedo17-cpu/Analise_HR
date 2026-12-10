@@ -19,13 +19,13 @@
 <section id="aba-faltas" class="tab-content active">
     <div class="panel">
         <div class="panel-header">
-            <h2 class="panel-title" id="titulo-aba-faltas">{{ 'Visão Global por Gestor' if perfil == 'ROOT' else 'Análise de Faltas' }}</h2>
+            <h2 class="panel-title" id="titulo-aba-faltas">{{ 'Visão Global por Gestor' if tem_perm('faltas_visao_global') else 'Análise de Faltas' }}</h2>
             <div class="filters-row">
                 <button type="button" class="btn btn-primary" onclick="carregarFaltas()">Atualizar</button>
             </div>
         </div>
 
-        {% if perfil != 'ROOT' %}
+        {% if not (escopo_global_ativo is defined and escopo_global_ativo()) %}
         <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap; background:#f8fafc; border:1px solid #e2e8f0; border-radius:12px; padding:9px 14px; margin-bottom:14px; font-size:0.8rem; color:#334155;">
             <strong style="color:var(--funfarme-blue);">Meus Centros de Custo:</strong>
             <span id="lbl-gestor-ccs-vinculados">Carregando...</span>
@@ -46,7 +46,7 @@
             </div>
         </div>
 
-        <div id="barra-ferramentas-ocorrencias" class="ocorrencias-toolbar {{ 'is-hidden' if perfil == 'ROOT' else '' }}">
+        <div id="barra-ferramentas-ocorrencias" class="ocorrencias-toolbar {{ 'is-hidden' if tem_perm('faltas_visao_global') else '' }}">
             <div class="toolbar-group-filters">
                 <input type="text" id="filtro-busca" class="input-control" placeholder="Buscar nome, crachá ou cargo..." oninput="filtrarTabelaFaltas()">
                 <select id="filtro-status" class="select-control" onchange="aoMudarFiltroStatus()">
@@ -55,7 +55,7 @@
                 </select>
             </div>
             <div class="toolbar-group-actions">
-                {% if perfil != 'ROOT' %}
+                {% if not tem_perm('faltas_visao_global') %}
                 <button type="button" class="btn btn-outline" onclick="abrirModalHistoricoGestor()">
                     <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>
                     Histórico
@@ -73,7 +73,7 @@
     </div>
 </section>
 
-<!-- MODAL HISTÓRICO DE MOVIMENTAÇÕES (ROOT E GESTOR) -->
+<!-- MODAL HISTÓRICO DE MOVIMENTAÇÕES -->
 <div id="modal-historico-gestor" class="modal-backdrop">
     <div class="modal-card modal-lg">
         <div class="modal-header">
@@ -396,6 +396,12 @@
         "Cleber Candido"
     ];
 
+    function _isVisaoGlobalFaltas() {
+        return typeof temPermissaoUI === "function"
+            ? temPermissaoUI("faltas_visao_global")
+            : (PERFIL_LOGADO === "ROOT");
+    }
+
     async function carregarListasAutorizacaoFaltas() {
         try {
             const res = await fetch("/api/listas-autorizacao", { cache: "no-store" });
@@ -445,13 +451,13 @@
     }
 
     function atualizarVisibilidadeFiltrosRoot(exibir) {
-        if (PERFIL_LOGADO !== "ROOT") return;
+        if (!_isVisaoGlobalFaltas()) return;
         const barra = document.getElementById("barra-ferramentas-ocorrencias");
         if (barra) barra.classList.toggle("is-hidden", !exibir);
     }
 
     function aoMudarFiltroStatus() {
-        if (PERFIL_LOGADO === "ROOT" && gestorSelecionadoGlobal) {
+        if (_isVisaoGlobalFaltas() && gestorSelecionadoGlobal) {
             aplicarFiltroNoGestorSelecionado();
             return;
         }
@@ -549,7 +555,7 @@
 
         carregarListasAutorizacaoFaltas();
 
-        if (PERFIL_LOGADO === "ROOT") {
+        if (_isVisaoGlobalFaltas()) {
             const gridGestores = document.getElementById("grid-gestores-global");
             const gridBento = document.getElementById("grid-faltas-bento");
             gridGestores.innerHTML = '<div style="grid-column:1/-1;text-align:center;color:#64748b;padding:24px;">Carregando gestores...</div>';
@@ -610,7 +616,7 @@
     }
 
     function filtrarTabelaFaltas() {
-        if (PERFIL_LOGADO === "ROOT") {
+        if (_isVisaoGlobalFaltas()) {
             if (gestorSelecionadoGlobal) aplicarFiltroNoGestorSelecionado();
             return;
         }
@@ -619,10 +625,10 @@
     }
 
     // =========================================================================
-    // MODAL HISTÓRICO DE MOVIMENTAÇÕES (ROOT E GESTOR)
+    // MODAL HISTÓRICO DE MOVIMENTAÇÕES
     // =========================================================================
     async function abrirModalHistoricoGestor() {
-        const targetId = PERFIL_LOGADO === "ROOT" ? gestorSelecionadoGlobal?.id : usuarioProprioId;
+        const targetId = _isVisaoGlobalFaltas() ? gestorSelecionadoGlobal?.id : usuarioProprioId;
         if (!targetId) {
             mostrarToast("Não foi possível identificar o perfil para carregar o histórico.", true);
             return;
@@ -633,7 +639,7 @@
         const inp = document.getElementById("filtro-hist-gestor");
         if (inp) inp.value = "";
         document.getElementById("hist-gestor-subtitulo").innerText =
-            PERFIL_LOGADO === "ROOT" && gestorSelecionadoGlobal
+            _isVisaoGlobalFaltas() && gestorSelecionadoGlobal
                 ? `${gestorSelecionadoGlobal.nome} (Crachá ${gestorSelecionadoGlobal.cracha})`
                 : "Todas as movimentações dos meus Centros de Custo";
         tbody.innerHTML = '<tr><td colspan="7" style="text-align:center; color:#64748b;">Carregando movimentações...</td></tr>';

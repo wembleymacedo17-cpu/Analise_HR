@@ -2,20 +2,23 @@
     <div class="mapa-toolbar-premium">
         <div class="mapa-header-row">
             <div>
-                <h2 class="panel-title" style="margin-bottom: 3px;">
-                    {{ 'Integrada • Mapa Assistencial' if perfil == 'GESTOR' else 'Mapa Assistencial • Monitoramento Executivo' }}
+                <h2 class="panel-title" id="mapa-titulo-principal" style="margin-bottom: 3px;">
+                    {{ 'Mapa Assistencial • Monitoramento Executivo' if tem_perm('mapa_executivo') else 'Integrada • Mapa Assistencial' }}
                 </h2>
                 <div style="font-size: 0.78rem; color: #64748b;" id="mapa-subtitulo-sync">
                     Cruzamento em tempo real: Censo Hospitalar × Programação Assistencial
                 </div>
             </div>
 
-            {% if perfil == 'ROOT' %}
-            <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+            {% if tem_perm('mapa_executivo') or tem_perm('historico_ocorrencias') %}
+            <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;" id="mapa-header-actions-exec">
+                {% if tem_perm('historico_ocorrencias') %}
                 <button type="button" class="btn btn-outline btn-sm" onclick="abrirHistoricoOcorrenciasMapa()">
                     Histórico de Ocorrência
                 </button>
-                <div class="mapa-view-switcher" role="group" aria-label="Modo de visualização">
+                {% endif %}
+                {% if tem_perm('mapa_executivo') %}
+                <div class="mapa-view-switcher" id="mapa-view-switcher-wrap" role="group" aria-label="Modo de visualização">
                     <button type="button" class="mapa-view-btn active" data-view="PREDIO" onclick="alternarModoVisualizacaoMapa('PREDIO', this)">
                         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
                             <rect x="4" y="2" width="16" height="20" rx="2"></rect>
@@ -38,12 +41,13 @@
                         <span>Matriz de Criticidade</span>
                     </button>
                 </div>
+                {% endif %}
             </div>
             {% endif %}
         </div>
 
-        {% if perfil == 'ROOT' %}
-        <div id="mapa-indice-pills-bar" style="display:flex; flex-wrap:wrap; align-items:center; gap:8px; padding:8px 12px; border-radius:12px; background:#f1f5f9; border:1px solid #dbe4f0; font-size:0.74rem; font-weight:700;">
+        {% if tem_perm('mapa_executivo') %}
+        <div id="mapa-indice-pills-executivo" style="display:flex; flex-wrap:wrap; align-items:center; gap:8px; padding:8px 12px; border-radius:12px; background:#f1f5f9; border:1px solid #dbe4f0; font-size:0.74rem; font-weight:700;">
             <span style="color:#475569; text-transform:uppercase; letter-spacing:0.04em; margin-right:4px;">Criticidade (Pac / Colab):</span>
 
             <button type="button" class="mapa-indice-pill" data-faixa="BAIXO" onclick="toggleFiltroPillMapa('BAIXO')"
@@ -64,13 +68,15 @@
                 <span>Risco Alto (≥ 8)</span>
             </button>
 
-            <button type="button" id="btn-limpar-filtro-indice" onclick="limparFiltroPillMapa()"
+            <button type="button" class="btn-limpar-filtro-indice-js" onclick="limparFiltroPillMapa()"
                 style="display:none; align-items:center; gap:4px; padding:4px 10px; border-radius:999px; background:#334155; color:#ffffff; border:none; cursor:pointer; font-weight:700; font-size:0.72rem; margin-left:auto;">
                 <span>× Limpar filtro</span>
             </button>
         </div>
-        {% else %}
-        <div id="mapa-indice-pills-bar" style="display:flex; flex-wrap:wrap; align-items:center; gap:8px; padding:8px 12px; border-radius:12px; background:#f1f5f9; border:1px solid #dbe4f0; font-size:0.74rem; font-weight:700;">
+        {% endif %}
+
+        {% if tem_perm('mapa_integrada') %}
+        <div id="mapa-indice-pills-integrada" {% if tem_perm('mapa_executivo') %}hidden{% endif %} style="display:flex; flex-wrap:wrap; align-items:center; gap:8px; padding:8px 12px; border-radius:12px; background:#f1f5f9; border:1px solid #dbe4f0; font-size:0.74rem; font-weight:700;">
             <span style="color:#475569; text-transform:uppercase; letter-spacing:0.04em; margin-right:4px;">Índice Leitos / Colaborador:</span>
 
             <button type="button" class="mapa-indice-pill" data-faixa="BAIXO" onclick="toggleFiltroPillMapa('BAIXO')"
@@ -97,7 +103,7 @@
                 <span>Déficit (&gt; 6,5)</span>
             </button>
 
-            <button type="button" id="btn-limpar-filtro-indice" onclick="limparFiltroPillMapa()"
+            <button type="button" class="btn-limpar-filtro-indice-js" onclick="limparFiltroPillMapa()"
                 style="display:none; align-items:center; gap:4px; padding:4px 10px; border-radius:999px; background:#334155; color:#ffffff; border:none; cursor:pointer; font-weight:700; font-size:0.72rem; margin-left:auto;">
                 <span>× Limpar filtro</span>
             </button>
@@ -116,7 +122,7 @@
                     <option value="TODOS" selected>Setores: Todos</option>
                 </select>
 
-                {% if perfil == 'ROOT' %}
+                {% if tem_perm('mapa_executivo') %}
                 <select id="mapa-filtro-indicador" class="mapa-premium-select" onchange="aoMudarSelectIndicadorMapa(this.value)" title="Modo de exibição dos indicadores nos cartões">
                     <option value="AMBOS" selected>Exibir: Ocupação + Criticidade</option>
                     <option value="CRITICIDADE">Exibir: Apenas Criticidade (Pac/Colab)</option>
@@ -168,7 +174,7 @@
                 <div class="modal-info" id="mu-subtitulo">--</div>
             </div>
             <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-                {% if perfil == 'ROOT' %}
+                {% if tem_perm('mapa_registrar_ocorrencia') %}
                 <button type="button" class="btn btn-primary btn-sm" onclick="abrirModalRegistroOcorrenciaMapa()">
                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
                         <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path>
@@ -176,8 +182,9 @@
                     </svg>
                     <span>Registro de Ocorrência</span>
                 </button>
-                {% else %}
-                <button type="button" class="btn btn-primary btn-sm" onclick="abrirModalRemanejamentoIntegrada()">
+                {% endif %}
+                {% if tem_perm('mapa_integrada') %}
+                <button type="button" id="btn-mu-remanejamento-integrada" class="btn btn-primary btn-sm" onclick="abrirModalRemanejamentoIntegrada()">
                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
                         <polyline points="17 1 21 5 17 9"></polyline>
                         <path d="M3 11V9a4 4 0 0 1 4-4h14"></path>
@@ -195,7 +202,7 @@
     </div>
 </div>
 
-{% if perfil == 'GESTOR' %}
+{% if tem_perm('mapa_integrada') %}
 <div id="modal-remanejamento-integrada" class="modal-backdrop modal-top">
     <div class="modal-card" style="max-width: 540px;" onclick="event.stopPropagation()">
         <div class="modal-header">
@@ -266,7 +273,7 @@
 </div>
 {% endif %}
 
-{% if perfil == 'ROOT' %}
+{% if tem_perm('mapa_registrar_ocorrencia') %}
 <div id="modal-registro-ocorrencia-mapa" class="modal-backdrop modal-top">
     <div class="modal-card" style="max-width: 580px;" onclick="event.stopPropagation()">
         <div class="modal-header">
@@ -357,6 +364,52 @@
     let filtroPillAtivo = "TODOS";
     let unidadesMapaIndex = new Map();
     let unidadeModalAtual = null;
+
+    function _getModoMapaAtual() {
+        if (window.MODO_MAPA_ASSISTENCIAL_ATIVO === "INTEGRADA" && temPermissaoUI("mapa_integrada")) {
+            return "INTEGRADA";
+        }
+        if (window.MODO_MAPA_ASSISTENCIAL_ATIVO === "EXECUTIVO" && temPermissaoUI("mapa_executivo")) {
+            return "EXECUTIVO";
+        }
+        return temPermissaoUI("mapa_executivo") ? "EXECUTIVO" : "INTEGRADA";
+    }
+
+    function _isModoIntegradaAtivo() {
+        return _getModoMapaAtual() === "INTEGRADA";
+    }
+
+    function _sincronizarInterfaceModoMapa() {
+        const isInt = _isModoIntegradaAtivo();
+
+        const tituloEl = document.getElementById("mapa-titulo-principal");
+        if (tituloEl) {
+            tituloEl.innerText = isInt
+                ? "Integrada • Mapa Assistencial"
+                : "Mapa Assistencial • Monitoramento Executivo";
+        }
+
+        const pillsExec = document.getElementById("mapa-indice-pills-executivo");
+        const pillsInt = document.getElementById("mapa-indice-pills-integrada");
+        if (pillsExec) {
+            pillsExec.hidden = isInt;
+            pillsExec.style.display = isInt ? "none" : "flex";
+        }
+        if (pillsInt) {
+            pillsInt.hidden = !isInt;
+            pillsInt.style.display = isInt ? "flex" : "none";
+        }
+
+        const switcherWrap = document.getElementById("mapa-view-switcher-wrap");
+        if (switcherWrap) switcherWrap.style.display = isInt ? "none" : "flex";
+
+        const selInd = document.getElementById("mapa-filtro-indicador");
+        if (selInd) selInd.style.display = isInt ? "none" : "inline-block";
+
+        if (isInt) {
+            modoVisualizacaoMapa = "PREDIO";
+        }
+    }
 
     const JUSTIFICATIVAS_INT_EMP = [
         "Sobra de colaborador",
@@ -545,10 +598,9 @@
             btn.style.opacity = esmaecido ? "0.55" : "1";
         });
 
-        const btnLimpar = document.getElementById("btn-limpar-filtro-indice");
-        if (btnLimpar) {
+        document.querySelectorAll(".btn-limpar-filtro-indice-js").forEach(btnLimpar => {
             btnLimpar.style.display = (filtroPillAtivo !== "TODOS") ? "inline-flex" : "none";
-        }
+        });
     }
 
     function toggleFiltroPillMapa(faixa) {
@@ -564,7 +616,7 @@
     }
 
     function alternarModoVisualizacaoMapa(modo, btn) {
-        if (PERFIL_LOGADO !== "ROOT") {
+        if (_isModoIntegradaAtivo() || !temPermissaoUI("mapa_executivo")) {
             modoVisualizacaoMapa = "PREDIO";
             return;
         }
@@ -590,6 +642,8 @@
         const container = document.getElementById("mapa-predios-container");
         if (!container) return;
 
+        _sincronizarInterfaceModoMapa();
+
         const inpData = document.getElementById("mapa-filtro-data");
         const selTurno = document.getElementById("mapa-filtro-turno");
         const params = new URLSearchParams();
@@ -598,7 +652,7 @@
 
         container.innerHTML = '<div style="text-align:center; padding: 40px; color:#64748b;">Carregando dados assistenciais...</div>';
 
-        const endpointMapa = (PERFIL_LOGADO === "GESTOR")
+        const endpointMapa = _isModoIntegradaAtivo()
             ? "/api/gestor/mapa-integrado"
             : "/api/root/mapa-assistencial";
 
@@ -640,7 +694,7 @@
             complexoSelecionadoMapa === "TODOS" || c.complexo === complexoSelecionadoMapa
         );
 
-        if (PERFIL_LOGADO === "ROOT" && modoVisualizacaoMapa === "MATRIZ") {
+        if (!_isModoIntegradaAtivo() && modoVisualizacaoMapa === "MATRIZ") {
             renderizarMatrizCriticidade(complexosDoEscopo);
         } else {
             renderizarPredioMapa(complexosDoEscopo);
@@ -669,7 +723,7 @@
 
         if (filtroPillAtivo !== "TODOS") {
             if (!u.programado) return false;
-            if (PERFIL_LOGADO === "ROOT") {
+            if (!_isModoIntegradaAtivo()) {
                 return avaliacao.riscoPac.codigo === filtroPillAtivo;
             }
             return avaliacao.indiceLeitos.codigo === filtroPillAtivo;
@@ -855,7 +909,7 @@
         if (!container || !mapaAssistencialData) return;
 
         const termo = (document.getElementById("mapa-filtro-busca")?.value || "").toLowerCase().trim();
-        const isGestor = (PERFIL_LOGADO === "GESTOR");
+        const isIntegrada = _isModoIntegradaAtivo();
         unidadesMapaIndex.clear();
 
         if (!complexosFiltrados.length) {
@@ -885,7 +939,7 @@
                             ? `<div class="room-conduta-badge" title="${_escaparHtmlMapa(ca.resumo_completo)}">✓ Conduta Aplicada: <strong>${_escaparHtmlMapa(ca.conduta_label)}</strong></div>`
                             : "";
 
-                        if (isGestor) {
+                        if (isIntegrada) {
                             const badgeGestor = u.programado
                                 ? `${il.valorFmt} leitos/col • ${il.label}`
                                 : "Pendente";
@@ -981,7 +1035,7 @@
                     ? "is-terreo"
                     : (andar.andar_cod === "SUBSOLO" ? "is-subsolo" : "");
 
-                const totalSubAndar = isGestor
+                const totalSubAndar = isIntegrada
                     ? `${(andar.blocos || []).reduce((acc, b) => acc + (b.unidades || []).filter(u => _unidadePassaFiltros(u, avaliarIndicadoresUnidade(u), termo)).length, 0)} unid.`
                     : `${(andar.blocos || []).reduce((acc, b) => acc + (b.unidades || []).filter(u => _unidadePassaFiltros(u, avaliarIndicadoresUnidade(u), termo)).reduce((s, u) => s + (u.pacientes_internados || 0), 0), 0)} pac.`;
 
@@ -1020,7 +1074,7 @@
         if (!u) return;
 
         unidadeModalAtual = u;
-        const isGestor = (PERFIL_LOGADO === "GESTOR");
+        const isIntegrada = _isModoIntegradaAtivo();
         const av = u.avaliacao || avaliarIndicadoresUnidade(u);
         const il = av.indiceLeitos;
         const rp = av.riscoPac;
@@ -1103,7 +1157,7 @@
             body.innerHTML = `
                 <div style="background:#fffbeb; border:1px solid #fde68a; border-radius:12px; padding:16px; color:#92400e; font-size:0.86rem; line-height:1.5; margin-bottom:12px;">
                     <strong>Programação Assistencial ainda não lançada para este turno.</strong>
-                    ${isGestor ? "<br>Você pode registrar empréstimo ou recebimento de colaborador acima; o saldo será pré-carregado no relatório da unidade." : `<br>Pacientes internados no Censo MV atual: <strong>${u.internados_censo_atual}</strong>.`}
+                    ${isIntegrada ? "<br>Você pode registrar empréstimo ou recebimento de colaborador acima; o saldo será pré-carregado no relatório da unidade." : `<br>Pacientes internados no Censo MV atual: <strong>${u.internados_censo_atual}</strong>.`}
                 </div>
                 ${blocoCensoNirHtml}
                 <div style="margin-bottom:12px;">
@@ -1113,11 +1167,11 @@
                 ${listaRegistrosHtml}
             `;
         } else {
-            const badgeTopoModal = isGestor
+            const badgeTopoModal = isIntegrada
                 ? `<span class="room-badge ${il.badgeCls}" style="font-size:0.74rem; padding:4px 10px;">${_escaparHtmlMapa(il.label.toUpperCase())} (${il.valorFmt} leitos/colab)</span>`
                 : `<span class="room-badge ${rp.badgeCls}" style="font-size:0.74rem; padding:4px 10px;">${_escaparHtmlMapa(rp.label.toUpperCase())} (${u.pacientes_por_colaborador} pac/colab)</span>`;
 
-            const gridMetricasModal = isGestor
+            const gridMetricasModal = isIntegrada
                 ? `
                     <div class="detalhe-grid" style="margin-bottom:14px;">
                         <div class="detalhe-item"><div class="detalhe-item-label">Leitos Físicos / Bloq.</div><div class="detalhe-item-val">${u.leitos_fisicos} / ${u.leitos_bloqueados}</div></div>
@@ -1166,7 +1220,7 @@
     }
 
     function abrirModalRemanejamentoIntegrada() {
-        if (!unidadeModalAtual || !mapaAssistencialData) return;
+        if (!temPermissaoUI("mapa_integrada") || !unidadeModalAtual || !mapaAssistencialData) return;
 
         const form = document.getElementById("form-remanejamento-integrada");
         if (form) form.reset();
@@ -1220,7 +1274,7 @@
 
     async function salvarRemanejamentoIntegrada(e) {
         e.preventDefault();
-        if (!unidadeModalAtual || !mapaAssistencialData) return;
+        if (!temPermissaoUI("mapa_integrada") || !unidadeModalAtual || !mapaAssistencialData) return;
 
         const tipo = document.querySelector('input[name="rem_int_tipo"]:checked')?.value || "EMPRESTIMO";
         const qtd = parseInt(document.getElementById("rem-int-qtd")?.value || "0", 10);
@@ -1289,7 +1343,7 @@
     }
 
     async function abrirModalRegistroOcorrenciaMapa() {
-        if (PERFIL_LOGADO !== "ROOT" || !unidadeModalAtual || !mapaAssistencialData) return;
+        if (!temPermissaoUI("mapa_registrar_ocorrencia") || !unidadeModalAtual || !mapaAssistencialData) return;
 
         document.getElementById("form-registro-ocorrencia-mapa").reset();
         document.getElementById("ro-subtitulo").innerText =
@@ -1408,7 +1462,7 @@
 
     async function salvarRegistroOcorrenciaMapa(e) {
         e.preventDefault();
-        if (PERFIL_LOGADO !== "ROOT" || !unidadeModalAtual || !mapaAssistencialData) return;
+        if (!temPermissaoUI("mapa_registrar_ocorrencia") || !unidadeModalAtual || !mapaAssistencialData) return;
 
         const categoria = document.querySelector('input[name="ro_categoria_tipo"]:checked')?.value || "";
         if (!categoria) {

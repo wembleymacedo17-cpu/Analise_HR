@@ -1,6 +1,7 @@
 <section id="aba-programacao" class="tab-content">
     <div class="prog-wrapper">
 
+        {% if tem_perm('prog_gerar_relatorio') %}
         <div id="view-prog-gerar" class="prog-card-main">
             <div class="prog-header">
                 <div class="prog-header-left">
@@ -23,6 +24,7 @@
                         <span id="lbl-prog-censo-sync">Censo: carregando...</span>
                     </span>
 
+                    {% if tem_perm('prog_consultar_relatorios') %}
                     <button type="button" class="btn btn-outline" onclick="alternarVisaoProgramacao('CONSULTAR')">
                         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
                             <circle cx="11" cy="11" r="8"></circle>
@@ -30,6 +32,7 @@
                         </svg>
                         <span>Consultar Relatórios</span>
                     </button>
+                    {% endif %}
                 </div>
             </div>
 
@@ -669,8 +672,10 @@
             </div>
 
         </div>
+        {% endif %}
 
-        <div id="view-prog-consultar" class="prog-card-main" style="display:none;">
+        {% if tem_perm('prog_consultar_relatorios') %}
+        <div id="view-prog-consultar" class="prog-card-main" {% if tem_perm('prog_gerar_relatorio') %}hidden{% endif %}>
             <div class="prog-header">
                 <div class="prog-header-left">
                     <div class="prog-header-icon">
@@ -707,9 +712,11 @@
                         placeholder="Filtrar data ou unidade..."
                         oninput="filtrarBentoRelatoriosProg()"
                     >
+                    {% if tem_perm('prog_gerar_relatorio') %}
                     <button type="button" class="btn btn-primary" onclick="alternarVisaoProgramacao('GERAR')">
                         + Novo Relatório
                     </button>
+                    {% endif %}
                 </div>
             </div>
 
@@ -719,6 +726,7 @@
                 </div>
             </div>
         </div>
+        {% endif %}
 
     </div>
 </section>
@@ -731,7 +739,9 @@
                 <div class="modal-info" id="det-rel-subtitulo">--</div>
             </div>
             <div style="display:flex; gap:8px;">
+                {% if tem_perm('prog_gerar_relatorio') %}
                 <button type="button" class="btn btn-outline btn-sm" id="btn-det-rel-editar">Editar no Formulário</button>
+                {% endif %}
                 <button type="button" class="btn btn-secondary btn-sm" onclick="fecharModalDetalheRelatorioProg()">Fechar</button>
             </div>
         </div>
@@ -1471,21 +1481,33 @@
         const viewGerar = document.getElementById("view-prog-gerar");
         const viewConsultar = document.getElementById("view-prog-consultar");
 
-        if (modo === "CONSULTAR") {
-            viewGerar.style.display = "none";
+        const podeGerar = Boolean(viewGerar);
+        const podeConsultar = Boolean(viewConsultar);
+
+        if (modo === "CONSULTAR" && podeConsultar) {
+            if (viewGerar) viewGerar.style.display = "none";
+            viewConsultar.hidden = false;
             viewConsultar.style.display = "block";
             _ultimoHashBentoProg = "";
             await carregarBentoRelatoriosProg(false);
-        } else {
-            viewConsultar.style.display = "none";
+        } else if (podeGerar) {
+            if (viewConsultar) {
+                viewConsultar.hidden = true;
+                viewConsultar.style.display = "none";
+            }
             viewGerar.style.display = "block";
             resetarWizardProgramacao();
             await carregarContextoProgramacao(true);
+        } else if (podeConsultar) {
+            viewConsultar.hidden = false;
+            viewConsultar.style.display = "block";
+            _ultimoHashBentoProg = "";
+            await carregarBentoRelatoriosProg(false);
         }
     }
 
     async function inicializarProgramacaoAssistencial() {
-        await alternarVisaoProgramacao("GERAR");
+        await alternarVisaoProgramacao(temPermissaoUI("prog_gerar_relatorio") ? "GERAR" : "CONSULTAR");
     }
 
     function limparCamposFormularioProgramacao() {
@@ -2165,6 +2187,7 @@
     }
 
     async function salvarProgramacaoAssistencial() {
+        if (!temPermissaoUI("prog_gerar_relatorio")) return;
         const nomeUnidade = document.getElementById("prog-select-unidade")?.value || "";
         const dataProg = document.getElementById("prog-data")?.value || "";
         const turnoSalvar = (progTurnoAtual || "").trim().toUpperCase();
@@ -2247,7 +2270,11 @@
                 limparCamposFormularioProgramacao();
                 const filtroTurno = document.getElementById("filtro-bento-turno");
                 if (filtroTurno) filtroTurno.value = "TODOS";
-                await alternarVisaoProgramacao("CONSULTAR");
+                if (temPermissaoUI("prog_consultar_relatorios")) {
+                    await alternarVisaoProgramacao("CONSULTAR");
+                } else {
+                    resetarWizardProgramacao();
+                }
             }
         } catch (err) {
             mostrarToast("Erro ao salvar relatório.", true);
@@ -2735,16 +2762,19 @@
             </div>
         `;
 
-        document.getElementById("btn-det-rel-editar").onclick = async () => {
-            fecharModalDetalheRelatorioProg();
-            await alternarVisaoProgramacao("GERAR");
-            document.getElementById("prog-filtro-unidade").value = "";
-            filtrarSelectUnidadesProg();
-            document.getElementById("prog-select-unidade").value = r.nome_unidade;
-            document.getElementById("prog-data").value = r.data_iso;
-            selecionarTurnoProgramacao(turnoNorm);
-            irParaStepProgramacao(1, true);
-        };
+        const btnEditar = document.getElementById("btn-det-rel-editar");
+        if (btnEditar) {
+            btnEditar.onclick = async () => {
+                fecharModalDetalheRelatorioProg();
+                await alternarVisaoProgramacao("GERAR");
+                document.getElementById("prog-filtro-unidade").value = "";
+                filtrarSelectUnidadesProg();
+                document.getElementById("prog-select-unidade").value = r.nome_unidade;
+                document.getElementById("prog-data").value = r.data_iso;
+                selecionarTurnoProgramacao(turnoNorm);
+                irParaStepProgramacao(1, true);
+            };
+        }
 
         document.getElementById("modal-detalhe-relatorio-prog").style.display = "flex";
     }
@@ -2760,7 +2790,7 @@
             const viewConsultar = document.getElementById("view-prog-consultar");
             const modalDetalhe = document.getElementById("modal-detalhe-relatorio-prog");
             const abaAtiva = abaProg && abaProg.classList.contains("active");
-            const consultaVisivel = viewConsultar && viewConsultar.style.display !== "none";
+            const consultaVisivel = viewConsultar && !viewConsultar.hidden && viewConsultar.style.display !== "none";
             const modalFechado = !modalDetalhe || modalDetalhe.style.display !== "flex";
 
             if (abaAtiva && consultaVisivel && modalFechado) {

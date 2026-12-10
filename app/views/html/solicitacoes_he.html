@@ -167,13 +167,29 @@
 
     async function _garantirUnidadesCCOrigemSolHE() {
         if (_unidadesCCOrigemCache.length > 0) return _unidadesCCOrigemCache;
+
         try {
-            const res = await fetch("/api/root/mapa-assistencial", { cache: "no-store" });
+            const res = await fetch("/api/mapa-assistencial/agrupamentos", { cache: "no-store" });
             if (res.ok) {
                 const d = await res.json();
-                if (d.sucesso && Array.isArray(d.unidades) && d.unidades.length) {
-                    _unidadesCCOrigemCache = d.unidades
-                        .map(u => String(u.nome_unidade || "").trim())
+                if (d.sucesso && Array.isArray(d.todas_unidades) && d.todas_unidades.length) {
+                    _unidadesCCOrigemCache = d.todas_unidades
+                        .map(nome => String(nome || "").trim())
+                        .filter(Boolean)
+                        .sort((a, b) => a.localeCompare(b, "pt-BR"));
+                    return _unidadesCCOrigemCache;
+                }
+            }
+        } catch (_) {}
+
+        try {
+            const resMapa = await fetch("/api/root/mapa-assistencial", { cache: "no-store" });
+            if (resMapa.ok) {
+                const dM = await resMapa.json();
+                const listaMapa = dM.todas_unidades_nomes || (dM.unidades || []).map(u => u.nome_unidade);
+                if (dM.sucesso && Array.isArray(listaMapa) && listaMapa.length) {
+                    _unidadesCCOrigemCache = listaMapa
+                        .map(nome => String(nome || "").trim())
                         .filter(Boolean)
                         .sort((a, b) => a.localeCompare(b, "pt-BR"));
                     return _unidadesCCOrigemCache;
@@ -524,13 +540,16 @@
 
             if (abaSol && abaSol.classList.contains("active") && !modalAberto) {
                 carregarSolicitacoesHoraExtraRoot(true);
-            } else if (typeof carregarMetricasRoot === "function") {
-                carregarMetricasRoot();
+            } else if (!modalAberto && typeof temPermissaoUI === "function" && temPermissaoUI("solicitacoes_he_aprovar")) {
+                carregarSolicitacoesHoraExtraRoot(true);
             }
         }, 10000);
     }
 
     document.addEventListener("DOMContentLoaded", () => {
+        if (typeof temPermissaoUI === "function" && temPermissaoUI("solicitacoes_he_aprovar")) {
+            carregarSolicitacoesHoraExtraRoot(true);
+        }
         iniciarPollingTempoRealSolHE();
     });
 </script>
