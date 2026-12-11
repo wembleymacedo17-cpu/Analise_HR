@@ -882,7 +882,7 @@ def listar_faltas():
 
     db = get_db()
     status_filtro = str(request.args.get('status', 'PENDENTE')).strip().upper()
-    if status_filtro not in ('PENDENTE', 'ANALISADA'):
+    if status_filtro not in ('PENDENTE', 'ANALISADA', 'TROCA_HORARIO'):
         status_filtro = 'PENDENTE'
 
     cc_ids = None
@@ -893,13 +893,32 @@ def listar_faltas():
                 'sucesso': True,
                 'usuario_id': id_user,
                 'faltas': [],
-                'kpis_gestor': {'pendentes': 0, 'analisadas': 0}
+                'kpis_gestor': {'pendentes': 0, 'analisadas': 0, 'trocas_horario': 0}
             }), 200
 
-    kpi_q = db.query(OcorrenciaFalta.status, func.count(OcorrenciaFalta.id))
+    kpi_q = (
+        db.query(
+            OcorrenciaFalta.status,
+            func.coalesce(AnaliseFalta.foi_troca_folga, False).label('foi_troca'),
+            func.count(OcorrenciaFalta.id)
+        )
+        .outerjoin(AnaliseFalta, AnaliseFalta.ocorrencia_id == OcorrenciaFalta.id)
+    )
     if cc_ids is not None:
         kpi_q = kpi_q.filter(OcorrenciaFalta.centro_custo_id.in_(cc_ids))
-    kpi_map = dict(kpi_q.group_by(OcorrenciaFalta.status).all())
+    kpi_rows = kpi_q.group_by(OcorrenciaFalta.status, func.coalesce(AnaliseFalta.foi_troca_folga, False)).all()
+
+    qtd_pendentes = 0
+    qtd_analisadas = 0
+    qtd_trocas = 0
+    for st_row, troca_row, cnt_row in kpi_rows:
+        if st_row == 'PENDENTE':
+            qtd_pendentes += cnt_row
+        elif st_row == 'ANALISADA':
+            if troca_row:
+                qtd_trocas += cnt_row
+            else:
+                qtd_analisadas += cnt_row
 
     query = (
         db.query(
@@ -918,8 +937,18 @@ def listar_faltas():
         .join(Colaborador, OcorrenciaFalta.colaborador_id == Colaborador.id)
         .join(CentroCusto, OcorrenciaFalta.centro_custo_id == CentroCusto.id)
         .outerjoin(Cargo, Colaborador.cargo_id == Cargo.id)
-        .filter(OcorrenciaFalta.status == status_filtro)
+        .outerjoin(AnaliseFalta, AnaliseFalta.ocorrencia_id == OcorrenciaFalta.id)
     )
+
+    if status_filtro == 'PENDENTE':
+        query = query.filter(OcorrenciaFalta.status == 'PENDENTE')
+    elif status_filtro == 'TROCA_HORARIO':
+        query = query.filter(OcorrenciaFalta.status == 'ANALISADA', AnaliseFalta.foi_troca_folga.is_(True))
+    else:
+        query = query.filter(
+            OcorrenciaFalta.status == 'ANALISADA',
+            or_(AnaliseFalta.foi_troca_folga.is_(False), AnaliseFalta.foi_troca_folga.is_(None))
+        )
 
     if cc_ids is not None:
         query = query.filter(OcorrenciaFalta.centro_custo_id.in_(cc_ids))
@@ -927,7 +956,7 @@ def listar_faltas():
     rows = query.order_by(OcorrenciaFalta.data_ocorrencia.desc()).limit(300).all()
 
     analises_map = {}
-    if status_filtro == 'ANALISADA' and rows:
+    if status_filtro in ('ANALISADA', 'TROCA_HORARIO') and rows:
         ocorr_ids = [r.id for r in rows]
         AvaliadorColab = aliased(Colaborador)
         CobridorColab = aliased(Colaborador)
@@ -965,7 +994,7 @@ def listar_faltas():
             analises_map[a.ocorrencia_id] = {
                 'ausencia_programada': a.ausencia_programada,
                 'comunicada_2h_antecedencia': a.comunicada_2h_antecedencia,
-                'foi_troca_folga': a.foi_troca_folga,
+                'foi_troca_folga': bool(a.foi_troca_folga),
                 'autorizado_hora_extra': a.autorizado_hora_extra,
                 'autorizador_he_nome': a.autorizador_he_nome,
                 'conseguiu_he_cobertura': a.conseguiu_he_cobertura,
@@ -999,7 +1028,7 @@ def listar_faltas():
             'codigo_cc': r.codigo_cc,
             'centro_custo': r.centro_custo_nome,
             'data_ocorrencia': r.data_ocorrencia.strftime('%d/%m/%Y'),
-            'status': r.status,
+            'status': 'TROCA_HORARIO' if (status_filtro == 'TROCA_HORARIO' or (analises_map.get(r.id) and analises_map[r.id]['foi_troca_folga'])) else r.status,
             'movimentado_cc': foi_movimentado,
             'movimentado_detalhe': mov_obj['detalhe'] if foi_movimentado else None,
             'cc_origem_nome': mov_obj['cc_origem_nome'] if foi_movimentado else None,
@@ -1011,8 +1040,9 @@ def listar_faltas():
         'usuario_id': id_user,
         'faltas': lista,
         'kpis_gestor': {
-            'pendentes': kpi_map.get('PENDENTE', 0),
-            'analisadas': kpi_map.get('ANALISADA', 0)
+            'pendentes': qtd_pendentes,
+            'analisadas': qtd_analisadas,
+            'trocas_horario': qtd_trocas,
         }
     }), 200
 
@@ -1382,7 +1412,11 @@ def visao_global_gestores():
             .joinedload(UsuarioCentroCusto.centro_custo)
             .load_only(CentroCusto.id, CentroCusto.codigo_cc, CentroCusto.nome)
         )
-        .filter(Usuario.role == 'GESTOR', Usuario.ativo.is_(True))
+        .filter(
+            Usuario.role == 'GESTOR',
+            Usuario.ativo.is_(True),
+            Usuario.centros_custo.any(),
+        )
         .order_by(Usuario.id.asc())
         .all()
     )
@@ -5614,112 +5648,136 @@ def historico_ocorrencias_root():
         return jsonify({'sucesso': False, 'mensagem': f'Erro ao carregar histórico de ocorrências: {str(e)}'}), 500
 
     
-@api_bp.route('/gestor/mapa-integrado/remanejamento', methods=['POST'])
-@requer_permissao('mapa_integrada', 'mapa_executivo')
-def registrar_remanejamento_mapa_integrado():
-    """Registra empréstimo ou recebimento de colaborador diretamente pela tela Integrada com partida dobrada."""
+@api_bp.route('/faltas/<int:ocorrencia_id>/registrar-troca-horario', methods=['POST'])
+def registrar_troca_horario_ocorrencia(ocorrencia_id):
     id_user = session.get('usuario_id')
+    if not id_user:
+        return jsonify({'sucesso': False, 'mensagem': 'Não autenticado.'}), 401
+
     data = request.json or {}
-    nome_unidade = str(data.get('nome_unidade') or '').strip()
-    data_str = str(data.get('data_programacao') or '').strip()
-    turno = str(data.get('turno') or '').strip().upper()
-    tipo_mov = str(data.get('tipo') or '').strip().upper()
-    unidade_contraparte = str(data.get('unidade_contraparte') or '').strip()
-    justificativa = str(data.get('justificativa') or '').strip()
-
-    try:
-        quantidade = int(data.get('quantidade') or 0)
-    except (TypeError, ValueError):
-        quantidade = 0
-
-    if not nome_unidade or not data_str or turno not in ('DIURNO', 'NOTURNO'):
-        return jsonify({'sucesso': False, 'mensagem': 'Unidade, data e turno são obrigatórios.'}), 400
-
-    if tipo_mov not in ('EMPRESTIMO', 'RECEBIMENTO'):
-        return jsonify({'sucesso': False, 'mensagem': 'Selecione Emprestar ou Receber.'}), 400
-
-    if quantidade < 1 or quantidade > 15:
-        return jsonify({'sucesso': False, 'mensagem': 'Informe uma quantidade válida (entre 1 e 15 colaboradores).'}), 400
-
-    if not unidade_contraparte or unidade_contraparte == nome_unidade:
-        return jsonify({'sucesso': False, 'mensagem': 'Selecione uma unidade contraparte válida e diferente da atual.'}), 400
-
-    if not justificativa:
-        return jsonify({'sucesso': False, 'mensagem': 'Informe a justificativa da movimentação.'}), 400
-
-    try:
-        data_prog = datetime.strptime(data_str, '%Y-%m-%d').date()
-    except ValueError:
-        return jsonify({'sucesso': False, 'mensagem': 'Data inválida.'}), 400
+    observacao_troca = str(data.get('observacao') or 'Troca de turno/horário registrada — falta desconsiderada.').strip()
 
     db = get_db()
     try:
-        agora_utc = datetime.now(timezone.utc)
-        uid_int = int(id_user)
-
-        prog_atual = _obter_ou_criar_rascunho_contraparte(
-            db=db,
-            nome_unidade_contra=nome_unidade,
-            data_prog=data_prog,
-            turno=turno,
-            usuario_id=uid_int,
-            agora_utc=agora_utc,
+        ocorrencia = (
+            db.query(OcorrenciaFalta)
+            .filter(OcorrenciaFalta.id == int(ocorrencia_id))
+            .with_for_update()
+            .first()
         )
+        if not ocorrencia:
+            db.rollback()
+            return jsonify({'sucesso': False, 'mensagem': 'Ocorrência não encontrada.'}), 404
 
-        if tipo_mov == 'EMPRESTIMO' and prog_atual.qtd_colaboradores_programados > 0:
-            if (prog_atual.qtd_colaboradores_efetivos - quantidade) < 1:
+        if not usuario_tem_escopo_global():
+            tem_acesso = (
+                db.query(UsuarioCentroCusto.usuario_id)
+                .filter(
+                    UsuarioCentroCusto.usuario_id == id_user,
+                    UsuarioCentroCusto.centro_custo_id == ocorrencia.centro_custo_id,
+                )
+                .first()
+            )
+            if not tem_acesso:
                 db.rollback()
-                return jsonify({
-                    'sucesso': False,
-                    'mensagem': f'Não é possível emprestar {quantidade} colaborador(es): a unidade ficaria com menos de 1 colaborador efetivo.'
-                }), 400
+                return jsonify({'sucesso': False, 'mensagem': 'Sem permissão para este Centro de Custo.'}), 403
 
-        just_formatada = f"[Integrada] {justificativa}"
+        if ocorrencia.status != 'PENDENTE':
+            db.rollback()
+            return jsonify({'sucesso': False, 'mensagem': 'Apenas ocorrências pendentes podem ter troca de horário registrada.'}), 400
 
-        db.add(RemanejamentoAssistencial(
-            programacao_id=prog_atual.id,
-            origem_programacao_id=None,
-            tipo=tipo_mov,
-            quantidade=quantidade,
-            unidade_contraparte=unidade_contraparte,
-            justificativa=just_formatada,
+        db.query(AnaliseFalta).filter(AnaliseFalta.ocorrencia_id == ocorrencia.id).delete(synchronize_session=False)
+
+        db.add(AnaliseFalta(
+            ocorrencia_id=ocorrencia.id,
+            avaliador_id=int(id_user),
+            ausencia_programada=False,
+            comunicada_2h_antecedencia=None,
+            foi_troca_folga=True,
+            autorizado_hora_extra=None,
+            autorizador_he_nome=None,
+            conseguiu_he_cobertura=None,
+            cobridor_colaborador_id=None,
+            cobridor_centro_custo_id=None,
+            redividiu_equipe=None,
+            qtd_pacientes=None,
+            qtd_colaboradores=None,
+            justificativa_nao_redimensionada=f"Troca de Horário: {observacao_troca}",
         ))
-        db.flush()
 
-        prog_contra = _obter_ou_criar_rascunho_contraparte(
-            db=db,
-            nome_unidade_contra=unidade_contraparte,
-            data_prog=data_prog,
-            turno=turno,
-            usuario_id=uid_int,
-            agora_utc=agora_utc,
-        )
-
-        tipo_inverso = 'RECEBIMENTO' if tipo_mov == 'EMPRESTIMO' else 'EMPRESTIMO'
-        db.add(RemanejamentoAssistencial(
-            programacao_id=prog_contra.id,
-            origem_programacao_id=prog_atual.id,
-            tipo=tipo_inverso,
-            quantidade=quantidade,
-            unidade_contraparte=nome_unidade,
-            justificativa=just_formatada,
+        db.add(HistoricoAnaliseDesfeita(
+            ocorrencia_id=ocorrencia.id,
+            colaborador_id=ocorrencia.colaborador_id,
+            centro_custo_id=ocorrencia.centro_custo_id,
+            data_ocorrencia=ocorrencia.data_ocorrencia,
+            desfeito_por_id=int(id_user),
+            motivo=f"Troca de Horário: {observacao_troca}",
+            dados_analise_anterior=None,
         ))
-        db.flush()
 
-        _recalcular_saldos_programacao(db, prog_atual)
-        _recalcular_saldos_programacao(db, prog_contra)
-
+        ocorrencia.status = 'ANALISADA'
         db.commit()
 
-        acao_lbl = (
-            f"Empréstimo de -{quantidade} colab. para {unidade_contraparte}"
-            if tipo_mov == 'EMPRESTIMO'
-            else f"Recebimento de +{quantidade} colab. de {unidade_contraparte}"
-        )
         return jsonify({
             'sucesso': True,
-            'mensagem': f'{acao_lbl} registrado com sucesso e sincronizado nos relatórios!'
+            'mensagem': 'Troca de horário registrada! A ocorrência saiu das pendências e pode ser visualizada ou desfeita no filtro Trocas de Horário.'
         }), 200
     except Exception as e:
         db.rollback()
-        return jsonify({'sucesso': False, 'mensagem': f'Erro ao registrar movimentação: {str(e)}'}), 500
+        return jsonify({'sucesso': False, 'mensagem': f'Erro ao registrar troca de horário: {str(e)}'}), 500
+
+
+@api_bp.route('/programacao-assistencial/equipe-mapeada', methods=['GET'])
+def listar_equipe_mapeada_programacao():
+    if not session.get('usuario_id'):
+        return jsonify({'sucesso': False, 'mensagem': 'Não autenticado.'}), 401
+
+    db = get_db()
+    data_str = str(request.args.get('data') or '').strip()
+    turno_raw = str(request.args.get('turno') or '').strip().upper()
+
+    base_q = (
+        db.query(ProgramacaoAssistencial)
+        .options(joinedload(ProgramacaoAssistencial.gestor).joinedload(Usuario.colaborador))
+        .order_by(ProgramacaoAssistencial.data_programacao.desc(), ProgramacaoAssistencial.nome_unidade.asc())
+    )
+
+    q = base_q
+    if data_str:
+        try:
+            dt_filtro = datetime.strptime(data_str, '%Y-%m-%d').date()
+            q = q.filter(ProgramacaoAssistencial.data_programacao == dt_filtro)
+        except ValueError:
+            pass
+    if turno_raw in ('DIURNO', 'NOTURNO'):
+        q = q.filter(ProgramacaoAssistencial.turno == turno_raw)
+
+    progs = q.limit(200).all()
+    if not progs and (data_str or turno_raw in ('DIURNO', 'NOTURNO')):
+        progs = base_q.limit(200).all()
+
+    equipe_itens = []
+    for p in progs:
+        obs = p.observacao or ''
+        enf_texto = ''
+        for parte in obs.split('|'):
+            parte_s = parte.strip()
+            if parte_s.startswith('Enfermeiro(a):'):
+                enf_texto = parte_s.replace('Enfermeiro(a):', '').strip()
+                break
+
+        equipe_itens.append({
+            'id': p.id,
+            'nome_unidade': p.nome_unidade,
+            'data_br': p.data_programacao.strftime('%d/%m/%Y') if p.data_programacao else '--',
+            'turno': p.turno,
+            'enfermeiros': enf_texto or 'Não informado',
+            'qtd_programados': p.qtd_colaboradores_programados or 0,
+            'qtd_aux_12h': p.qtd_aux_12h or 0,
+            'qtd_aux_6h_manha': p.qtd_aux_6h_manha or 0,
+            'qtd_aux_6h_tarde': p.qtd_aux_6h_tarde or 0,
+            'qtd_efetivos': p.qtd_colaboradores_efetivos or 0,
+            'gestor_nome': (p.gestor.colaborador.nome if p.gestor and p.gestor.colaborador else '--'),
+        })
+
+    return jsonify({'sucesso': True, 'equipes': equipe_itens}), 200

@@ -10,13 +10,23 @@
                 </div>
             </div>
 
-            {% if tem_perm('mapa_executivo') or tem_perm('historico_ocorrencias') %}
             <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;" id="mapa-header-actions-exec">
+                <button type="button" class="btn btn-outline" style="min-height:40px;" onclick="abrirModalMapearEquipe()">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
+                        <circle cx="9" cy="7" r="4"></circle>
+                        <path d="M23 21v-2a4 4 0 0 0-3-3.87"></path>
+                        <path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
+                    </svg>
+                    <span>Mapear equipe</span>
+                </button>
+
                 {% if tem_perm('historico_ocorrencias') %}
-                <button type="button" class="btn btn-outline btn-sm" onclick="abrirHistoricoOcorrenciasMapa()">
+                <button type="button" class="btn btn-outline" style="min-height:40px;" onclick="abrirHistoricoOcorrenciasMapa()">
                     Histórico de Ocorrência
                 </button>
                 {% endif %}
+
                 {% if tem_perm('mapa_executivo') %}
                 <div class="mapa-view-switcher" id="mapa-view-switcher-wrap" role="group" aria-label="Modo de visualização">
                     <button type="button" class="mapa-view-btn active" data-view="PREDIO" onclick="alternarModoVisualizacaoMapa('PREDIO', this)">
@@ -43,7 +53,6 @@
                 </div>
                 {% endif %}
             </div>
-            {% endif %}
         </div>
 
         {% if tem_perm('mapa_executivo') %}
@@ -51,25 +60,25 @@
             <span style="color:#475569; text-transform:uppercase; letter-spacing:0.04em; margin-right:4px;">Criticidade (Pac / Colab):</span>
 
             <button type="button" class="mapa-indice-pill" data-faixa="BAIXO" onclick="toggleFiltroPillMapa('BAIXO')"
-                style="display:inline-flex; align-items:center; gap:6px; padding:5px 12px; border-radius:999px; background:#dcfce7; color:#15803d; border:1.5px solid #86efac; cursor:pointer; font-weight:700; font-size:0.74rem; transition:all 0.15s ease;">
+                style="display:inline-flex; align-items:center; gap:6px; min-height:34px; padding:5px 12px; border-radius:999px; background:#dcfce7; color:#15803d; border:1.5px solid #86efac; cursor:pointer; font-weight:700; font-size:0.74rem; transition:all 0.15s ease;">
                 <span style="width:8px; height:8px; border-radius:50%; background:#16a34a;"></span>
                 <span>Risco Baixo (≤ 6)</span>
             </button>
 
             <button type="button" class="mapa-indice-pill" data-faixa="MEDIO" onclick="toggleFiltroPillMapa('MEDIO')"
-                style="display:inline-flex; align-items:center; gap:6px; padding:5px 12px; border-radius:999px; background:#fef3c7; color:#b45309; border:1.5px solid #fcd34d; cursor:pointer; font-weight:700; font-size:0.74rem; transition:all 0.15s ease;">
+                style="display:inline-flex; align-items:center; gap:6px; min-height:34px; padding:5px 12px; border-radius:999px; background:#fef3c7; color:#b45309; border:1.5px solid #fcd34d; cursor:pointer; font-weight:700; font-size:0.74rem; transition:all 0.15s ease;">
                 <span style="width:8px; height:8px; border-radius:50%; background:#f59e0b;"></span>
                 <span>Risco Médio (&gt; 6 e &lt; 8)</span>
             </button>
 
             <button type="button" class="mapa-indice-pill" data-faixa="ALTO" onclick="toggleFiltroPillMapa('ALTO')"
-                style="display:inline-flex; align-items:center; gap:6px; padding:5px 12px; border-radius:999px; background:#fee2e2; color:#b91c1c; border:1.5px solid #fca5a5; cursor:pointer; font-weight:700; font-size:0.74rem; transition:all 0.15s ease;">
+                style="display:inline-flex; align-items:center; gap:6px; min-height:34px; padding:5px 12px; border-radius:999px; background:#fee2e2; color:#b91c1c; border:1.5px solid #fca5a5; cursor:pointer; font-weight:700; font-size:0.74rem; transition:all 0.15s ease;">
                 <span style="width:8px; height:8px; border-radius:50%; background:#dc2626;"></span>
                 <span>Risco Alto (≥ 8)</span>
             </button>
 
             <button type="button" class="btn-limpar-filtro-indice-js" onclick="limparFiltroPillMapa()"
-                style="display:none; align-items:center; gap:4px; padding:5px 11px; border-radius:999px; background:#334155; color:#ffffff; border:none; cursor:pointer; font-weight:700; font-size:0.72rem; margin-left:auto;">
+                style="display:none; align-items:center; gap:4px; min-height:34px; padding:5px 12px; border-radius:999px; background:#334155; color:#ffffff; border:none; cursor:pointer; font-weight:700; font-size:0.72rem; margin-left:auto;">
                 <span>× Limpar filtro</span>
             </button>
         </div>
@@ -80,31 +89,31 @@
             <span style="color:#475569; text-transform:uppercase; letter-spacing:0.04em; margin-right:4px;">Índice Leitos / Colaborador:</span>
 
             <button type="button" class="mapa-indice-pill" data-faixa="BAIXO" onclick="toggleFiltroPillMapa('BAIXO')"
-                style="display:inline-flex; align-items:center; gap:6px; padding:5px 12px; border-radius:999px; background:#dcfce7; color:#15803d; border:1.5px solid #86efac; cursor:pointer; font-weight:700; font-size:0.74rem; transition:all 0.15s ease;">
+                style="display:inline-flex; align-items:center; gap:6px; min-height:34px; padding:5px 12px; border-radius:999px; background:#dcfce7; color:#15803d; border:1.5px solid #86efac; cursor:pointer; font-weight:700; font-size:0.74rem; transition:all 0.15s ease;">
                 <span style="width:8px; height:8px; border-radius:50%; background:#16a34a;"></span>
                 <span>Sobra (&lt; 5,5)</span>
             </button>
 
             <button type="button" class="mapa-indice-pill" data-faixa="ADEQUADO" onclick="toggleFiltroPillMapa('ADEQUADO')"
-                style="display:inline-flex; align-items:center; gap:6px; padding:5px 12px; border-radius:999px; background:#dbeafe; color:#1d4ed8; border:1.5px solid #93c5fd; cursor:pointer; font-weight:700; font-size:0.74rem; transition:all 0.15s ease;">
+                style="display:inline-flex; align-items:center; gap:6px; min-height:34px; padding:5px 12px; border-radius:999px; background:#dbeafe; color:#1d4ed8; border:1.5px solid #93c5fd; cursor:pointer; font-weight:700; font-size:0.74rem; transition:all 0.15s ease;">
                 <span style="width:8px; height:8px; border-radius:50%; background:#2563eb;"></span>
                 <span>Adequado (5,5 até 6)</span>
             </button>
 
             <button type="button" class="mapa-indice-pill" data-faixa="MEDIO" onclick="toggleFiltroPillMapa('MEDIO')"
-                style="display:inline-flex; align-items:center; gap:6px; padding:5px 12px; border-radius:999px; background:#fef3c7; color:#c2410c; border:1.5px solid #fcd34d; cursor:pointer; font-weight:700; font-size:0.74rem; transition:all 0.15s ease;">
+                style="display:inline-flex; align-items:center; gap:6px; min-height:34px; padding:5px 12px; border-radius:999px; background:#fef3c7; color:#c2410c; border:1.5px solid #fcd34d; cursor:pointer; font-weight:700; font-size:0.74rem; transition:all 0.15s ease;">
                 <span style="width:8px; height:8px; border-radius:50%; background:#ea580c;"></span>
                 <span>Sem sobra (&gt; 6 até 6,5)</span>
             </button>
 
             <button type="button" class="mapa-indice-pill" data-faixa="ALTO" onclick="toggleFiltroPillMapa('ALTO')"
-                style="display:inline-flex; align-items:center; gap:6px; padding:5px 12px; border-radius:999px; background:#fee2e2; color:#b91c1c; border:1.5px solid #fca5a5; cursor:pointer; font-weight:700; font-size:0.74rem; transition:all 0.15s ease;">
+                style="display:inline-flex; align-items:center; gap:6px; min-height:34px; padding:5px 12px; border-radius:999px; background:#fee2e2; color:#b91c1c; border:1.5px solid #fca5a5; cursor:pointer; font-weight:700; font-size:0.74rem; transition:all 0.15s ease;">
                 <span style="width:8px; height:8px; border-radius:50%; background:#dc2626;"></span>
                 <span>Déficit (&gt; 6,5)</span>
             </button>
 
             <button type="button" class="btn-limpar-filtro-indice-js" onclick="limparFiltroPillMapa()"
-                style="display:none; align-items:center; gap:4px; padding:5px 11px; border-radius:999px; background:#334155; color:#ffffff; border:none; cursor:pointer; font-weight:700; font-size:0.72rem; margin-left:auto;">
+                style="display:none; align-items:center; gap:4px; min-height:34px; padding:5px 12px; border-radius:999px; background:#334155; color:#ffffff; border:none; cursor:pointer; font-weight:700; font-size:0.72rem; margin-left:auto;">
                 <span>× Limpar filtro</span>
             </button>
         </div>
@@ -150,7 +159,7 @@
                     <input type="text" id="mapa-filtro-busca" class="mapa-premium-search" placeholder="Filtrar unidade..." oninput="renderizarVisualizacaoMapa()">
                 </div>
 
-                <button type="button" id="btn-mapa-atualizar" class="mapa-btn-refresh" onclick="carregarMapaAssistencial()">
+                <button type="button" class="mapa-btn-refresh" style="min-height:40px;" onclick="carregarMapaAssistencial()">
                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
                         <polyline points="23 4 23 10 17 10"></polyline>
                         <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path>
@@ -161,15 +170,46 @@
         </div>
     </div>
 
-    <div id="mapa-predios-container">
-        <div class="matriz-dots-grid">
-            <div class="skeleton-card" aria-hidden="true"><div class="skeleton-line" style="width:65%;"></div><div class="skeleton-box" style="height:44px;border-radius:10px;"></div></div>
-            <div class="skeleton-card" aria-hidden="true"><div class="skeleton-line" style="width:65%;"></div><div class="skeleton-box" style="height:44px;border-radius:10px;"></div></div>
-            <div class="skeleton-card" aria-hidden="true"><div class="skeleton-line" style="width:65%;"></div><div class="skeleton-box" style="height:44px;border-radius:10px;"></div></div>
-            <div class="skeleton-card" aria-hidden="true"><div class="skeleton-line" style="width:65%;"></div><div class="skeleton-box" style="height:44px;border-radius:10px;"></div></div>
+    <div id="mapa-predios-container"></div>
+</section>
+
+<div id="modal-mapear-equipe" class="modal-backdrop modal-top" onclick="fecharModalMapearEquipe()">
+    <div class="modal-card modal-lg" onclick="event.stopPropagation()">
+        <div class="modal-header">
+            <div>
+                <h3>Mapear Equipe Programada</h3>
+                <div class="modal-info" id="mapear-equipe-subtitulo">Enfermeiros responsáveis e equipes programadas por unidade e turno</div>
+            </div>
+            <button type="button" class="btn btn-secondary" style="min-height:40px;" onclick="fecharModalMapearEquipe()">Fechar</button>
+        </div>
+
+        <div style="margin-bottom:12px;">
+            <input
+                type="text"
+                id="filtro-mapear-equipe"
+                class="input-control"
+                style="min-height:42px;"
+                placeholder="Filtrar unidade, enfermeiro(a), data ou turno..."
+                oninput="filtrarTabelaMapearEquipe()"
+            >
+        </div>
+
+        <div class="modal-body-scroll table-wrapper">
+            <table>
+                <thead>
+                    <tr>
+                        <th>Unidade</th>
+                        <th>Data / Turno</th>
+                        <th>Enfermeiro(a)</th>
+                        <th>Aux/Téc. (12h / 6hM / 6hT)</th>
+                        <th>Quadro Efetivo</th>
+                    </tr>
+                </thead>
+                <tbody id="tbody-mapear-equipe"></tbody>
+            </table>
         </div>
     </div>
-</section>
+</div>
 
 <div id="modal-detalhe-unidade-mapa" class="modal-backdrop" onclick="fecharModalUnidadeMapa()">
     <div class="modal-card" style="max-width: 630px;" onclick="event.stopPropagation()">
@@ -180,7 +220,7 @@
             </div>
             <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
                 {% if tem_perm('mapa_registrar_ocorrencia') %}
-                <button type="button" class="btn btn-primary btn-sm" onclick="abrirModalRegistroOcorrenciaMapa()">
+                <button type="button" class="btn btn-primary" style="min-height:40px;" onclick="abrirModalRegistroOcorrenciaMapa()">
                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
                         <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path>
                         <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path>
@@ -189,7 +229,7 @@
                 </button>
                 {% endif %}
                 {% if tem_perm('mapa_integrada') %}
-                <button type="button" id="btn-mu-remanejamento-integrada" class="btn btn-primary btn-sm" onclick="abrirModalRemanejamentoIntegrada()">
+                <button type="button" id="btn-mu-remanejamento-integrada" class="btn btn-primary" style="min-height:40px;" onclick="abrirModalRemanejamentoIntegrada()">
                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
                         <polyline points="17 1 21 5 17 9"></polyline>
                         <path d="M3 11V9a4 4 0 0 1 4-4h14"></path>
@@ -199,7 +239,7 @@
                     <span>Emprestar / Receber Colaborador</span>
                 </button>
                 {% endif %}
-                <button type="button" class="btn btn-secondary btn-sm" onclick="fecharModalUnidadeMapa()">Fechar</button>
+                <button type="button" class="btn btn-secondary" style="min-height:40px;" onclick="fecharModalUnidadeMapa()">Fechar</button>
             </div>
         </div>
 
@@ -215,7 +255,7 @@
                 <h3>Emprestar / Receber Colaborador</h3>
                 <div class="modal-info" id="rem-int-subtitulo">--</div>
             </div>
-            <button type="button" class="btn btn-secondary btn-sm" onclick="fecharModalRemanejamentoIntegrada()">Fechar</button>
+            <button type="button" class="btn btn-secondary" style="min-height:40px;" onclick="fecharModalRemanejamentoIntegrada()">Fechar</button>
         </div>
 
         <form id="form-remanejamento-integrada" onsubmit="salvarRemanejamentoIntegrada(event)" class="modal-body-scroll" style="display:flex; flex-direction:column; gap:14px;">
@@ -244,12 +284,12 @@
             <div style="display:grid; grid-template-columns: 1fr 2fr; gap:12px;">
                 <div class="field-group" style="margin:0;">
                     <label for="rem-int-qtd">Quantidade *</label>
-                    <input type="number" id="rem-int-qtd" class="input-control" min="1" max="15" value="1" required>
+                    <input type="number" id="rem-int-qtd" class="input-control" style="min-height:40px;" min="1" max="15" value="1" required>
                 </div>
 
                 <div class="field-group" style="margin:0;">
                     <label id="lbl-rem-int-contraparte" for="rem-int-contraparte">Unidade de Destino *</label>
-                    <select id="rem-int-contraparte" class="select-control" required>
+                    <select id="rem-int-contraparte" class="select-control" style="min-height:40px;" required>
                         <option value="">Selecione a unidade...</option>
                     </select>
                 </div>
@@ -257,7 +297,7 @@
 
             <div class="field-group" style="margin:0;">
                 <label for="rem-int-justificativa-sel">Justificativa *</label>
-                <select id="rem-int-justificativa-sel" class="select-control" onchange="aoMudarJustificativaRemIntegrada()" required></select>
+                <select id="rem-int-justificativa-sel" class="select-control" style="min-height:40px;" onchange="aoMudarJustificativaRemIntegrada()" required></select>
             </div>
 
             <div id="rem-int-outro-wrap" class="field-group" style="display:none; margin:0;">
@@ -269,9 +309,9 @@
                 <strong>Sincronização automática:</strong> O sistema atualizará imediatamente o quadro efetivo e os relatórios de Programação Assistencial de ambas as unidades envolvidas.
             </div>
 
-            <div class="modal-actions" style="margin-top:4px;">
-                <button type="button" class="btn btn-secondary" onclick="fecharModalRemanejamentoIntegrada()">Cancelar</button>
-                <button type="submit" id="btn-salvar-rem-integrada" class="btn btn-success">Confirmar Movimentação</button>
+            <div class="modal-actions" style="justify-content:space-between; margin-top:4px;">
+                <button type="button" class="btn btn-secondary" style="min-height:40px;" onclick="fecharModalRemanejamentoIntegrada()">Cancelar</button>
+                <button type="submit" id="btn-salvar-rem-integrada" class="btn btn-success" style="min-height:40px;">Confirmar Movimentação</button>
             </div>
         </form>
     </div>
@@ -286,7 +326,7 @@
                 <h3>Registro de Ocorrência</h3>
                 <div class="modal-info" id="ro-subtitulo">--</div>
             </div>
-            <button type="button" class="btn btn-secondary btn-sm" onclick="fecharModalRegistroOcorrenciaMapa()">Fechar</button>
+            <button type="button" class="btn btn-secondary" style="min-height:40px;" onclick="fecharModalRegistroOcorrenciaMapa()">Fechar</button>
         </div>
 
         <form id="form-registro-ocorrencia-mapa" onsubmit="salvarRegistroOcorrenciaMapa(event)" class="modal-body-scroll" style="display:flex; flex-direction:column; gap:16px;">
@@ -350,9 +390,9 @@
                 </div>
             </div>
 
-            <div class="modal-actions" style="margin-top:4px;">
-                <button type="button" class="btn btn-secondary" onclick="fecharModalRegistroOcorrenciaMapa()">Cancelar</button>
-                <button type="submit" id="btn-salvar-ro-mapa" class="btn btn-success">Salvar Ocorrência</button>
+            <div class="modal-actions" style="justify-content:space-between; margin-top:4px;">
+                <button type="button" class="btn btn-secondary" style="min-height:40px;" onclick="fecharModalRegistroOcorrenciaMapa()">Cancelar</button>
+                <button type="submit" id="btn-salvar-ro-mapa" class="btn btn-success" style="min-height:40px;">Salvar Ocorrência</button>
             </div>
         </form>
     </div>
@@ -369,17 +409,95 @@
     let filtroPillAtivo = "TODOS";
     let unidadesMapaIndex = new Map();
     let unidadeModalAtual = null;
+    let _equipeMapeadaCache = [];
 
-    function _normMapa(valor) {
-        if (typeof window.normalizarTextoBusca === "function") {
-            return window.normalizarTextoBusca(valor);
+    function _renderSkeletonMapa() {
+        return `
+            <div class="predio-wrapper" style="padding:18px;">
+                <div class="skeleton-line" style="width:45%; height:22px; margin-bottom:16px;"></div>
+                <div style="display:grid; grid-template-columns:repeat(auto-fill, minmax(240px, 1fr)); gap:12px;">
+                    ${Array.from({ length: 6 }, () => `
+                        <div class="skeleton-box" style="height:124px; border-radius:14px;"></div>
+                    `).join("")}
+                </div>
+            </div>
+        `;
+    }
+
+    function _extrairEnfermeirosDaObservacaoMapa(obsRaw) {
+        const partes = String(obsRaw || "").split("|").map(s => s.trim()).filter(Boolean);
+        for (const p of partes) {
+            if (p.startsWith("Enfermeiro(a):")) {
+                return p.replace("Enfermeiro(a):", "").trim();
+            }
         }
-        return String(valor || "")
-            .normalize("NFD")
-            .replace(/[\u0300-\u036f]/g, "")
-            .toLowerCase()
-            .replace(/\s+/g, " ")
-            .trim();
+        return "";
+    }
+
+    async function abrirModalMapearEquipe() {
+        const modal = document.getElementById("modal-mapear-equipe");
+        const tbody = document.getElementById("tbody-mapear-equipe");
+        const inp = document.getElementById("filtro-mapear-equipe");
+        if (inp) inp.value = "";
+        if (tbody) {
+            tbody.innerHTML = '<tr><td colspan="5"><div class="skeleton-line" style="width:100%; height:18px; margin:6px 0;"></div><div class="skeleton-line" style="width:86%; height:18px; margin:6px 0;"></div></td></tr>';
+        }
+        if (modal) modal.style.display = "flex";
+
+        const dataIso = document.getElementById("mapa-filtro-data")?.value || mapaAssistencialData?.data_iso || "";
+        const turno = document.getElementById("mapa-filtro-turno")?.value || mapaAssistencialData?.turno || "";
+        const params = new URLSearchParams();
+        if (dataIso) params.set("data", dataIso);
+        if (turno) params.set("turno", turno);
+
+        const subEl = document.getElementById("mapear-equipe-subtitulo");
+        if (subEl && mapaAssistencialData) {
+            subEl.innerText = `Referência: ${mapaAssistencialData.data_br || "--"} • Turno: ${turno || mapaAssistencialData.turno || "--"}`;
+        }
+
+        try {
+            const res = await fetch(`/api/programacao-assistencial/equipe-mapeada?${params.toString()}`, { cache: "no-store" });
+            const d = await res.json();
+            if (!res.ok || !d.sucesso) {
+                tbody.innerHTML = `<tr><td colspan="5" style="text-align:center; color:#dc2626;">${_escaparHtmlMapa(d.mensagem || "Não foi possível carregar a equipe programada.")}</td></tr>`;
+                return;
+            }
+            _equipeMapeadaCache = d.equipes || [];
+            filtrarTabelaMapearEquipe();
+        } catch (_) {
+            tbody.innerHTML = '<tr><td colspan="5" style="text-align:center; color:#dc2626;">Erro de conexão ao carregar equipe.</td></tr>';
+        }
+    }
+
+    function fecharModalMapearEquipe() {
+        const modal = document.getElementById("modal-mapear-equipe");
+        if (modal) modal.style.display = "none";
+    }
+
+    function filtrarTabelaMapearEquipe() {
+        const tbody = document.getElementById("tbody-mapear-equipe");
+        if (!tbody) return;
+        const termo = _normalizarChaveCC(document.getElementById("filtro-mapear-equipe")?.value || "");
+        const lista = termo
+            ? _equipeMapeadaCache.filter(item =>
+                _normalizarChaveCC(`${item.nome_unidade || ""} ${item.enfermeiros || ""} ${item.turno || ""} ${item.data_br || ""}`).includes(termo)
+            )
+            : _equipeMapeadaCache;
+
+        if (!lista.length) {
+            tbody.innerHTML = '<tr><td colspan="5" style="text-align:center; color:#64748b;">Nenhuma equipe programada encontrada para este filtro.</td></tr>';
+            return;
+        }
+
+        tbody.innerHTML = lista.map(item => `
+            <tr>
+                <td><strong>${_escaparHtmlMapa(item.nome_unidade)}</strong></td>
+                <td>${_escaparHtmlMapa(item.data_br)} • ${_escaparHtmlMapa(item.turno)}</td>
+                <td><span style="color:#065f46; font-weight:700;">${_escaparHtmlMapa(item.enfermeiros)}</span></td>
+                <td>12h: <strong>${Number(item.qtd_aux_12h || 0)}</strong> • 6hM: <strong>${Number(item.qtd_aux_6h_manha || 0)}</strong> • 6hT: <strong>${Number(item.qtd_aux_6h_tarde || 0)}</strong></td>
+                <td><strong>${Number(item.qtd_efetivos || 0)} colab.</strong></td>
+            </tr>
+        `).join("");
     }
 
     function _getModoMapaAtual() {
@@ -657,15 +775,9 @@
 
     async function carregarMapaAssistencial() {
         const container = document.getElementById("mapa-predios-container");
-        const btnAtualizar = document.getElementById("btn-mapa-atualizar");
         if (!container) return;
 
         _sincronizarInterfaceModoMapa();
-
-        if (btnAtualizar) {
-            btnAtualizar.disabled = true;
-            btnAtualizar.classList.add("is-loading");
-        }
 
         const inpData = document.getElementById("mapa-filtro-data");
         const selTurno = document.getElementById("mapa-filtro-turno");
@@ -673,7 +785,7 @@
         if (inpData && inpData.value) params.set("data", inpData.value);
         if (selTurno && selTurno.value) params.set("turno", selTurno.value);
 
-        container.innerHTML = `<div class="matriz-dots-grid">${typeof window.gerarSkeletonCardsHtml === "function" ? window.gerarSkeletonCardsHtml(8) : '<div style="text-align:center; padding: 40px; color:#64748b;">Carregando dados assistenciais...</div>'}</div>`;
+        container.innerHTML = _renderSkeletonMapa();
 
         const endpointMapa = _isModoIntegradaAtivo()
             ? "/api/gestor/mapa-integrado"
@@ -707,11 +819,6 @@
             renderizarVisualizacaoMapa();
         } catch (err) {
             container.innerHTML = '<div style="text-align:center; padding: 32px; color:#dc2626;">Erro ao carregar mapa assistencial.</div>';
-        } finally {
-            if (btnAtualizar) {
-                btnAtualizar.disabled = false;
-                btnAtualizar.classList.remove("is-loading");
-            }
         }
     }
 
@@ -737,8 +844,12 @@
     }
 
     function _unidadePassaFiltros(u, avaliacao, termo) {
-        if (termo && !_normMapa(u.nome_unidade).includes(termo)) {
-            return false;
+        if (termo) {
+            const enf = _extrairEnfermeirosDaObservacaoMapa(u.observacao);
+            const alvo = _normalizarChaveCC(`${u.nome_unidade} ${enf}`);
+            if (!alvo.includes(_normalizarChaveCC(termo))) {
+                return false;
+            }
         }
 
         if (grupoAssistencialAtivo !== "TODOS") {
@@ -776,7 +887,7 @@
 
     function renderizarMatrizCriticidade(complexosFiltrados) {
         const container = document.getElementById("mapa-predios-container");
-        const termo = _normMapa(document.getElementById("mapa-filtro-busca")?.value || "");
+        const termo = (document.getElementById("mapa-filtro-busca")?.value || "").toLowerCase().trim();
 
         unidadesMapaIndex.clear();
         const todasUnidades = [];
@@ -834,9 +945,14 @@
             const oc = av.ocupacao;
             const nomeExibicao = _formatarNomeUnidadeMatriz(u.nome_unidade);
             const ca = u.conduta_assistencial;
+            const enfNome = _extrairEnfermeirosDaObservacaoMapa(u.observacao);
 
             const condutaBadgeMatriz = ca
                 ? `<span class="matriz-conduta-pill" title="Conduta Aplicada: ${_escaparHtmlMapa(ca.resumo_completo)}">✓ Conduta Aplicada</span>`
+                : "";
+
+            const enfBadgeMatriz = enfNome
+                ? `<span style="display:block; font-size:0.65rem; color:#38bdf8; font-weight:700; margin-top:2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:100%;" title="Enf.: ${_escaparHtmlMapa(enfNome)}">Enf.: ${_escaparHtmlMapa(enfNome)}</span>`
                 : "";
 
             let indicadorTopo = rp;
@@ -853,7 +969,7 @@
             const unidadeAttr = _escaparJsMapa(u.nome_unidade);
 
             const tooltip = u.programado
-                ? `${u.nome_unidade} (${u.andar_label}) • Ocupação: ${u.taxa_ocupacao}% • Pac/Colab: ${u.pacientes_por_colaborador}`
+                ? `${u.nome_unidade} (${u.andar_label}) • Ocupação: ${u.taxa_ocupacao}% • Pac/Colab: ${u.pacientes_por_colaborador}` + (enfNome ? ` • Enf.: ${enfNome}` : "")
                 : `${u.nome_unidade} (${u.andar_label}) • Sem programação no turno`;
 
             const colOcupHtml = `
@@ -900,6 +1016,7 @@
                     ${stageHtml}
 
                     <span class="dot-node-label">${_escaparHtmlMapa(nomeExibicao)}</span>
+                    ${enfBadgeMatriz}
                     ${condutaBadgeMatriz}
                 </button>
             `;
@@ -936,7 +1053,7 @@
         const container = document.getElementById("mapa-predios-container");
         if (!container || !mapaAssistencialData) return;
 
-        const termo = _normMapa(document.getElementById("mapa-filtro-busca")?.value || "");
+        const termo = (document.getElementById("mapa-filtro-busca")?.value || "").toLowerCase().trim();
         const isIntegrada = _isModoIntegradaAtivo();
         unidadesMapaIndex.clear();
 
@@ -963,6 +1080,10 @@
 
                         const ca = u.conduta_assistencial;
                         const unidadeAttr = _escaparJsMapa(u.nome_unidade);
+                        const enfNome = _extrairEnfermeirosDaObservacaoMapa(u.observacao);
+                        const enfStrip = enfNome
+                            ? `<div style="font-size:0.71rem; font-weight:700; color:#065f46; background:#ecfdf5; border:1px solid #a7f3d0; border-radius:7px; padding:3px 8px; margin-bottom:6px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" title="Enfermeiro(a): ${_escaparHtmlMapa(enfNome)}">Enf.: ${_escaparHtmlMapa(enfNome)}</div>`
+                            : "";
                         const condutaStrip = ca
                             ? `<div class="room-conduta-badge" title="${_escaparHtmlMapa(ca.resumo_completo)}">✓ Conduta Aplicada: <strong>${_escaparHtmlMapa(ca.conduta_label)}</strong></div>`
                             : "";
@@ -976,11 +1097,12 @@
                             const leitosColTxt = u.programado ? `${il.valorFmt}` : "--";
 
                             return `
-                                <div class="unidade-room-card risco-${il.codigo}" tabindex="0" role="button" onclick="abrirDetalheUnidadeMapa('${unidadeAttr}')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();abrirDetalheUnidadeMapa('${unidadeAttr}');}">
+                                <div class="unidade-room-card risco-${il.codigo}" onclick="abrirDetalheUnidadeMapa('${unidadeAttr}')">
                                     <div class="room-top-line">
                                         <div class="room-name">${_escaparHtmlMapa(u.nome_unidade)}</div>
                                         <span class="room-badge ${il.badgeCls}">${_escaparHtmlMapa(badgeGestor)}</span>
                                     </div>
+                                    ${enfStrip}
                                     ${condutaStrip}
                                     <div class="room-metrics-grid">
                                         <div class="room-metric-cell">
@@ -1024,11 +1146,12 @@
                         const ratioTxt = u.programado ? `${u.pacientes_por_colaborador}` : "--";
 
                         return `
-                            <div class="unidade-room-card risco-${indicadorAtivo.codigo}" tabindex="0" role="button" onclick="abrirDetalheUnidadeMapa('${unidadeAttr}')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();abrirDetalheUnidadeMapa('${unidadeAttr}');}">
+                            <div class="unidade-room-card risco-${indicadorAtivo.codigo}" onclick="abrirDetalheUnidadeMapa('${unidadeAttr}')">
                                 <div class="room-top-line">
                                     <div class="room-name">${_escaparHtmlMapa(u.nome_unidade)}</div>
                                     <span class="room-badge ${indicadorAtivo.badgeCls}">${_escaparHtmlMapa(badgeTxt)}</span>
                                 </div>
+                                ${enfStrip}
                                 ${condutaStrip}
                                 <div class="room-metrics-grid">
                                     <div class="room-metric-cell">
@@ -1108,10 +1231,17 @@
         const rp = av.riscoPac;
         const ca = u.conduta_assistencial;
         const listaOcorr = Array.isArray(u.ocorrencias_dia) ? u.ocorrencias_dia : [];
+        const enfNome = _extrairEnfermeirosDaObservacaoMapa(u.observacao);
 
         document.getElementById("mu-titulo").innerText = u.nome_unidade;
         document.getElementById("mu-subtitulo").innerText =
             `${u.bloco_label} • ${mapaAssistencialData.data_br} (${mapaAssistencialData.turno})`;
+
+        const enfCardModalHtml = enfNome
+            ? `<div style="margin-bottom:12px; background:#ecfdf5; border:1px solid #a7f3d0; border-radius:10px; padding:9px 12px; font-size:0.82rem; color:#065f46;">
+                   <strong>Enfermeiro(a) Responsável:</strong> ${_escaparHtmlMapa(enfNome)}
+               </div>`
+            : "";
 
         const qtdAltas = Number(u.qtd_altas || 0);
         const qtdLeitosCedidos = Number(u.qtd_leitos_cedidos || 0);
@@ -1125,15 +1255,15 @@
                 <div style="display:grid; grid-template-columns: repeat(3, 1fr); gap:8px;">
                     <div style="background:#ffffff; border:1px solid #cbd5e1; border-radius:10px; padding:8px 10px;">
                         <div style="font-size:0.68rem; font-weight:700; color:#64748b; text-transform:uppercase;">Qtd. Altas (Médica)</div>
-                        <div style="font-size:1.1rem; font-weight:800; color:#059669; margin-top:2px; font-variant-numeric:tabular-nums;">${qtdAltas}</div>
+                        <div style="font-size:1.1rem; font-weight:800; color:#059669; margin-top:2px;">${qtdAltas}</div>
                     </div>
                     <div style="background:#ffffff; border:1px solid #cbd5e1; border-radius:10px; padding:8px 10px;">
                         <div style="font-size:0.68rem; font-weight:700; color:#64748b; text-transform:uppercase;">Leitos Cedidos (NIR)</div>
-                        <div style="font-size:1.1rem; font-weight:800; color:#1d4ed8; margin-top:2px; font-variant-numeric:tabular-nums;">${qtdLeitosCedidos}</div>
+                        <div style="font-size:1.1rem; font-weight:800; color:#1d4ed8; margin-top:2px;">${qtdLeitosCedidos}</div>
                     </div>
                     <div style="background:#ffffff; border:1px solid #cbd5e1; border-radius:10px; padding:8px 10px;">
                         <div style="font-size:0.68rem; font-weight:700; color:#64748b; text-transform:uppercase;">Leitos Regulados (NIR)</div>
-                        <div style="font-size:1.1rem; font-weight:800; color:#d97706; margin-top:2px; font-variant-numeric:tabular-nums;">${qtdLeitosRegulados}</div>
+                        <div style="font-size:1.1rem; font-weight:800; color:#d97706; margin-top:2px;">${qtdLeitosRegulados}</div>
                     </div>
                 </div>
             </div>
@@ -1224,6 +1354,8 @@
                     <span style="font-size:0.8rem; color:#475569;">Lançado por <strong>${_escaparHtmlMapa(u.gestor_nome)}</strong> em ${_escaparHtmlMapa(u.atualizado_em)}</span>
                     ${badgeTopoModal}
                 </div>
+
+                ${enfCardModalHtml}
 
                 ${gridMetricasModal}
 
@@ -1330,7 +1462,6 @@
 
         const btn = document.getElementById("btn-salvar-rem-integrada");
         btn.disabled = true;
-        btn.classList.add("is-loading");
         btn.innerText = "Salvando...";
 
         try {
@@ -1359,7 +1490,6 @@
             mostrarToast("Erro ao registrar movimentação.", true);
         } finally {
             btn.disabled = false;
-            btn.classList.remove("is-loading");
             btn.innerText = "Confirmar Movimentação";
         }
     }
@@ -1466,7 +1596,7 @@
 
         const setSel = new Set(selecionados);
         container.innerHTML = nomesTodos.map(nome => `
-            <label class="ro-setor-item" data-texto="${_escaparHtmlMapa(_normMapa(nome))}" style="display:flex; align-items:center; gap:8px; padding:5px 7px; border-radius:7px; font-size:0.79rem; font-weight:600; color:#1e293b; cursor:pointer;">
+            <label class="ro-setor-item" data-texto="${_escaparHtmlMapa(nome.toLowerCase())}" style="display:flex; align-items:center; gap:8px; padding:5px 7px; border-radius:7px; font-size:0.79rem; font-weight:600; color:#1e293b; cursor:pointer;">
                 <input type="checkbox" name="ro_setores_origem" value="${_escaparHtmlMapa(nome)}" ${setSel.has(nome) ? "checked" : ""}>
                 <span>${_escaparHtmlMapa(nome)}</span>
             </label>
@@ -1474,7 +1604,7 @@
     }
 
     function filtrarListaSetoresOrigemRO() {
-        const termo = _normMapa(document.getElementById("ro-filtro-setor-origem")?.value || "");
+        const termo = (document.getElementById("ro-filtro-setor-origem")?.value || "").toLowerCase().trim();
         document.querySelectorAll("#ro-lista-setores-origem .ro-setor-item").forEach(el => {
             el.style.display = el.dataset.texto.includes(termo) ? "flex" : "none";
         });
@@ -1555,7 +1685,6 @@
 
         const btn = document.getElementById("btn-salvar-ro-mapa");
         btn.disabled = true;
-        btn.classList.add("is-loading");
         btn.innerText = "Salvando...";
 
         try {
@@ -1576,7 +1705,6 @@
             mostrarToast("Erro ao salvar registro de ocorrência.", true);
         } finally {
             btn.disabled = false;
-            btn.classList.remove("is-loading");
             btn.innerText = "Salvar Ocorrência";
         }
     }

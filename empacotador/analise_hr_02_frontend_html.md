@@ -1,5 +1,5 @@
 # Contexto do Projeto: Analise_Hr — Templates HTML
-- **Gerado em:** 11/12/2026 08:37
+- **Gerado em:** 11/12/2026 10:21
 - **Total de arquivos:** 13 (.html: 13)
 
 ## Estrutura de Diretórios
@@ -97,6 +97,7 @@ Analise_Hr/
 
         .cg-sub-pane.active {
             display: block;
+            animation: fadeIn 0.18s ease;
         }
 
         .cg-panel-card {
@@ -134,6 +135,7 @@ Analise_Hr/
             width: 100%;
             border-collapse: collapse;
             font-size: 0.84rem;
+            font-variant-numeric: tabular-nums;
         }
 
         .cg-table th {
@@ -311,7 +313,6 @@ Analise_Hr/
         }
     </style>
 
-    <!-- VISÃO HUB: CARDS PRINCIPAIS DA CONFIGURAÇÃO GLOBAL -->
     <div id="cg-pane-HUB" class="cg-sub-pane active">
         <div class="cg-panel-card">
             <div class="cg-panel-header" style="margin-bottom: 6px;">
@@ -389,7 +390,6 @@ Analise_Hr/
         </div>
     </div>
 
-    <!-- SUB-TELA 1: DEFINIR PAPÉIS (GER/COORD/SUP & PLANTÃO ADM + VÍNCULO) -->
     <div id="cg-pane-COORDENADORES" class="cg-sub-pane">
         <div class="cg-panel-card">
             <div class="cg-panel-header">
@@ -442,7 +442,6 @@ Analise_Hr/
         </div>
     </div>
 
-    <!-- SUB-TELA 2: CALIBRAGEM DE LEITOS -->
     <div id="cg-pane-LEITOS" class="cg-sub-pane">
         <div class="cg-panel-card">
             <div class="cg-panel-header">
@@ -482,7 +481,6 @@ Analise_Hr/
         </div>
     </div>
 
-    <!-- SUB-TELA 3: MAPEAMENTO CENTRO DE CUSTO & KANBAN -->
     <div id="cg-pane-MAPEAMENTO" class="cg-sub-pane">
         <div class="cg-panel-card">
             <div class="cg-panel-header">
@@ -512,7 +510,6 @@ Analise_Hr/
         </div>
     </div>
 
-    <!-- SUB-TELA 3B: AGRUPAMENTO KANBAN -->
     <div id="cg-pane-KANBAN" class="cg-sub-pane">
         <div class="cg-panel-card">
             <div class="cg-panel-header">
@@ -535,7 +532,6 @@ Analise_Hr/
         </div>
     </div>
 
-    <!-- SUB-TELA 4: CATÁLOGO DE CONDUTAS ASSISTENCIAIS -->
     <div id="cg-pane-CONDUTAS" class="cg-sub-pane">
         <div class="cg-panel-card">
             <div class="cg-panel-header">
@@ -573,8 +569,7 @@ Analise_Hr/
     </div>
 </section>
 
-<!-- MODAL CADASTRO / EDIÇÃO DE RESPONSÁVEL (DEFINIR PAPÉIS + VÍNCULO DE PERFIL) -->
-<div id="modal-cg-coordenador" class="modal-backdrop modal-top">
+<div id="modal-cg-coordenador" class="modal-backdrop modal-top" onclick="fecharModalCoordenadorCG()">
     <div class="modal-card" style="max-width:500px;" onclick="event.stopPropagation()">
         <div class="modal-header">
             <div>
@@ -624,8 +619,7 @@ Analise_Hr/
     </div>
 </div>
 
-<!-- MODAL CADASTRO / EDIÇÃO DE CONDUTA -->
-<div id="modal-cg-conduta" class="modal-backdrop modal-top">
+<div id="modal-cg-conduta" class="modal-backdrop modal-top" onclick="fecharModalCondutaCG()">
     <div class="modal-card" style="max-width:480px;" onclick="event.stopPropagation()">
         <div class="modal-header">
             <div>
@@ -667,6 +661,18 @@ Analise_Hr/
     let cgKanbanGruposState = [];
     let cgKanbanNaoAgrupadasState = [];
 
+    function _normCG(valor) {
+        if (typeof window.normalizarTextoBusca === "function") {
+            return window.normalizarTextoBusca(valor);
+        }
+        return String(valor || "")
+            .normalize("NFD")
+            .replace(/[\u0300-\u036f]/g, "")
+            .toLowerCase()
+            .replace(/\s+/g, " ")
+            .trim();
+    }
+
     function _escHtmlCG(texto) {
         return String(texto ?? "")
             .replace(/&/g, "&amp;")
@@ -699,13 +705,12 @@ Analise_Hr/
         else if (secao === "CONDUTAS") carregarCondutasCatalogoGlobal();
     }
 
-    // =========================================================================
-    // 1. DEFINIR PAPÉIS (GER/COORD/SUP & PLANTÃO ADM + VÍNCULO USUÁRIO)
-    // =========================================================================
     async function carregarCoordenadoresGlobal() {
         const tbody = document.getElementById("tbody-cg-coordenadores");
         if (!tbody) return;
-        tbody.innerHTML = '<tr><td colspan="5" style="text-align:center; padding:24px; color:#64748b;">Carregando lista...</td></tr>';
+        tbody.innerHTML = typeof window.gerarSkeletonLinhasTabelaHtml === "function"
+            ? window.gerarSkeletonLinhasTabelaHtml(5, 5)
+            : '<tr><td colspan="5" style="text-align:center; padding:24px; color:#64748b;">Carregando lista...</td></tr>';
 
         try {
             const res = await fetch("/api/root/configuracao-global/coordenadores", { cache: "no-store" });
@@ -738,7 +743,7 @@ Analise_Hr/
         if (!tbody) return;
 
         const grupoFiltro = document.getElementById("cg-filtro-grupo-coord")?.value || "TODOS";
-        const termo = (document.getElementById("cg-busca-coord")?.value || "").toLowerCase().trim();
+        const termo = _normCG(document.getElementById("cg-busca-coord")?.value || "");
 
         const filtrados = cgCoordenadoresCache.filter(item => {
             const isPlantao = (item.cargo_funcao || "").toUpperCase().includes("PLANT");
@@ -746,9 +751,9 @@ Analise_Hr/
             if (grupoFiltro === "COORDENACAO" && isPlantao) return false;
             if (!termo) return true;
             return (
-                (item.nome || "").toLowerCase().includes(termo) ||
-                (item.cargo_funcao || "").toLowerCase().includes(termo) ||
-                (item.usuario_vinculado_nome || "").toLowerCase().includes(termo)
+                _normCG(item.nome).includes(termo) ||
+                _normCG(item.cargo_funcao).includes(termo) ||
+                _normCG(item.usuario_vinculado_nome).includes(termo)
             );
         });
 
@@ -822,6 +827,7 @@ Analise_Hr/
 
         const btn = document.getElementById("btn-salvar-cg-coord");
         btn.disabled = true;
+        btn.classList.add("is-loading");
         btn.innerText = "Salvando...";
 
         try {
@@ -845,6 +851,7 @@ Analise_Hr/
             mostrarToast("Erro ao salvar responsável.", true);
         } finally {
             btn.disabled = false;
+            btn.classList.remove("is-loading");
             btn.innerText = "Salvar Responsável";
         }
     }
@@ -867,13 +874,12 @@ Analise_Hr/
         });
     }
 
-    // =========================================================================
-    // 2. CALIBRAGEM DE LEITOS
-    // =========================================================================
     async function carregarLeitosFisicosGlobal() {
         const tbody = document.getElementById("tbody-cg-leitos");
         if (!tbody) return;
-        tbody.innerHTML = '<tr><td colspan="6" style="text-align:center; padding:24px; color:#64748b;">Carregando leitos...</td></tr>';
+        tbody.innerHTML = typeof window.gerarSkeletonLinhasTabelaHtml === "function"
+            ? window.gerarSkeletonLinhasTabelaHtml(6, 5)
+            : '<tr><td colspan="6" style="text-align:center; padding:24px; color:#64748b;">Carregando leitos...</td></tr>';
 
         try {
             const res = await fetch("/api/root/configuracao-global/leitos", { cache: "no-store" });
@@ -912,6 +918,7 @@ Analise_Hr/
 
         const btn = document.getElementById("btn-upload-leitos-cg");
         btn.disabled = true;
+        btn.classList.add("is-loading");
         btn.innerText = "Importando...";
 
         try {
@@ -929,18 +936,18 @@ Analise_Hr/
             mostrarToast("Erro ao enviar planilha.", true);
         } finally {
             btn.disabled = false;
+            btn.classList.remove("is-loading");
             btn.innerText = "Importar Planilha";
         }
     }
 
-    // =========================================================================
-    // 3. MAPEAMENTO CENTRO DE CUSTO & KANBAN
-    // =========================================================================
     async function carregarMapeamentoCCGlobal() {
         const container = document.getElementById("container-grupos-mapeamento-cg");
         if (!container) return;
         cgMapeamentoAlteracoes.clear();
-        container.innerHTML = '<div style="text-align:center; padding:28px; color:#64748b;">Carregando mapeamento...</div>';
+        container.innerHTML = typeof window.gerarSkeletonCardsHtml === "function"
+            ? window.gerarSkeletonCardsHtml(4)
+            : '<div style="text-align:center; padding:28px; color:#64748b;">Carregando mapeamento...</div>';
 
         try {
             const res = await fetch("/api/root/configuracao-global/mapeamento-cc", { cache: "no-store" });
@@ -996,6 +1003,7 @@ Analise_Hr/
 
         const btn = document.getElementById("btn-salvar-mapeamento-cg");
         btn.disabled = true;
+        btn.classList.add("is-loading");
         btn.innerText = "Salvando...";
 
         try {
@@ -1011,6 +1019,7 @@ Analise_Hr/
             mostrarToast("Erro ao salvar visibilidade.", true);
         } finally {
             btn.disabled = false;
+            btn.classList.remove("is-loading");
             btn.innerText = "Salvar Visibilidade";
         }
     }
@@ -1018,7 +1027,9 @@ Analise_Hr/
     async function carregarKanbanAgrupamentosGlobal() {
         const board = document.getElementById("cg-kanban-board-container");
         if (!board) return;
-        board.innerHTML = '<div style="text-align:center; padding:28px; color:#64748b;">Carregando colunas Kanban...</div>';
+        board.innerHTML = typeof window.gerarSkeletonCardsHtml === "function"
+            ? window.gerarSkeletonCardsHtml(4)
+            : '<div style="text-align:center; padding:28px; color:#64748b;">Carregando colunas Kanban...</div>';
 
         try {
             const res = await fetch("/api/mapa-assistencial/agrupamentos", { cache: "no-store" });
@@ -1093,6 +1104,7 @@ Analise_Hr/
     async function salvarAgrupamentosKanbanCG() {
         const btn = document.getElementById("btn-salvar-kanban-cg");
         btn.disabled = true;
+        btn.classList.add("is-loading");
         btn.innerText = "Salvando...";
 
         try {
@@ -1107,17 +1119,17 @@ Analise_Hr/
             mostrarToast("Erro ao salvar Kanban.", true);
         } finally {
             btn.disabled = false;
+            btn.classList.remove("is-loading");
             btn.innerText = "Salvar Kanban";
         }
     }
 
-    // =========================================================================
-    // 4. CATÁLOGO DE CONDUTAS ASSISTENCIAIS
-    // =========================================================================
     async function carregarCondutasCatalogoGlobal() {
         const tbody = document.getElementById("tbody-cg-condutas");
         if (!tbody) return;
-        tbody.innerHTML = '<tr><td colspan="4" style="text-align:center; padding:24px; color:#64748b;">Carregando condutas...</td></tr>';
+        tbody.innerHTML = typeof window.gerarSkeletonLinhasTabelaHtml === "function"
+            ? window.gerarSkeletonLinhasTabelaHtml(4, 4)
+            : '<tr><td colspan="4" style="text-align:center; padding:24px; color:#64748b;">Carregando condutas...</td></tr>';
 
         try {
             const res = await fetch("/api/root/configuracao-global/condutas", { cache: "no-store" });
@@ -1168,6 +1180,7 @@ Analise_Hr/
 
         const btn = document.getElementById("btn-salvar-cg-conduta");
         btn.disabled = true;
+        btn.classList.add("is-loading");
         btn.innerText = "Salvando...";
 
         try {
@@ -1191,6 +1204,7 @@ Analise_Hr/
             mostrarToast("Erro ao salvar conduta.", true);
         } finally {
             btn.disabled = false;
+            btn.classList.remove("is-loading");
             btn.innerText = "Salvar Conduta";
         }
     }
@@ -1348,6 +1362,9 @@ Analise_Hr/
     let perfisConviteCache = [];
 
     function _normalizarTextoConvite(str) {
+        if (typeof window.normalizarTextoBusca === "function") {
+            return window.normalizarTextoBusca(str);
+        }
         return String(str || "")
             .normalize("NFD")
             .replace(/[\u0300-\u036f]/g, "")
@@ -1436,6 +1453,7 @@ Analise_Hr/
 
         const btn = document.getElementById("btn-step1-next");
         btn.disabled = true;
+        btn.classList.add("is-loading");
         btn.innerText = "Validando...";
 
         try {
@@ -1468,6 +1486,7 @@ Analise_Hr/
             mostrarToast("Falha de comunicação ao validar crachá.", true);
         } finally {
             btn.disabled = false;
+            btn.classList.remove("is-loading");
             btn.innerText = "Próximo: Selecionar Setores";
         }
     }
@@ -1535,6 +1554,7 @@ Analise_Hr/
         const btn = document.getElementById("btn-gerar-convite");
         const btnVoltar = document.getElementById("btn-voltar-step3");
         btn.disabled = true;
+        btn.classList.add("is-loading");
         if (btnVoltar) btnVoltar.disabled = true;
         btn.innerText = "Gerando e Enviando...";
 
@@ -1565,6 +1585,7 @@ Analise_Hr/
             mostrarToast("Erro de comunicação.", true);
         } finally {
             btn.disabled = false;
+            btn.classList.remove("is-loading");
             if (btnVoltar) btnVoltar.disabled = false;
             btn.innerText = "Gerar Hash & Enviar";
         }
@@ -1617,7 +1638,9 @@ Analise_Hr/
     async function carregarConvites() {
         const tbody = document.getElementById("tbody-convites");
         if (!tbody) return;
-        tbody.innerHTML = '<tr><td colspan="8" style="text-align:center; color:#64748b;">Carregando convites...</td></tr>';
+        tbody.innerHTML = typeof window.gerarSkeletonLinhasTabelaHtml === "function"
+            ? window.gerarSkeletonLinhasTabelaHtml(8, 5)
+            : '<tr><td colspan="8" style="text-align:center; color:#64748b;">Carregando convites...</td></tr>';
         const res = await fetch("/api/convites", { cache: "no-store" });
         const data = await res.json();
         if (data.sucesso) {
@@ -1656,6 +1679,7 @@ Analise_Hr/
     async function reenviarConvite(id, btn) {
         const txtOrig = btn.innerText;
         btn.disabled = true;
+        btn.classList.add("is-loading");
         btn.innerText = "Enviando...";
         try {
             const res = await fetch(`/api/convites/${id}/reenviar`, { method: "POST" });
@@ -1664,6 +1688,7 @@ Analise_Hr/
             if (d.sucesso) carregarConvites();
         } finally {
             btn.disabled = false;
+            btn.classList.remove("is-loading");
             btn.innerText = txtOrig;
         }
     }
@@ -1721,13 +1746,23 @@ Analise_Hr/
             </div>
         </div>
 
-        <div class="dashboard-pbi-frame-wrap">
+        <div class="dashboard-pbi-frame-wrap" style="position:relative;">
+            <div id="pbi-skeleton-overlay" style="position:absolute; inset:0; background:#f8fafc; padding:20px; display:flex; flex-direction:column; gap:14px; z-index:2;">
+                <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(180px, 1fr)); gap:12px;">
+                    <div class="skeleton-box" style="height:84px; border-radius:12px;"></div>
+                    <div class="skeleton-box" style="height:84px; border-radius:12px;"></div>
+                    <div class="skeleton-box" style="height:84px; border-radius:12px;"></div>
+                    <div class="skeleton-box" style="height:84px; border-radius:12px;"></div>
+                </div>
+                <div class="skeleton-box" style="flex:1; border-radius:14px;"></div>
+            </div>
             <iframe
                 id="iframe-powerbi-he"
                 title="Dashboard Power BI - Análise de Hora Extra"
                 src=""
                 frameborder="0"
-                allowFullScreen="true">
+                allowFullScreen="true"
+                onload="ocultarSkeletonPowerBI()">
             </iframe>
         </div>
     </div>
@@ -1735,6 +1770,14 @@ Analise_Hr/
 
 <script>
     let _cacheUrlPowerBI = null;
+
+    function ocultarSkeletonPowerBI() {
+        const iframe = document.getElementById("iframe-powerbi-he");
+        const overlay = document.getElementById("pbi-skeleton-overlay");
+        if (iframe && iframe.getAttribute("src") && overlay) {
+            overlay.style.display = "none";
+        }
+    }
 
     async function _obterUrlPowerBISegura() {
         if (_cacheUrlPowerBI) return _cacheUrlPowerBI;
@@ -1761,6 +1804,10 @@ Analise_Hr/
             const url = await _obterUrlPowerBISegura();
             iframe.setAttribute("src", url);
         } catch (err) {
+            const overlay = document.getElementById("pbi-skeleton-overlay");
+            if (overlay) {
+                overlay.innerHTML = `<div style="margin:auto; text-align:center; color:#dc2626; font-weight:700;">${err.message}</div>`;
+            }
             if (typeof mostrarToast === "function") {
                 mostrarToast(err.message, true);
             }
@@ -1850,7 +1897,8 @@ Analise_Hr/
             </div>
 
             <div id="grid-perfis-personalizados" style="display:grid; grid-template-columns: repeat(auto-fill, minmax(310px, 1fr)); gap:14px;">
-                <div style="text-align:center; color:#64748b; padding:24px;">Carregando perfis...</div>
+                <div class="skeleton-card" aria-hidden="true"><div class="skeleton-line" style="width:55%;"></div><div class="skeleton-line" style="width:85%;"></div></div>
+                <div class="skeleton-card" aria-hidden="true"><div class="skeleton-line" style="width:55%;"></div><div class="skeleton-line" style="width:85%;"></div></div>
             </div>
         </div>
     </div>
@@ -2021,9 +2069,14 @@ Analise_Hr/
         const tbody = document.getElementById("tbody-gestores");
         if (!tbody) return;
 
+        tbody.innerHTML = typeof window.gerarSkeletonLinhasTabelaHtml === "function"
+            ? window.gerarSkeletonLinhasTabelaHtml(6, 5)
+            : '<tr><td colspan="6" style="text-align:center; color:#64748b;">Carregando usuários...</td></tr>';
+
         const btn = document.getElementById("btn-atualizar-perfis");
         if (btn) {
             btn.disabled = true;
+            btn.classList.add("is-loading");
             btn.innerText = "Atualizando...";
         }
 
@@ -2048,6 +2101,7 @@ Analise_Hr/
         } finally {
             if (btn) {
                 btn.disabled = false;
+                btn.classList.remove("is-loading");
                 btn.innerText = "Atualizar";
             }
         }
@@ -2056,6 +2110,10 @@ Analise_Hr/
     async function carregarPerfisPersonalizados() {
         const grid = document.getElementById("grid-perfis-personalizados");
         if (!grid) return;
+
+        grid.innerHTML = typeof window.gerarSkeletonCardsHtml === "function"
+            ? window.gerarSkeletonCardsHtml(4)
+            : '<div style="text-align:center; color:#64748b; padding:24px;">Carregando perfis...</div>';
 
         try {
             const res = await fetch("/api/root/perfis-acesso", { cache: "no-store" });
@@ -2218,6 +2276,7 @@ Analise_Hr/
 
         const btn = document.getElementById("btn-salvar-pa");
         btn.disabled = true;
+        btn.classList.add("is-loading");
         btn.innerText = "Salvando...";
 
         try {
@@ -2237,6 +2296,7 @@ Analise_Hr/
             }
         } finally {
             btn.disabled = false;
+            btn.classList.remove("is-loading");
             btn.innerText = "Salvar Perfil";
         }
     }
@@ -2380,6 +2440,7 @@ Analise_Hr/
         const ccsIds = Array.from(document.querySelectorAll('input[name="edit_ccs_selecionados"]:checked')).map(cb => parseInt(cb.value, 10));
         const btn = document.getElementById("btn-salvar-edit-cc");
         btn.disabled = true;
+        btn.classList.add("is-loading");
         btn.innerText = "Salvando...";
         try {
             const res = await fetch(`/api/gestores/${id}/centros-custo`, {
@@ -2395,6 +2456,7 @@ Analise_Hr/
             }
         } finally {
             btn.disabled = false;
+            btn.classList.remove("is-loading");
             btn.innerText = "Salvar Setores";
         }
     }
@@ -2407,7 +2469,7 @@ Analise_Hr/
 
         const grid = document.getElementById("grid-selecao-perfil-usuario");
         grid.innerHTML = perfisAcessoDetalhadosCache.map(p => `
-            <div class="role-option-card" id="card-perfil-opt-${p.id}" tabindex="0" role="button" onclick="selecionarPerfilUsuarioCard(${p.id})">
+            <div class="role-option-card" id="card-perfil-opt-${p.id}" tabindex="0" role="button" onclick="selecionarPerfilUsuarioCard(${p.id})" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();selecionarPerfilUsuarioCard(${p.id});}">
                 <div class="role-option-title">
                     <span>${_escHtmlGP(p.nome)}</span>
                     <span class="status-pill ${p.is_superadmin ? "pill-utilizado" : "pill-gestor-badge"}">${p.is_superadmin ? "Admin" : `${(p.permissoes || []).length} botões`}</span>
@@ -2439,6 +2501,7 @@ Analise_Hr/
         }
         const btn = document.getElementById("btn-salvar-edit-priv");
         btn.disabled = true;
+        btn.classList.add("is-loading");
         btn.innerText = "Salvando...";
         try {
             const res = await fetch(`/api/gestores/${id}/privilegios`, {
@@ -2455,6 +2518,7 @@ Analise_Hr/
             }
         } finally {
             btn.disabled = false;
+            btn.classList.remove("is-loading");
             btn.innerText = "Salvar Perfil";
         }
     }
@@ -2481,6 +2545,7 @@ Analise_Hr/
         }
         const btn = document.getElementById("btn-salvar-edit-senha");
         btn.disabled = true;
+        btn.classList.add("is-loading");
         btn.innerText = "Salvando...";
         try {
             const res = await fetch(`/api/gestores/${id}/senha`, {
@@ -2493,6 +2558,7 @@ Analise_Hr/
             if (d.sucesso) fecharModalEditarSenha();
         } finally {
             btn.disabled = false;
+            btn.classList.remove("is-loading");
             btn.innerText = "Salvar Senha";
         }
     });
@@ -2598,7 +2664,11 @@ Analise_Hr/
         </div>
 
         <div id="grid-historico-ocorrencias-bento">
-            <div class="hist-ocorr-loading">Carregando histórico de ocorrências...</div>
+            <div class="hist-ocorr-folders">
+                <div class="skeleton-card" aria-hidden="true"><div class="skeleton-line" style="width:45%;"></div><div class="skeleton-line" style="width:75%;"></div></div>
+                <div class="skeleton-card" aria-hidden="true"><div class="skeleton-line" style="width:45%;"></div><div class="skeleton-line" style="width:75%;"></div></div>
+                <div class="skeleton-card" aria-hidden="true"><div class="skeleton-line" style="width:45%;"></div><div class="skeleton-line" style="width:75%;"></div></div>
+            </div>
         </div>
     </div>
 </section>
@@ -2625,6 +2695,9 @@ Analise_Hr/
     }
 
     function _normalizarBuscaHistOcorr(texto) {
+        if (typeof window.normalizarTextoBusca === "function") {
+            return window.normalizarTextoBusca(texto);
+        }
         return String(texto ?? "")
             .normalize("NFD")
             .replace(/[\u0300-\u036f]/g, "")
@@ -2653,6 +2726,7 @@ Analise_Hr/
         if (window.innerWidth <= 920) {
             document.getElementById("sidebar")?.classList.remove("open");
             document.getElementById("sidebar-overlay")?.classList.remove("open");
+            document.getElementById("btn-menu-mobile")?.setAttribute("aria-expanded", "false");
         }
 
         carregarHistoricoOcorrenciasMapa();
@@ -2689,9 +2763,10 @@ Analise_Hr/
 
         if (btnAtualizar) {
             btnAtualizar.disabled = true;
+            btnAtualizar.classList.add("is-loading");
             btnAtualizar.innerText = "Atualizando...";
         }
-        grid.innerHTML = '<div class="hist-ocorr-loading">Carregando histórico de ocorrências...</div>';
+        grid.innerHTML = `<div class="hist-ocorr-folders">${typeof window.gerarSkeletonCardsHtml === "function" ? window.gerarSkeletonCardsHtml(6) : '<div class="hist-ocorr-loading">Carregando histórico de ocorrências...</div>'}</div>`;
 
         try {
             const res = await fetch("/api/root/historico-ocorrencias", { cache: "no-store" });
@@ -2718,6 +2793,7 @@ Analise_Hr/
         } finally {
             if (btnAtualizar) {
                 btnAtualizar.disabled = false;
+                btnAtualizar.classList.remove("is-loading");
                 btnAtualizar.innerText = "Atualizar";
             }
         }
@@ -2939,6 +3015,57 @@ Analise_Hr/
             font-weight: 800;
             line-height: 1.2;
             box-shadow: 0 2px 6px rgba(239, 68, 68, 0.35);
+            font-variant-numeric: tabular-nums;
+        }
+        .mp-pass-wrap {
+            position: relative;
+            display: flex;
+            align-items: center;
+        }
+        .mp-pass-wrap .input-control {
+            width: 100%;
+            padding-right: 40px;
+        }
+        .mp-pass-toggle {
+            position: absolute;
+            right: 8px;
+            width: 30px;
+            height: 30px;
+            border: none;
+            background: transparent;
+            color: #64748b;
+            border-radius: 7px;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            transition: background-color 0.15s ease, color 0.15s ease;
+        }
+        .mp-pass-toggle:hover {
+            background: #f1f5f9;
+            color: #1e3a8a;
+        }
+        .mp-senha-rules {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            padding: 8px 11px;
+            border-radius: 10px;
+            background: #f8fafc;
+            border: 1px solid #e2e8f0;
+            font-size: 0.75rem;
+            font-weight: 600;
+            color: #64748b;
+        }
+        .mp-rule-item {
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            transition: color 0.15s ease;
+        }
+        .mp-rule-item.is-valid {
+            color: #059669;
+            font-weight: 700;
         }
     </style>
 </head>
@@ -2951,7 +3078,7 @@ Analise_Hr/
 
     <div id="sidebar-overlay" class="sidebar-overlay" onclick="toggleSidebarMobile()"></div>
 
-    <aside id="sidebar" class="sidebar">
+    <aside id="sidebar" class="sidebar" aria-label="Navegação principal">
         <div class="sidebar-top">
             <div class="brand-box">
                 <img src="/logo-funfarme" alt="FUNFARME">
@@ -2981,7 +3108,7 @@ Analise_Hr/
 
                     {% if tem_alguma_perm('prog_gerar_relatorio', 'prog_consultar_relatorios') %}
                     <div class="nav-group-prog">
-                        <button type="button" id="btn-menu-prog-pai" class="glass-nav-btn" data-tab="aba-programacao" onclick="toggleSubmenuProgramacao(this)">
+                        <button type="button" id="btn-menu-prog-pai" class="glass-nav-btn" data-tab="aba-programacao" aria-expanded="false" onclick="toggleSubmenuProgramacao(this)">
                             <span class="nav-icon-wrap">
                                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                                     <path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"></path>
@@ -3145,10 +3272,10 @@ Analise_Hr/
         </div>
 
         <div class="sidebar-footer">
-            <div class="user-glass-card" tabindex="0" role="button" onclick="abrirModalMeuPerfil()" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();abrirModalMeuPerfil();}" title="Clique para ver seus Centros de Custo e alterar sua senha" style="cursor: pointer; transition: transform 0.15s ease, border-color 0.15s ease;">
+            <div class="user-glass-card" tabindex="0" role="button" onclick="abrirModalMeuPerfil()" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();abrirModalMeuPerfil();}" title="Clique para ver seus Centros de Custo e alterar sua senha" style="cursor: pointer;">
                 <div style="display:flex; align-items:center; justify-content:space-between; gap:6px;">
                     <div class="user-name">{{ usuario }}</div>
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" style="opacity:0.8; flex-shrink:0;">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" style="opacity:0.85; flex-shrink:0;">
                         <circle cx="12" cy="12" r="3"></circle>
                         <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
                     </svg>
@@ -3163,13 +3290,20 @@ Analise_Hr/
                     Carregando setor...
                 </div>
             </div>
-            <a href="/logout" class="btn-logout">Sair</a>
+            <a href="/logout" class="btn-logout">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path>
+                    <polyline points="16 17 21 12 16 7"></polyline>
+                    <line x1="21" y1="12" x2="9" y2="12"></line>
+                </svg>
+                <span>Sair</span>
+            </a>
         </div>
     </aside>
 
     <div class="main-wrapper">
         <div class="mobile-topbar">
-            <button type="button" class="btn-menu-mobile" onclick="toggleSidebarMobile()" aria-label="Abrir menu">
+            <button type="button" id="btn-menu-mobile" class="btn-menu-mobile" onclick="toggleSidebarMobile()" aria-label="Abrir menu" aria-expanded="false">
                 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="12" x2="21" y2="12"></line><line x1="3" y1="6" x2="21" y2="6"></line><line x1="3" y1="18" x2="21" y2="18"></line></svg>
             </button>
             <span class="mobile-topbar-title" style="font-weight:700; font-size:0.95rem;">Análise de Hora Extra</span>
@@ -3298,7 +3432,7 @@ Analise_Hr/
     </div>
 
     {% if tem_perm('ocorrencia_cc_externo') %}
-    <div id="modal-registro-ocorrencia-root" class="modal-backdrop modal-top">
+    <div id="modal-registro-ocorrencia-root" class="modal-backdrop modal-top" onclick="fecharModalRegistroOcorrenciaRoot()">
         <div class="modal-card" style="max-width: 560px;" onclick="event.stopPropagation()">
             <div class="modal-header">
                 <div>
@@ -3366,7 +3500,7 @@ Analise_Hr/
     </div>
     {% endif %}
 
-    <div id="modal-meu-perfil" class="modal-backdrop">
+    <div id="modal-meu-perfil" class="modal-backdrop" onclick="fecharModalMeuPerfil()">
         <div class="modal-card" style="max-width: 500px;" onclick="event.stopPropagation()">
             <div class="modal-header">
                 <div>
@@ -3408,39 +3542,61 @@ Analise_Hr/
 
                     <div class="field-group" style="margin-bottom: 0;">
                         <label for="mp-senha-antiga">Senha Atual (antiga) *</label>
-                        <input
-                            type="password"
-                            id="mp-senha-antiga"
-                            class="input-control"
-                            placeholder="Digite sua senha atual"
-                            required
-                        >
+                        <div class="mp-pass-wrap">
+                            <input
+                                type="password"
+                                id="mp-senha-antiga"
+                                class="input-control"
+                                placeholder="Digite sua senha atual"
+                                required
+                            >
+                            <button type="button" class="mp-pass-toggle" onclick="alternarVisibilidadeSenhaMP('mp-senha-antiga')" aria-label="Mostrar ou ocultar senha atual">
+                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg>
+                            </button>
+                        </div>
                     </div>
 
                     <div class="mp-senha-grid" style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
                         <div class="field-group" style="margin-bottom: 0;">
                             <label for="mp-nova-senha">Nova Senha *</label>
-                            <input
-                                type="password"
-                                id="mp-nova-senha"
-                                class="input-control"
-                                minlength="6"
-                                placeholder="Mínimo 6 caracteres"
-                                required
-                            >
+                            <div class="mp-pass-wrap">
+                                <input
+                                    type="password"
+                                    id="mp-nova-senha"
+                                    class="input-control"
+                                    minlength="6"
+                                    placeholder="Mínimo 6 caracteres"
+                                    oninput="atualizarChecklistSenhaMP()"
+                                    required
+                                >
+                                <button type="button" class="mp-pass-toggle" onclick="alternarVisibilidadeSenhaMP('mp-nova-senha')" aria-label="Mostrar ou ocultar nova senha">
+                                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg>
+                                </button>
+                            </div>
                         </div>
 
                         <div class="field-group" style="margin-bottom: 0;">
                             <label for="mp-confirmar-senha">Confirmar Nova Senha *</label>
-                            <input
-                                type="password"
-                                id="mp-confirmar-senha"
-                                class="input-control"
-                                minlength="6"
-                                placeholder="Repita a nova senha"
-                                required
-                            >
+                            <div class="mp-pass-wrap">
+                                <input
+                                    type="password"
+                                    id="mp-confirmar-senha"
+                                    class="input-control"
+                                    minlength="6"
+                                    placeholder="Repita a nova senha"
+                                    oninput="atualizarChecklistSenhaMP()"
+                                    required
+                                >
+                                <button type="button" class="mp-pass-toggle" onclick="alternarVisibilidadeSenhaMP('mp-confirmar-senha')" aria-label="Mostrar ou ocultar confirmação de senha">
+                                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg>
+                                </button>
+                            </div>
                         </div>
+                    </div>
+
+                    <div class="mp-senha-rules" aria-live="polite">
+                        <span id="mp-rule-len" class="mp-rule-item">• Mínimo de 6 caracteres</span>
+                        <span id="mp-rule-match" class="mp-rule-item">• Senhas iguais</span>
                     </div>
 
                     <div class="modal-actions" style="margin-top: 6px;">
@@ -3452,8 +3608,15 @@ Analise_Hr/
         </div>
     </div>
 
-    <div id="modal-confirmacao" class="modal-backdrop modal-top">
-        <div class="modal-card confirm-card">
+    <div id="modal-confirmacao" class="modal-backdrop modal-top" onclick="fecharModalConfirmacao()">
+        <div class="modal-card confirm-card" onclick="event.stopPropagation()">
+            <div class="confirm-icon-danger" aria-hidden="true">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path>
+                    <line x1="12" y1="9" x2="12" y2="13"></line>
+                    <line x1="12" y1="17" x2="12.01" y2="17"></line>
+                </svg>
+            </div>
             <h3 class="confirm-title" id="confirm-titulo">Confirmar</h3>
             <p class="confirm-desc" id="confirm-mensagem">Tem certeza?</p>
             <div class="confirm-actions">
@@ -3463,7 +3626,7 @@ Analise_Hr/
         </div>
     </div>
 
-    <div id="toast-msg" class="toast"></div>
+    <div id="toast-msg" class="toast" role="status" aria-live="polite"></div>
 
     <div id="modal-sessao-derrubada" style="display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(15, 23, 42, 0.90); backdrop-filter: blur(10px); z-index: 999999; align-items: center; justify-content: center;">
         <div style="background: #1e293b; border: 1px solid #ef4444; border-radius: 16px; padding: 32px 24px; max-width: 430px; width: 92%; text-align: center; box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.6);">
@@ -3519,6 +3682,42 @@ Analise_Hr/
         const PERMISSOES_USUARIO = new Set(_permissoesArray);
         const ESCOPO_GLOBAL_USUARIO = _bodyDataset.escopoGlobal === "1";
         const IS_SUPERADMIN_USUARIO = _bodyDataset.superadmin === "1" || PERFIL_LOGADO === "ROOT";
+
+        window.normalizarTextoBusca = function (valor) {
+            return String(valor || "")
+                .normalize("NFD")
+                .replace(/[\u0300-\u036f]/g, "")
+                .toLowerCase()
+                .replace(/\s+/g, " ")
+                .trim();
+        };
+
+        window.gerarSkeletonCardsHtml = function (quantidade = 6) {
+            return Array.from({ length: quantidade }).map(() => `
+                <div class="skeleton-card" aria-hidden="true">
+                    <div style="display:flex; align-items:center; justify-content:space-between; gap:10px;">
+                        <div class="skeleton-line" style="width:45%;"></div>
+                        <div class="skeleton-line" style="width:22%; height:18px;"></div>
+                    </div>
+                    <div class="skeleton-line" style="width:78%; height:15px;"></div>
+                    <div class="skeleton-line" style="width:60%;"></div>
+                    <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:4px;">
+                        <div class="skeleton-box" style="height:44px; border-radius:10px;"></div>
+                        <div class="skeleton-box" style="height:44px; border-radius:10px;"></div>
+                    </div>
+                </div>
+            `).join("");
+        };
+
+        window.gerarSkeletonLinhasTabelaHtml = function (colunas = 6, linhas = 5) {
+            return Array.from({ length: linhas }).map(() => `
+                <tr aria-hidden="true">
+                    ${Array.from({ length: colunas }).map((_, idx) => `
+                        <td><div class="skeleton-line" style="width:${idx === 0 ? "55%" : (idx === colunas - 1 ? "70%" : "82%")};"></div></td>
+                    `).join("")}
+                </tr>
+            `).join("");
+        };
 
         function temPermissaoUI(codigo) {
             if (IS_SUPERADMIN_USUARIO) return true;
@@ -3617,8 +3816,12 @@ Analise_Hr/
         let listaCCsGlobal = [];
 
         function toggleSidebarMobile() {
-            document.getElementById("sidebar").classList.toggle("open");
-            document.getElementById("sidebar-overlay").classList.toggle("open");
+            const sidebar = document.getElementById("sidebar");
+            const overlay = document.getElementById("sidebar-overlay");
+            const btnMobile = document.getElementById("btn-menu-mobile");
+            const aberto = sidebar.classList.toggle("open");
+            overlay.classList.toggle("open", aberto);
+            if (btnMobile) btnMobile.setAttribute("aria-expanded", aberto ? "true" : "false");
         }
 
         function mostrarToast(msg, erro = false) {
@@ -3647,6 +3850,31 @@ Analise_Hr/
             v = v.replace(/(\d{3})(\d)/, "$1.$2");
             v = v.replace(/(\d{3})(\d{1,2})$/, "$1-$2");
             input.value = v;
+        }
+
+        function alternarVisibilidadeSenhaMP(inputId) {
+            const inp = document.getElementById(inputId);
+            if (!inp) return;
+            inp.type = inp.type === "password" ? "text" : "password";
+        }
+
+        function atualizarChecklistSenhaMP() {
+            const nova = document.getElementById("mp-nova-senha")?.value || "";
+            const conf = document.getElementById("mp-confirmar-senha")?.value || "";
+            const rLen = document.getElementById("mp-rule-len");
+            const rMatch = document.getElementById("mp-rule-match");
+
+            const okLen = nova.length >= 6;
+            const okMatch = nova.length > 0 && nova === conf;
+
+            if (rLen) {
+                rLen.classList.toggle("is-valid", okLen);
+                rLen.innerText = (okLen ? "✓ " : "• ") + "Mínimo de 6 caracteres";
+            }
+            if (rMatch) {
+                rMatch.classList.toggle("is-valid", okMatch);
+                rMatch.innerText = (okMatch ? "✓ " : "• ") + "Senhas iguais";
+            }
         }
 
         async function carregarDadosMeuPerfil() {
@@ -3692,6 +3920,11 @@ Analise_Hr/
 
         async function abrirModalMeuPerfil() {
             document.getElementById("form-alterar-propria-senha").reset();
+            ["mp-senha-antiga", "mp-nova-senha", "mp-confirmar-senha"].forEach(id => {
+                const el = document.getElementById(id);
+                if (el) el.type = "password";
+            });
+            atualizarChecklistSenhaMP();
             exibirErroMeuPerfil("");
             const modal = document.getElementById("modal-meu-perfil");
             const containerCCs = document.getElementById("meu-perfil-lista-ccs");
@@ -3744,6 +3977,7 @@ Analise_Hr/
 
             const btn = document.getElementById("btn-salvar-propria-senha");
             btn.disabled = true;
+            btn.classList.add("is-loading");
             btn.innerText = "Salvando...";
 
             try {
@@ -3765,6 +3999,7 @@ Analise_Hr/
                 mostrarToast("Erro ao alterar senha.", true);
             } finally {
                 btn.disabled = false;
+                btn.classList.remove("is-loading");
                 btn.innerText = "Salvar Nova Senha";
             }
         }
@@ -3780,6 +4015,7 @@ Analise_Hr/
             if (window.innerWidth <= 920) {
                 document.getElementById("sidebar")?.classList.remove("open");
                 document.getElementById("sidebar-overlay")?.classList.remove("open");
+                document.getElementById("btn-menu-mobile")?.setAttribute("aria-expanded", "false");
             }
 
             const sel = document.getElementById("ror-select-cc");
@@ -3810,11 +4046,11 @@ Analise_Hr/
         function filtrarSelectCCsNaoMapeadosRoot() {
             const sel = document.getElementById("ror-select-cc");
             if (!sel) return;
-            const termo = (document.getElementById("ror-filtro-cc")?.value || "").toLowerCase().trim();
+            const termo = window.normalizarTextoBusca(document.getElementById("ror-filtro-cc")?.value || "");
             const valorAtual = sel.value;
 
             const filtrados = termo
-                ? ccsNaoMapeadosRootCache.filter(cc => cc.label.toLowerCase().includes(termo))
+                ? ccsNaoMapeadosRootCache.filter(cc => window.normalizarTextoBusca(cc.label).includes(termo))
                 : ccsNaoMapeadosRootCache;
 
             sel.innerHTML = '<option value="">Selecione o Centro de Custo...</option>' +
@@ -3844,6 +4080,7 @@ Analise_Hr/
 
             const btn = document.getElementById("btn-salvar-ror");
             btn.disabled = true;
+            btn.classList.add("is-loading");
             btn.innerText = "Salvando...";
 
             try {
@@ -3865,6 +4102,7 @@ Analise_Hr/
                 mostrarToast("Erro ao registrar ocorrência.", true);
             } finally {
                 btn.disabled = false;
+                btn.classList.remove("is-loading");
                 btn.innerText = "Salvar Ocorrência";
             }
         }
@@ -3872,8 +4110,10 @@ Analise_Hr/
         function fecharSubmenuProgramacao() {
             const submenu = document.getElementById("submenu-programacao");
             const chevron = document.getElementById("chevron-prog");
+            const btnPai = document.getElementById("btn-menu-prog-pai");
             if (submenu) submenu.style.display = "none";
             if (chevron) chevron.style.transform = "rotate(0deg)";
+            if (btnPai) btnPai.setAttribute("aria-expanded", "false");
         }
 
         function abrirModoMapaAssistencial(modo, btn) {
@@ -3904,6 +4144,7 @@ Analise_Hr/
             if (window.innerWidth <= 920) {
                 document.getElementById("sidebar").classList.remove("open");
                 document.getElementById("sidebar-overlay").classList.remove("open");
+                document.getElementById("btn-menu-mobile")?.setAttribute("aria-expanded", "false");
             }
 
             if (idAba === "aba-faltas") {
@@ -3935,6 +4176,7 @@ Analise_Hr/
             const abrindo = submenu.style.display === "none" || submenu.style.display === "";
             submenu.style.display = abrindo ? "flex" : "none";
             if (chevron) chevron.style.transform = abrindo ? "rotate(180deg)" : "rotate(0deg)";
+            if (btnPai) btnPai.setAttribute("aria-expanded", abrindo ? "true" : "false");
         }
 
         function abrirGerarRelatorioProgramacao(btnSub) {
@@ -3958,11 +4200,17 @@ Analise_Hr/
             document.getElementById("confirm-mensagem").innerHTML = mensagem;
             btnConfirmar.innerText = textoBotao;
             btnConfirmar.disabled = false;
+            btnConfirmar.classList.remove("is-loading");
             btnConfirmar.onclick = async () => {
                 btnConfirmar.disabled = true;
+                btnConfirmar.classList.add("is-loading");
                 btnConfirmar.innerText = "Processando...";
-                await onConfirm();
-                fecharModalConfirmacao();
+                try {
+                    await onConfirm();
+                } finally {
+                    btnConfirmar.classList.remove("is-loading");
+                    fecharModalConfirmacao();
+                }
             };
             modal.style.display = "flex";
         }
@@ -4166,13 +4414,12 @@ Analise_Hr/
 
 ### Arquivo: `app/views/html/integracao_senior.html`
 ```html
-<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/codemirror.min.css">
-<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/theme/material-darker.min.css">
-<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/hint/show-hint.min.css">
+<link rel="stylesheet" href="[https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/codemirror.min.css](https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/codemirror.min.css)">
+<link rel="stylesheet" href="[https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/theme/material-darker.min.css](https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/theme/material-darker.min.css)">
+<link rel="stylesheet" href="[https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/hint/show-hint.min.css](https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/hint/show-hint.min.css)">
 
 <section id="aba-etl" class="tab-content">
     <div class="panel etl-panel-full">
-        <!-- CABEÇALHO + SUB-NAVEGAÇÃO -->
         <div class="etl-topbar">
             <div class="etl-topbar-left">
                 <h2 class="panel-title">Integração Senior &amp; Censo MV</h2>
@@ -4204,10 +4451,8 @@ Analise_Hr/
             </div>
         </div>
 
-        <!-- TELA 1: CARDS DE CARGA + TERMINAL AO VIVO -->
         <div id="sub-cargas" class="etl-subview active">
             <div class="etl-grid">
-                <!-- CARD 1: FALTAS -->
                 <div class="etl-card">
                     <div class="etl-card-header">
                         <div class="etl-card-title-wrap">
@@ -4278,7 +4523,6 @@ Analise_Hr/
                     </div>
                 </div>
 
-                <!-- CARD 2: ESTRUTURA -->
                 <div class="etl-card">
                     <div class="etl-card-header">
                         <div class="etl-card-title-wrap">
@@ -4349,7 +4593,6 @@ Analise_Hr/
                     </div>
                 </div>
 
-                <!-- CARD 3: CENSO INTERNAÇÃO MV -->
                 <div class="etl-card">
                     <div class="etl-card-header">
                         <div class="etl-card-title-wrap">
@@ -4418,7 +4661,6 @@ Analise_Hr/
                 </div>
             </div>
 
-            <!-- TERMINAL DE EXECUÇÃO -->
             <div class="dev-console-wrap" style="margin-top: 20px;">
                 <div class="dev-console-header">
                     <div class="dev-console-dots">
@@ -4446,7 +4688,6 @@ Analise_Hr/
             </div>
         </div>
 
-        <!-- TELA 2: CONSOLE SQL (SOMENTE LEITURA) -->
         <div id="sub-sql" class="etl-subview">
             <div class="sql-console-wrap">
                 <div class="sql-console-header">
@@ -4469,7 +4710,7 @@ Analise_Hr/
                             <span>Atualizar Tabelas</span>
                         </button>
                         <button type="button" class="btn-etl-sched btn-sched-activate" onclick="inserirExemploSQL()">
-                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
                                 <polyline points="16 18 22 12 16 6"></polyline>
                                 <polyline points="8 6 2 12 8 18"></polyline>
                             </svg>
@@ -4503,10 +4744,10 @@ Analise_Hr/
     </div>
 </section>
 
-<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/codemirror.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/mode/sql/sql.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/hint/show-hint.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/hint/sql-hint.min.js"></script>
+<script src="[https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/codemirror.min.js](https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/codemirror.min.js)"></script>
+<script src="[https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/mode/sql/sql.min.js](https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/mode/sql/sql.min.js)"></script>
+<script src="[https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/hint/show-hint.min.js](https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/hint/show-hint.min.js)"></script>
+<script src="[https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/hint/sql-hint.min.js](https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/hint/sql-hint.min.js)"></script>
 
 <script>
     let ultimoLogIdTerminal = 0;
@@ -4775,7 +5016,6 @@ Analise_Hr/
             });
         }
 
-        // Recarrega sempre ao abrir o Console SQL para alinhar tabelas recém-criadas
         await atualizarSchemaSQL(false);
 
         if (sqlCodeMirrorEditor) {
@@ -4836,6 +5076,7 @@ Analise_Hr/
 
     async function dispararETL(tipo, btn) {
         btn.disabled = true;
+        btn.classList.add("is-loading");
         const htmlOriginal = btn.innerHTML;
         btn.innerHTML = `<span>Executando...</span>`;
 
@@ -4850,7 +5091,6 @@ Analise_Hr/
             await atualizarLogsTerminal();
             await carregarStatusAgendamentos();
             if (d.sucesso) {
-                // Atualiza também a lista de tabelas do Console SQL caso novas tabelas tenham sido criadas
                 atualizarSchemaSQL(false);
                 if (typeof carregarFaltas === "function") carregarFaltas();
                 if (typeof carregarMetricasRoot === "function") carregarMetricasRoot();
@@ -4859,6 +5099,7 @@ Analise_Hr/
             mostrarToast("Erro ao comunicar com o servidor durante o ETL.", true);
         } finally {
             btn.disabled = false;
+            btn.classList.remove("is-loading");
             btn.innerHTML = htmlOriginal;
         }
     }
@@ -4888,6 +5129,7 @@ Analise_Hr/
         }
 
         btn.disabled = true;
+        btn.classList.add("is-loading");
         btn.innerHTML = `<span>Executando...</span>`;
         feedback.style.display = "none";
         resultWrap.style.display = "none";
@@ -4917,6 +5159,7 @@ Analise_Hr/
             feedback.innerText = "Falha de comunicação ao executar consulta.";
         } finally {
             btn.disabled = false;
+            btn.classList.remove("is-loading");
             btn.innerHTML = htmlOriginal;
         }
     }
@@ -4930,106 +5173,329 @@ Analise_Hr/
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Login - Análise de Faltas | FUNFARME</title>
+    <title>Login - Análise de Hora Extra | FUNFARME</title>
     <script>
-        // Se a página de login cair dentro de iframe, redireciona a janela inteira limpa
         if (window.top !== window.self) {
             window.top.location.href = window.location.href;
         }
     </script>
     <style>
-        * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
-        body { background-color: #0f172a; color: #f8fafc; display: flex; align-items: center; justify-content: center; min-height: 100vh; padding: 20px; }
-        
-        /* Container Principal (Logo + Card Centralizados) */
+        :root {
+            --funfarme-blue: #1e3a8a;
+            --funfarme-blue-dark: #172554;
+            --funfarme-blue-hover: #1d4ed8;
+            --accent: #0284c7;
+            --text-main: #0f172a;
+            --text-muted: #64748b;
+            --border-color: #cbd5e1;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+            -webkit-font-smoothing: antialiased;
+            -moz-osx-font-smoothing: grayscale;
+        }
+
+        body {
+            background: linear-gradient(145deg, #1e3a8a 0%, #172554 100%);
+            background-image:
+                radial-gradient(circle at 18% 15%, rgba(56, 189, 248, 0.18), transparent 44%),
+                radial-gradient(circle at 85% 85%, rgba(2, 132, 199, 0.20), transparent 46%),
+                linear-gradient(145deg, #1e3a8a 0%, #172554 100%);
+            color: var(--text-main);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            min-height: 100dvh;
+            padding: 20px;
+        }
+
         .login-wrapper {
             display: flex;
             flex-direction: column;
             align-items: center;
             width: 100%;
-            max-width: 400px;
+            max-width: 410px;
         }
 
         .logo-funfarme-external {
             width: 100%;
-            max-width: 400px;
+            max-width: 340px;
             height: auto;
             object-fit: contain;
-            margin-bottom: 20px;
-            filter: brightness(0) invert(1);
+            margin-bottom: 22px;
+            filter: brightness(0) invert(1) drop-shadow(0 4px 12px rgba(0, 0, 0, 0.25));
             display: block;
             transition: transform 0.2s ease;
         }
 
-        @media (max-width: 480px) {
-            .logo-funfarme-external {
-                max-width: 210px;
-                margin-bottom: 16px;
-            }
-
-            .login-wrapper {
-                padding: 0 10px;
-            }
-        }
         .logo-funfarme-external:hover {
             transform: scale(1.02);
         }
 
-        .login-card { background: #1e293b; border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 16px; padding: 32px 24px; width: 100%; box-shadow: 0 10px 25px rgba(0, 0, 0, 0.5); }
-        .login-header { text-align: center; margin-bottom: 24px; }
-        .login-icon-box { background: #0284c7; width: 44px; height: 44px; border-radius: 12px; display: flex; align-items: center; justify-content: center; margin: 0 auto 12px auto; }
-        .login-header h2 { font-size: 1.3rem; color: #ffffff; margin-bottom: 4px; }
-        .login-header p { font-size: 0.85rem; color: #94a3b8; }
-        .form-group { margin-bottom: 16px; }
-        .form-group label { display: block; font-size: 0.8rem; color: #cbd5e1; margin-bottom: 6px; font-weight: 600; }
-        .form-group input { width: 100%; padding: 10px 12px; border-radius: 8px; border: 1px solid #334155; background: #0f172a; color: #ffffff; font-size: 0.9rem; outline: none; }
-        .form-group input:focus { border-color: #0284c7; }
-        .btn-login { width: 100%; padding: 12px; background: #0284c7; color: #ffffff; border: none; border-radius: 8px; font-weight: 700; font-size: 0.95rem; cursor: pointer; transition: background 0.2s, opacity 0.2s; margin-top: 8px; }
-        .btn-login:hover { background: #0369a1; }
-        .btn-login:disabled { background: #0369a1; opacity: 0.75; cursor: not-allowed; }
-        .alert { padding: 10px 12px; border-radius: 8px; font-size: 0.82rem; text-align: center; margin-top: 14px; display: none; line-height: 1.4; }
-        .alert-danger { background: #450a0a; color: #fca5a5; border: 1px solid #7f1d1d; }
-        .alert-warning { background: #451a03; color: #fcd34d; border: 1px solid #92400e; margin-top: 0; margin-bottom: 16px; }
-        .first-access-box { text-align: center; margin-top: 18px; padding-top: 16px; border-top: 1px solid rgba(255, 255, 255, 0.08); font-size: 0.82rem; color: #94a3b8; }
-        .first-access-box a { color: #38bdf8; text-decoration: none; font-weight: 600; }
-        .first-access-box a:hover { text-decoration: underline; }
+        @media (max-width: 480px) {
+            .logo-funfarme-external {
+                max-width: 220px;
+                margin-bottom: 16px;
+            }
+
+            .login-card {
+                padding: 26px 20px;
+            }
+        }
+
+        .login-card {
+            width: 100%;
+            background: rgba(255, 255, 255, 0.97);
+            backdrop-filter: blur(16px);
+            -webkit-backdrop-filter: blur(16px);
+            border: 1px solid rgba(255, 255, 255, 0.4);
+            border-radius: 20px;
+            padding: 32px 28px;
+            box-shadow: 0 24px 48px rgba(2, 6, 23, 0.42);
+        }
+
+        .login-header {
+            text-align: center;
+            margin-bottom: 24px;
+        }
+
+        .login-icon-box {
+            width: 48px;
+            height: 48px;
+            border-radius: 14px;
+            background: linear-gradient(135deg, #1e3a8a, #0284c7);
+            color: #ffffff;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            margin: 0 auto 12px auto;
+            box-shadow: 0 8px 18px rgba(30, 58, 138, 0.26);
+        }
+
+        .login-header h2 {
+            font-size: 1.28rem;
+            font-weight: 800;
+            color: var(--funfarme-blue);
+            letter-spacing: -0.3px;
+            margin-bottom: 4px;
+        }
+
+        .login-header p {
+            font-size: 0.83rem;
+            color: var(--text-muted);
+        }
+
+        .form-group {
+            margin-bottom: 16px;
+        }
+
+        .form-group label {
+            display: block;
+            font-size: 0.79rem;
+            color: #334155;
+            margin-bottom: 6px;
+            font-weight: 700;
+        }
+
+        .input-wrap {
+            position: relative;
+            display: flex;
+            align-items: center;
+        }
+
+        .form-group input {
+            width: 100%;
+            min-height: 44px;
+            padding: 11px 14px;
+            border-radius: 11px;
+            border: 1px solid var(--border-color);
+            background: #ffffff;
+            color: var(--text-main);
+            font-size: 0.92rem;
+            outline: none;
+            transition: border-color 0.18s ease, box-shadow 0.18s ease;
+        }
+
+        .input-wrap input {
+            padding-right: 44px;
+        }
+
+        .form-group input:hover {
+            border-color: #94a3b8;
+        }
+
+        .form-group input:focus {
+            border-color: var(--funfarme-blue-hover);
+            box-shadow: 0 0 0 3px rgba(29, 78, 216, 0.16);
+        }
+
+        .toggle-pass {
+            position: absolute;
+            right: 8px;
+            width: 34px;
+            height: 34px;
+            background: transparent;
+            border: none;
+            border-radius: 8px;
+            color: var(--text-muted);
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: background-color 0.15s ease, color 0.15s ease;
+        }
+
+        .toggle-pass:hover {
+            background: #f1f5f9;
+            color: var(--funfarme-blue);
+        }
+
+        .toggle-pass:focus-visible,
+        .btn-login:focus-visible,
+        .first-access-box a:focus-visible {
+            outline: 3px solid rgba(2, 132, 199, 0.45);
+            outline-offset: 2px;
+        }
+
+        .btn-login {
+            width: 100%;
+            min-height: 46px;
+            padding: 12px 16px;
+            background: linear-gradient(135deg, #1e3a8a, #1d4ed8);
+            color: #ffffff;
+            border: none;
+            border-radius: 11px;
+            font-weight: 700;
+            font-size: 0.94rem;
+            cursor: pointer;
+            box-shadow: 0 6px 18px rgba(30, 58, 138, 0.28);
+            transition: transform 0.15s ease, box-shadow 0.2s ease, opacity 0.2s ease;
+            margin-top: 6px;
+        }
+
+        .btn-login:hover:not(:disabled) {
+            transform: translateY(-1px);
+            box-shadow: 0 10px 24px rgba(30, 58, 138, 0.36);
+        }
+
+        .btn-login:active:not(:disabled) {
+            transform: translateY(0);
+        }
+
+        .btn-login:disabled {
+            opacity: 0.7;
+            cursor: not-allowed;
+            transform: none;
+        }
+
+        .alert {
+            padding: 11px 13px;
+            border-radius: 11px;
+            font-size: 0.82rem;
+            font-weight: 600;
+            text-align: center;
+            margin-top: 14px;
+            display: none;
+            line-height: 1.42;
+        }
+
+        .alert-danger {
+            background: #fef2f2;
+            color: #b91c1c;
+            border: 1px solid #fecaca;
+        }
+
+        .alert-warning {
+            background: #fffbeb;
+            color: #92400e;
+            border: 1px solid #fde68a;
+            margin-top: 0;
+            margin-bottom: 16px;
+        }
+
+        .first-access-box {
+            text-align: center;
+            margin-top: 20px;
+            padding-top: 16px;
+            border-top: 1px solid #e2e8f0;
+            font-size: 0.82rem;
+            color: var(--text-muted);
+        }
+
+        .first-access-box a {
+            color: var(--funfarme-blue);
+            text-decoration: none;
+            font-weight: 700;
+            border-radius: 4px;
+        }
+
+        .first-access-box a:hover {
+            text-decoration: underline;
+        }
     </style>
 </head>
 <body>
     <div class="login-wrapper">
-        <!-- LOGO DA FUNFARME POSICIONADA FORA DO CARD -->
         <img src="/logo-funfarme" alt="Logo FUNFARME" class="logo-funfarme-external">
 
-        <!-- CARTÃO DE LOGIN -->
         <div class="login-card">
             <div class="login-header">
-                <div class="login-icon-box">
-                    <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <div class="login-icon-box" aria-hidden="true">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
                         <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
                         <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
                     </svg>
                 </div>
-                <h2>Análise de Faltas</h2>
+                <h2>Análise de Hora Extra</h2>
                 <p>Informe seu crachá e senha para acessar</p>
             </div>
 
-            <div id="alert-session" class="alert alert-warning"></div>
+            <div id="alert-session" class="alert alert-warning" role="alert"></div>
 
             <form id="form-login">
                 <div class="form-group">
                     <label for="cracha">Crachá</label>
-                    <input type="text" id="cracha" inputmode="numeric" required placeholder="Digite seu número de crachá" autocomplete="username" />
+                    <input
+                        type="text"
+                        id="cracha"
+                        inputmode="numeric"
+                        required
+                        placeholder="Digite seu número de crachá"
+                        autocomplete="username"
+                        oninput="limparErroLogin()"
+                        onblur="this.value = this.value.replace(/\s+/g, '').trim()"
+                    />
                 </div>
 
                 <div class="form-group">
                     <label for="senha">Senha</label>
-                    <input type="password" id="senha" required placeholder="••••••••" autocomplete="current-password" />
+                    <div class="input-wrap">
+                        <input
+                            type="password"
+                            id="senha"
+                            required
+                            placeholder="••••••••"
+                            autocomplete="current-password"
+                            oninput="limparErroLogin()"
+                        />
+                        <button type="button" class="toggle-pass" onclick="alternarVisibilidadeLogin()" title="Mostrar ou ocultar senha" aria-label="Mostrar ou ocultar senha">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
+                                <circle cx="12" cy="12" r="3"></circle>
+                            </svg>
+                        </button>
+                    </div>
                 </div>
 
                 <button type="submit" class="btn-login">Entrar no Sistema</button>
             </form>
 
-            <div id="alert-error" class="alert alert-danger"></div>
+            <div id="alert-error" class="alert alert-danger" role="alert" aria-live="polite"></div>
 
             <div class="first-access-box">
                 Recebeu um convite do RH? <a href="/primeiro-acesso">Ativar primeiro acesso</a>
@@ -5058,12 +5524,25 @@ Analise_Hr/
             window.history.replaceState({}, document.title, window.location.pathname);
         })();
 
+        function alternarVisibilidadeLogin() {
+            const input = document.getElementById("senha");
+            if (!input) return;
+            input.type = input.type === "password" ? "text" : "password";
+        }
+
+        function limparErroLogin() {
+            const alertBox = document.getElementById("alert-error");
+            if (alertBox && alertBox.style.display === "block") {
+                alertBox.style.display = "none";
+            }
+        }
+
         document.getElementById("form-login").addEventListener("submit", async (e) => {
             e.preventDefault();
             const btnSubmit = e.target.querySelector(".btn-login");
             if (btnSubmit.disabled) return;
 
-            const cracha = document.getElementById("cracha").value.trim();
+            const cracha = document.getElementById("cracha").value.replace(/\s+/g, "").trim();
             const senha = document.getElementById("senha").value;
             const alertBox = document.getElementById("alert-error");
             const sessionBox = document.getElementById("alert-session");
@@ -5083,6 +5562,7 @@ Analise_Hr/
                 const data = await res.json();
 
                 if (res.ok && data.sucesso) {
+                    btnSubmit.innerText = "Acessando...";
                     window.top.location.href = "/";
                 } else {
                     alertBox.innerText = data.mensagem || "Erro ao efetuar login.";
@@ -5157,25 +5637,25 @@ Analise_Hr/
             <span style="color:#475569; text-transform:uppercase; letter-spacing:0.04em; margin-right:4px;">Criticidade (Pac / Colab):</span>
 
             <button type="button" class="mapa-indice-pill" data-faixa="BAIXO" onclick="toggleFiltroPillMapa('BAIXO')"
-                style="display:inline-flex; align-items:center; gap:6px; padding:4px 11px; border-radius:999px; background:#dcfce7; color:#15803d; border:1.5px solid #86efac; cursor:pointer; font-weight:700; font-size:0.74rem; transition:all 0.15s ease;">
+                style="display:inline-flex; align-items:center; gap:6px; padding:5px 12px; border-radius:999px; background:#dcfce7; color:#15803d; border:1.5px solid #86efac; cursor:pointer; font-weight:700; font-size:0.74rem; transition:all 0.15s ease;">
                 <span style="width:8px; height:8px; border-radius:50%; background:#16a34a;"></span>
                 <span>Risco Baixo (≤ 6)</span>
             </button>
 
             <button type="button" class="mapa-indice-pill" data-faixa="MEDIO" onclick="toggleFiltroPillMapa('MEDIO')"
-                style="display:inline-flex; align-items:center; gap:6px; padding:4px 11px; border-radius:999px; background:#fef3c7; color:#b45309; border:1.5px solid #fcd34d; cursor:pointer; font-weight:700; font-size:0.74rem; transition:all 0.15s ease;">
+                style="display:inline-flex; align-items:center; gap:6px; padding:5px 12px; border-radius:999px; background:#fef3c7; color:#b45309; border:1.5px solid #fcd34d; cursor:pointer; font-weight:700; font-size:0.74rem; transition:all 0.15s ease;">
                 <span style="width:8px; height:8px; border-radius:50%; background:#f59e0b;"></span>
                 <span>Risco Médio (&gt; 6 e &lt; 8)</span>
             </button>
 
             <button type="button" class="mapa-indice-pill" data-faixa="ALTO" onclick="toggleFiltroPillMapa('ALTO')"
-                style="display:inline-flex; align-items:center; gap:6px; padding:4px 11px; border-radius:999px; background:#fee2e2; color:#b91c1c; border:1.5px solid #fca5a5; cursor:pointer; font-weight:700; font-size:0.74rem; transition:all 0.15s ease;">
+                style="display:inline-flex; align-items:center; gap:6px; padding:5px 12px; border-radius:999px; background:#fee2e2; color:#b91c1c; border:1.5px solid #fca5a5; cursor:pointer; font-weight:700; font-size:0.74rem; transition:all 0.15s ease;">
                 <span style="width:8px; height:8px; border-radius:50%; background:#dc2626;"></span>
                 <span>Risco Alto (≥ 8)</span>
             </button>
 
             <button type="button" class="btn-limpar-filtro-indice-js" onclick="limparFiltroPillMapa()"
-                style="display:none; align-items:center; gap:4px; padding:4px 10px; border-radius:999px; background:#334155; color:#ffffff; border:none; cursor:pointer; font-weight:700; font-size:0.72rem; margin-left:auto;">
+                style="display:none; align-items:center; gap:4px; padding:5px 11px; border-radius:999px; background:#334155; color:#ffffff; border:none; cursor:pointer; font-weight:700; font-size:0.72rem; margin-left:auto;">
                 <span>× Limpar filtro</span>
             </button>
         </div>
@@ -5186,31 +5666,31 @@ Analise_Hr/
             <span style="color:#475569; text-transform:uppercase; letter-spacing:0.04em; margin-right:4px;">Índice Leitos / Colaborador:</span>
 
             <button type="button" class="mapa-indice-pill" data-faixa="BAIXO" onclick="toggleFiltroPillMapa('BAIXO')"
-                style="display:inline-flex; align-items:center; gap:6px; padding:4px 11px; border-radius:999px; background:#dcfce7; color:#15803d; border:1.5px solid #86efac; cursor:pointer; font-weight:700; font-size:0.74rem; transition:all 0.15s ease;">
+                style="display:inline-flex; align-items:center; gap:6px; padding:5px 12px; border-radius:999px; background:#dcfce7; color:#15803d; border:1.5px solid #86efac; cursor:pointer; font-weight:700; font-size:0.74rem; transition:all 0.15s ease;">
                 <span style="width:8px; height:8px; border-radius:50%; background:#16a34a;"></span>
                 <span>Sobra (&lt; 5,5)</span>
             </button>
 
             <button type="button" class="mapa-indice-pill" data-faixa="ADEQUADO" onclick="toggleFiltroPillMapa('ADEQUADO')"
-                style="display:inline-flex; align-items:center; gap:6px; padding:4px 11px; border-radius:999px; background:#dbeafe; color:#1d4ed8; border:1.5px solid #93c5fd; cursor:pointer; font-weight:700; font-size:0.74rem; transition:all 0.15s ease;">
+                style="display:inline-flex; align-items:center; gap:6px; padding:5px 12px; border-radius:999px; background:#dbeafe; color:#1d4ed8; border:1.5px solid #93c5fd; cursor:pointer; font-weight:700; font-size:0.74rem; transition:all 0.15s ease;">
                 <span style="width:8px; height:8px; border-radius:50%; background:#2563eb;"></span>
                 <span>Adequado (5,5 até 6)</span>
             </button>
 
             <button type="button" class="mapa-indice-pill" data-faixa="MEDIO" onclick="toggleFiltroPillMapa('MEDIO')"
-                style="display:inline-flex; align-items:center; gap:6px; padding:4px 11px; border-radius:999px; background:#fef3c7; color:#c2410c; border:1.5px solid #fcd34d; cursor:pointer; font-weight:700; font-size:0.74rem; transition:all 0.15s ease;">
+                style="display:inline-flex; align-items:center; gap:6px; padding:5px 12px; border-radius:999px; background:#fef3c7; color:#c2410c; border:1.5px solid #fcd34d; cursor:pointer; font-weight:700; font-size:0.74rem; transition:all 0.15s ease;">
                 <span style="width:8px; height:8px; border-radius:50%; background:#ea580c;"></span>
                 <span>Sem sobra (&gt; 6 até 6,5)</span>
             </button>
 
             <button type="button" class="mapa-indice-pill" data-faixa="ALTO" onclick="toggleFiltroPillMapa('ALTO')"
-                style="display:inline-flex; align-items:center; gap:6px; padding:4px 11px; border-radius:999px; background:#fee2e2; color:#b91c1c; border:1.5px solid #fca5a5; cursor:pointer; font-weight:700; font-size:0.74rem; transition:all 0.15s ease;">
+                style="display:inline-flex; align-items:center; gap:6px; padding:5px 12px; border-radius:999px; background:#fee2e2; color:#b91c1c; border:1.5px solid #fca5a5; cursor:pointer; font-weight:700; font-size:0.74rem; transition:all 0.15s ease;">
                 <span style="width:8px; height:8px; border-radius:50%; background:#dc2626;"></span>
                 <span>Déficit (&gt; 6,5)</span>
             </button>
 
             <button type="button" class="btn-limpar-filtro-indice-js" onclick="limparFiltroPillMapa()"
-                style="display:none; align-items:center; gap:4px; padding:4px 10px; border-radius:999px; background:#334155; color:#ffffff; border:none; cursor:pointer; font-weight:700; font-size:0.72rem; margin-left:auto;">
+                style="display:none; align-items:center; gap:4px; padding:5px 11px; border-radius:999px; background:#334155; color:#ffffff; border:none; cursor:pointer; font-weight:700; font-size:0.72rem; margin-left:auto;">
                 <span>× Limpar filtro</span>
             </button>
         </div>
@@ -5256,7 +5736,7 @@ Analise_Hr/
                     <input type="text" id="mapa-filtro-busca" class="mapa-premium-search" placeholder="Filtrar unidade..." oninput="renderizarVisualizacaoMapa()">
                 </div>
 
-                <button type="button" class="mapa-btn-refresh" onclick="carregarMapaAssistencial()">
+                <button type="button" id="btn-mapa-atualizar" class="mapa-btn-refresh" onclick="carregarMapaAssistencial()">
                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
                         <polyline points="23 4 23 10 17 10"></polyline>
                         <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path>
@@ -5268,11 +5748,16 @@ Analise_Hr/
     </div>
 
     <div id="mapa-predios-container">
-        <div style="text-align:center; padding: 40px; color:#64748b;">Carregando estrutura hospitalar...</div>
+        <div class="matriz-dots-grid">
+            <div class="skeleton-card" aria-hidden="true"><div class="skeleton-line" style="width:65%;"></div><div class="skeleton-box" style="height:44px;border-radius:10px;"></div></div>
+            <div class="skeleton-card" aria-hidden="true"><div class="skeleton-line" style="width:65%;"></div><div class="skeleton-box" style="height:44px;border-radius:10px;"></div></div>
+            <div class="skeleton-card" aria-hidden="true"><div class="skeleton-line" style="width:65%;"></div><div class="skeleton-box" style="height:44px;border-radius:10px;"></div></div>
+            <div class="skeleton-card" aria-hidden="true"><div class="skeleton-line" style="width:65%;"></div><div class="skeleton-box" style="height:44px;border-radius:10px;"></div></div>
+        </div>
     </div>
 </section>
 
-<div id="modal-detalhe-unidade-mapa" class="modal-backdrop">
+<div id="modal-detalhe-unidade-mapa" class="modal-backdrop" onclick="fecharModalUnidadeMapa()">
     <div class="modal-card" style="max-width: 630px;" onclick="event.stopPropagation()">
         <div class="modal-header">
             <div>
@@ -5309,7 +5794,7 @@ Analise_Hr/
 </div>
 
 {% if tem_perm('mapa_integrada') %}
-<div id="modal-remanejamento-integrada" class="modal-backdrop modal-top">
+<div id="modal-remanejamento-integrada" class="modal-backdrop modal-top" onclick="fecharModalRemanejamentoIntegrada()">
     <div class="modal-card" style="max-width: 540px;" onclick="event.stopPropagation()">
         <div class="modal-header">
             <div>
@@ -5380,7 +5865,7 @@ Analise_Hr/
 {% endif %}
 
 {% if tem_perm('mapa_registrar_ocorrencia') %}
-<div id="modal-registro-ocorrencia-mapa" class="modal-backdrop modal-top">
+<div id="modal-registro-ocorrencia-mapa" class="modal-backdrop modal-top" onclick="fecharModalRegistroOcorrenciaMapa()">
     <div class="modal-card" style="max-width: 580px;" onclick="event.stopPropagation()">
         <div class="modal-header">
             <div>
@@ -5470,6 +5955,18 @@ Analise_Hr/
     let filtroPillAtivo = "TODOS";
     let unidadesMapaIndex = new Map();
     let unidadeModalAtual = null;
+
+    function _normMapa(valor) {
+        if (typeof window.normalizarTextoBusca === "function") {
+            return window.normalizarTextoBusca(valor);
+        }
+        return String(valor || "")
+            .normalize("NFD")
+            .replace(/[\u0300-\u036f]/g, "")
+            .toLowerCase()
+            .replace(/\s+/g, " ")
+            .trim();
+    }
 
     function _getModoMapaAtual() {
         if (window.MODO_MAPA_ASSISTENCIAL_ATIVO === "INTEGRADA" && temPermissaoUI("mapa_integrada")) {
@@ -5746,9 +6243,15 @@ Analise_Hr/
 
     async function carregarMapaAssistencial() {
         const container = document.getElementById("mapa-predios-container");
+        const btnAtualizar = document.getElementById("btn-mapa-atualizar");
         if (!container) return;
 
         _sincronizarInterfaceModoMapa();
+
+        if (btnAtualizar) {
+            btnAtualizar.disabled = true;
+            btnAtualizar.classList.add("is-loading");
+        }
 
         const inpData = document.getElementById("mapa-filtro-data");
         const selTurno = document.getElementById("mapa-filtro-turno");
@@ -5756,7 +6259,7 @@ Analise_Hr/
         if (inpData && inpData.value) params.set("data", inpData.value);
         if (selTurno && selTurno.value) params.set("turno", selTurno.value);
 
-        container.innerHTML = '<div style="text-align:center; padding: 40px; color:#64748b;">Carregando dados assistenciais...</div>';
+        container.innerHTML = `<div class="matriz-dots-grid">${typeof window.gerarSkeletonCardsHtml === "function" ? window.gerarSkeletonCardsHtml(8) : '<div style="text-align:center; padding: 40px; color:#64748b;">Carregando dados assistenciais...</div>'}</div>`;
 
         const endpointMapa = _isModoIntegradaAtivo()
             ? "/api/gestor/mapa-integrado"
@@ -5790,6 +6293,11 @@ Analise_Hr/
             renderizarVisualizacaoMapa();
         } catch (err) {
             container.innerHTML = '<div style="text-align:center; padding: 32px; color:#dc2626;">Erro ao carregar mapa assistencial.</div>';
+        } finally {
+            if (btnAtualizar) {
+                btnAtualizar.disabled = false;
+                btnAtualizar.classList.remove("is-loading");
+            }
         }
     }
 
@@ -5815,7 +6323,7 @@ Analise_Hr/
     }
 
     function _unidadePassaFiltros(u, avaliacao, termo) {
-        if (termo && !u.nome_unidade.toLowerCase().includes(termo)) {
+        if (termo && !_normMapa(u.nome_unidade).includes(termo)) {
             return false;
         }
 
@@ -5854,7 +6362,7 @@ Analise_Hr/
 
     function renderizarMatrizCriticidade(complexosFiltrados) {
         const container = document.getElementById("mapa-predios-container");
-        const termo = (document.getElementById("mapa-filtro-busca")?.value || "").toLowerCase().trim();
+        const termo = _normMapa(document.getElementById("mapa-filtro-busca")?.value || "");
 
         unidadesMapaIndex.clear();
         const todasUnidades = [];
@@ -6014,7 +6522,7 @@ Analise_Hr/
         const container = document.getElementById("mapa-predios-container");
         if (!container || !mapaAssistencialData) return;
 
-        const termo = (document.getElementById("mapa-filtro-busca")?.value || "").toLowerCase().trim();
+        const termo = _normMapa(document.getElementById("mapa-filtro-busca")?.value || "");
         const isIntegrada = _isModoIntegradaAtivo();
         unidadesMapaIndex.clear();
 
@@ -6054,7 +6562,7 @@ Analise_Hr/
                             const leitosColTxt = u.programado ? `${il.valorFmt}` : "--";
 
                             return `
-                                <div class="unidade-room-card risco-${il.codigo}" onclick="abrirDetalheUnidadeMapa('${unidadeAttr}')">
+                                <div class="unidade-room-card risco-${il.codigo}" tabindex="0" role="button" onclick="abrirDetalheUnidadeMapa('${unidadeAttr}')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();abrirDetalheUnidadeMapa('${unidadeAttr}');}">
                                     <div class="room-top-line">
                                         <div class="room-name">${_escaparHtmlMapa(u.nome_unidade)}</div>
                                         <span class="room-badge ${il.badgeCls}">${_escaparHtmlMapa(badgeGestor)}</span>
@@ -6102,7 +6610,7 @@ Analise_Hr/
                         const ratioTxt = u.programado ? `${u.pacientes_por_colaborador}` : "--";
 
                         return `
-                            <div class="unidade-room-card risco-${indicadorAtivo.codigo}" onclick="abrirDetalheUnidadeMapa('${unidadeAttr}')">
+                            <div class="unidade-room-card risco-${indicadorAtivo.codigo}" tabindex="0" role="button" onclick="abrirDetalheUnidadeMapa('${unidadeAttr}')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();abrirDetalheUnidadeMapa('${unidadeAttr}');}">
                                 <div class="room-top-line">
                                     <div class="room-name">${_escaparHtmlMapa(u.nome_unidade)}</div>
                                     <span class="room-badge ${indicadorAtivo.badgeCls}">${_escaparHtmlMapa(badgeTxt)}</span>
@@ -6203,15 +6711,15 @@ Analise_Hr/
                 <div style="display:grid; grid-template-columns: repeat(3, 1fr); gap:8px;">
                     <div style="background:#ffffff; border:1px solid #cbd5e1; border-radius:10px; padding:8px 10px;">
                         <div style="font-size:0.68rem; font-weight:700; color:#64748b; text-transform:uppercase;">Qtd. Altas (Médica)</div>
-                        <div style="font-size:1.1rem; font-weight:800; color:#059669; margin-top:2px;">${qtdAltas}</div>
+                        <div style="font-size:1.1rem; font-weight:800; color:#059669; margin-top:2px; font-variant-numeric:tabular-nums;">${qtdAltas}</div>
                     </div>
                     <div style="background:#ffffff; border:1px solid #cbd5e1; border-radius:10px; padding:8px 10px;">
                         <div style="font-size:0.68rem; font-weight:700; color:#64748b; text-transform:uppercase;">Leitos Cedidos (NIR)</div>
-                        <div style="font-size:1.1rem; font-weight:800; color:#1d4ed8; margin-top:2px;">${qtdLeitosCedidos}</div>
+                        <div style="font-size:1.1rem; font-weight:800; color:#1d4ed8; margin-top:2px; font-variant-numeric:tabular-nums;">${qtdLeitosCedidos}</div>
                     </div>
                     <div style="background:#ffffff; border:1px solid #cbd5e1; border-radius:10px; padding:8px 10px;">
                         <div style="font-size:0.68rem; font-weight:700; color:#64748b; text-transform:uppercase;">Leitos Regulados (NIR)</div>
-                        <div style="font-size:1.1rem; font-weight:800; color:#d97706; margin-top:2px;">${qtdLeitosRegulados}</div>
+                        <div style="font-size:1.1rem; font-weight:800; color:#d97706; margin-top:2px; font-variant-numeric:tabular-nums;">${qtdLeitosRegulados}</div>
                     </div>
                 </div>
             </div>
@@ -6408,6 +6916,7 @@ Analise_Hr/
 
         const btn = document.getElementById("btn-salvar-rem-integrada");
         btn.disabled = true;
+        btn.classList.add("is-loading");
         btn.innerText = "Salvando...";
 
         try {
@@ -6436,6 +6945,7 @@ Analise_Hr/
             mostrarToast("Erro ao registrar movimentação.", true);
         } finally {
             btn.disabled = false;
+            btn.classList.remove("is-loading");
             btn.innerText = "Confirmar Movimentação";
         }
     }
@@ -6542,7 +7052,7 @@ Analise_Hr/
 
         const setSel = new Set(selecionados);
         container.innerHTML = nomesTodos.map(nome => `
-            <label class="ro-setor-item" data-texto="${_escaparHtmlMapa(nome.toLowerCase())}" style="display:flex; align-items:center; gap:8px; padding:5px 7px; border-radius:7px; font-size:0.79rem; font-weight:600; color:#1e293b; cursor:pointer;">
+            <label class="ro-setor-item" data-texto="${_escaparHtmlMapa(_normMapa(nome))}" style="display:flex; align-items:center; gap:8px; padding:5px 7px; border-radius:7px; font-size:0.79rem; font-weight:600; color:#1e293b; cursor:pointer;">
                 <input type="checkbox" name="ro_setores_origem" value="${_escaparHtmlMapa(nome)}" ${setSel.has(nome) ? "checked" : ""}>
                 <span>${_escaparHtmlMapa(nome)}</span>
             </label>
@@ -6550,7 +7060,7 @@ Analise_Hr/
     }
 
     function filtrarListaSetoresOrigemRO() {
-        const termo = (document.getElementById("ro-filtro-setor-origem")?.value || "").toLowerCase().trim();
+        const termo = _normMapa(document.getElementById("ro-filtro-setor-origem")?.value || "");
         document.querySelectorAll("#ro-lista-setores-origem .ro-setor-item").forEach(el => {
             el.style.display = el.dataset.texto.includes(termo) ? "flex" : "none";
         });
@@ -6631,6 +7141,7 @@ Analise_Hr/
 
         const btn = document.getElementById("btn-salvar-ro-mapa");
         btn.disabled = true;
+        btn.classList.add("is-loading");
         btn.innerText = "Salvando...";
 
         try {
@@ -6651,6 +7162,7 @@ Analise_Hr/
             mostrarToast("Erro ao salvar registro de ocorrência.", true);
         } finally {
             btn.disabled = false;
+            btn.classList.remove("is-loading");
             btn.innerText = "Salvar Ocorrência";
         }
     }
@@ -6671,12 +7183,20 @@ Analise_Hr/
             --funfarme-blue-dark: #172554;
             --funfarme-blue-hover: #1d4ed8;
             --accent: #0284c7;
+            --success: #059669;
             --text-main: #0f172a;
             --text-muted: #64748b;
             --border-color: #cbd5e1;
         }
 
-        * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+            -webkit-font-smoothing: antialiased;
+            -moz-osx-font-smoothing: grayscale;
+        }
 
         body {
             background: linear-gradient(145deg, #1e3a8a 0%, #172554 100%);
@@ -6689,28 +7209,45 @@ Analise_Hr/
             align-items: center;
             justify-content: center;
             min-height: 100vh;
+            min-height: 100dvh;
             padding: 20px;
         }
 
         .wrapper {
             width: 100%;
-            max-width: 400px;
+            max-width: 410px;
             display: flex;
             flex-direction: column;
             align-items: center;
         }
 
         .logo-top {
-            height: 120px;
+            height: 112px;
             width: auto;
             object-fit: contain;
-            margin-bottom: 22px;
+            margin-bottom: 20px;
             filter: drop-shadow(0 4px 12px rgba(0, 0, 0, 0.25));
+            transition: transform 0.2s ease;
+        }
+
+        .logo-top:hover {
+            transform: scale(1.02);
+        }
+
+        @media (max-width: 480px) {
+            .logo-top {
+                height: 86px;
+                margin-bottom: 16px;
+            }
+
+            .card {
+                padding: 26px 20px;
+            }
         }
 
         .card {
             width: 100%;
-            background: rgba(255, 255, 255, 0.96);
+            background: rgba(255, 255, 255, 0.97);
             backdrop-filter: blur(16px);
             -webkit-backdrop-filter: blur(16px);
             border: 1px solid rgba(255, 255, 255, 0.35);
@@ -6721,12 +7258,12 @@ Analise_Hr/
 
         .card-header {
             text-align: center;
-            margin-bottom: 24px;
+            margin-bottom: 22px;
         }
 
         .icon-badge {
-            width: 46px;
-            height: 46px;
+            width: 48px;
+            height: 48px;
             border-radius: 14px;
             background: linear-gradient(135deg, #1e3a8a, #0284c7);
             color: #ffffff;
@@ -6770,23 +7307,32 @@ Analise_Hr/
 
         .form-group input {
             width: 100%;
+            min-height: 44px;
             padding: 11px 14px;
-            border-radius: 10px;
+            border-radius: 11px;
             border: 1px solid var(--border-color);
             background: #ffffff;
             color: var(--text-main);
             font-size: 0.9rem;
             outline: none;
-            transition: all 0.2s ease;
+            transition: border-color 0.18s ease, box-shadow 0.18s ease;
+        }
+
+        .input-wrap input {
+            padding-right: 44px;
+        }
+
+        .form-group input:hover {
+            border-color: #94a3b8;
         }
 
         .form-group input:focus {
-            border-color: var(--funfarme-blue);
+            border-color: var(--funfarme-blue-hover);
             box-shadow: 0 0 0 3px rgba(30, 58, 138, 0.14);
         }
 
         .input-codigo {
-            font-family: monospace;
+            font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
             font-size: 1rem !important;
             font-weight: 800;
             letter-spacing: 2.5px;
@@ -6797,35 +7343,81 @@ Analise_Hr/
 
         .toggle-pass {
             position: absolute;
-            right: 12px;
+            right: 8px;
+            width: 34px;
+            height: 34px;
             background: none;
             border: none;
+            border-radius: 8px;
             color: var(--text-muted);
             cursor: pointer;
             display: flex;
             align-items: center;
-            padding: 2px;
+            justify-content: center;
+            transition: background-color 0.15s ease, color 0.15s ease;
         }
-        .toggle-pass:hover { color: var(--funfarme-blue); }
+
+        .toggle-pass:hover {
+            background: #f1f5f9;
+            color: var(--funfarme-blue);
+        }
+
+        .toggle-pass:focus-visible,
+        .btn-submit:focus-visible,
+        .footer-link a:focus-visible {
+            outline: 3px solid rgba(2, 132, 199, 0.45);
+            outline-offset: 2px;
+        }
+
+        .validation-checklist {
+            display: flex;
+            flex-direction: column;
+            gap: 5px;
+            padding: 10px 12px;
+            border-radius: 11px;
+            background: #f8fafc;
+            border: 1px solid #e2e8f0;
+            margin-bottom: 14px;
+            font-size: 0.76rem;
+            font-weight: 600;
+            color: var(--text-muted);
+        }
+
+        .check-rule {
+            display: flex;
+            align-items: center;
+            gap: 7px;
+            transition: color 0.15s ease;
+        }
+
+        .check-rule.is-ok {
+            color: var(--success);
+            font-weight: 700;
+        }
 
         .btn-submit {
             width: 100%;
-            padding: 12px;
-            margin-top: 8px;
+            min-height: 46px;
+            padding: 12px 16px;
+            margin-top: 4px;
             border: none;
-            border-radius: 10px;
+            border-radius: 11px;
             background: linear-gradient(135deg, #1e3a8a, #1d4ed8);
             color: #ffffff;
             font-size: 0.92rem;
             font-weight: 700;
             cursor: pointer;
             box-shadow: 0 6px 18px rgba(30, 58, 138, 0.28);
-            transition: transform 0.15s ease, box-shadow 0.2s ease;
+            transition: transform 0.15s ease, box-shadow 0.2s ease, opacity 0.2s ease;
         }
 
-        .btn-submit:hover {
+        .btn-submit:hover:not(:disabled) {
             transform: translateY(-1px);
             box-shadow: 0 8px 22px rgba(30, 58, 138, 0.35);
+        }
+
+        .btn-submit:active:not(:disabled) {
+            transform: translateY(0);
         }
 
         .btn-submit:disabled {
@@ -6838,13 +7430,24 @@ Analise_Hr/
             margin-top: 14px;
             padding: 10px 12px;
             border-radius: 10px;
-            font-size: 0.8rem;
+            font-size: 0.81rem;
             font-weight: 600;
             text-align: center;
             display: none;
+            line-height: 1.4;
         }
-        .alert-danger { background: #fef2f2; color: #dc2626; border: 1px solid #fecaca; }
-        .alert-success { background: #ecfdf5; color: #059669; border: 1px solid #a7f3d0; }
+
+        .alert-danger {
+            background: #fef2f2;
+            color: #dc2626;
+            border: 1px solid #fecaca;
+        }
+
+        .alert-success {
+            background: #ecfdf5;
+            color: #059669;
+            border: 1px solid #a7f3d0;
+        }
 
         .footer-link {
             text-align: center;
@@ -6859,8 +7462,12 @@ Analise_Hr/
             color: var(--funfarme-blue);
             font-weight: 700;
             text-decoration: none;
+            border-radius: 4px;
         }
-        .footer-link a:hover { text-decoration: underline; }
+
+        .footer-link a:hover {
+            text-decoration: underline;
+        }
     </style>
 </head>
 <body>
@@ -6874,7 +7481,7 @@ Analise_Hr/
 
         <div class="card">
             <div class="card-header">
-                <div class="icon-badge">
+                <div class="icon-badge" aria-hidden="true">
                     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
                         <path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4"></path>
                     </svg>
@@ -6898,7 +7505,7 @@ Analise_Hr/
                     <label for="senha">Nova Senha</label>
                     <div class="input-wrap">
                         <input type="password" id="senha" required minlength="6" placeholder="Mínimo 6 caracteres" autocomplete="new-password">
-                        <button type="button" class="toggle-pass" onclick="alternarVisibilidade('senha')" title="Mostrar/Ocultar">
+                        <button type="button" class="toggle-pass" onclick="alternarVisibilidade('senha')" title="Mostrar/Ocultar" aria-label="Mostrar ou ocultar nova senha">
                             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                                 <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
                                 <circle cx="12" cy="12" r="3"></circle>
@@ -6911,7 +7518,7 @@ Analise_Hr/
                     <label for="confirmar_senha">Confirmar Senha</label>
                     <div class="input-wrap">
                         <input type="password" id="confirmar_senha" required minlength="6" placeholder="Repita a senha" autocomplete="new-password">
-                        <button type="button" class="toggle-pass" onclick="alternarVisibilidade('confirmar_senha')" title="Mostrar/Ocultar">
+                        <button type="button" class="toggle-pass" onclick="alternarVisibilidade('confirmar_senha')" title="Mostrar/Ocultar" aria-label="Mostrar ou ocultar confirmação de senha">
                             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                                 <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
                                 <circle cx="12" cy="12" r="3"></circle>
@@ -6920,10 +7527,16 @@ Analise_Hr/
                     </div>
                 </div>
 
+                <div class="validation-checklist" aria-live="polite">
+                    <div id="rule-cpf" class="check-rule">• CPF completo (11 dígitos)</div>
+                    <div id="rule-len" class="check-rule">• Senha com no mínimo 6 caracteres</div>
+                    <div id="rule-match" class="check-rule">• Senhas conferem</div>
+                </div>
+
                 <button type="submit" class="btn-submit" id="btn-ativar">Ativar Acesso</button>
             </form>
 
-            <div id="alert-box" class="alert"></div>
+            <div id="alert-box" class="alert" role="alert" aria-live="polite"></div>
 
             <div class="footer-link">
                 Já tem acesso? <a href="/login">Entrar</a>
@@ -6935,7 +7548,7 @@ Analise_Hr/
         const params = new URLSearchParams(window.location.search);
         const codigoUrl = params.get("codigo");
         if (codigoUrl) {
-            document.getElementById("codigo_convite").value = codigoUrl.trim().toUpperCase();
+            document.getElementById("codigo_convite").value = codigoUrl.replace(/\s+/g, "").trim().toUpperCase();
         }
 
         function alternarVisibilidade(idCampo) {
@@ -6943,13 +7556,57 @@ Analise_Hr/
             input.type = input.type === "password" ? "text" : "password";
         }
 
+        function ocultarAlertaPA() {
+            const box = document.getElementById("alert-box");
+            if (box && box.style.display === "block") {
+                box.style.display = "none";
+            }
+        }
+
+        function atualizarChecklistPrimeiroAcesso() {
+            ocultarAlertaPA();
+            const cpfDigits = (document.getElementById("cpf").value || "").replace(/\D/g, "");
+            const senha = document.getElementById("senha").value || "";
+            const conf = document.getElementById("confirmar_senha").value || "";
+
+            const okCpf = cpfDigits.length === 11;
+            const okLen = senha.length >= 6;
+            const okMatch = senha.length > 0 && senha === conf;
+
+            const elCpf = document.getElementById("rule-cpf");
+            const elLen = document.getElementById("rule-len");
+            const elMatch = document.getElementById("rule-match");
+
+            if (elCpf) {
+                elCpf.classList.toggle("is-ok", okCpf);
+                elCpf.innerText = (okCpf ? "✓ " : "• ") + "CPF completo (11 dígitos)";
+            }
+            if (elLen) {
+                elLen.classList.toggle("is-ok", okLen);
+                elLen.innerText = (okLen ? "✓ " : "• ") + "Senha com no mínimo 6 caracteres";
+            }
+            if (elMatch) {
+                elMatch.classList.toggle("is-ok", okMatch);
+                elMatch.innerText = (okMatch ? "✓ " : "• ") + "Senhas conferem";
+            }
+        }
+
+        document.getElementById("codigo_convite").addEventListener("input", (e) => {
+            ocultarAlertaPA();
+            e.target.value = e.target.value.replace(/\s+/g, "").toUpperCase();
+        });
+
         document.getElementById("cpf").addEventListener("input", (e) => {
             let v = e.target.value.replace(/\D/g, "").slice(0, 11);
             v = v.replace(/(\d{3})(\d)/, "$1.$2");
             v = v.replace(/(\d{3})(\d)/, "$1.$2");
             v = v.replace(/(\d{3})(\d{1,2})$/, "$1-$2");
             e.target.value = v;
+            atualizarChecklistPrimeiroAcesso();
         });
+
+        document.getElementById("senha").addEventListener("input", atualizarChecklistPrimeiroAcesso);
+        document.getElementById("confirmar_senha").addEventListener("input", atualizarChecklistPrimeiroAcesso);
 
         function exibirAlerta(msg, sucesso = false) {
             const box = document.getElementById("alert-box");
@@ -6963,7 +7620,7 @@ Analise_Hr/
             const btn = document.getElementById("btn-ativar");
             if (btn.disabled) return;
 
-            const codigo_convite = document.getElementById("codigo_convite").value.trim().toUpperCase();
+            const codigo_convite = document.getElementById("codigo_convite").value.replace(/\s+/g, "").trim().toUpperCase();
             const cpf = document.getElementById("cpf").value.replace(/\D/g, "");
             const senha = document.getElementById("senha").value;
             const confirmar_senha = document.getElementById("confirmar_senha").value;
@@ -7131,7 +7788,7 @@ Analise_Hr/
                                 </svg>
                                 <span>Composição da equipe</span>
                             </div>
-                            <span style="font-size:0.76rem; font-weight:800; color:#059669; background:#ecfdf5; border:1px solid #a7f3d0; padding:4px 11px; border-radius:999px;">
+                            <span style="font-size:0.76rem; font-weight:800; color:#059669; background:#ecfdf5; border:1px solid #a7f3d0; padding:4px 11px; border-radius:999px; font-variant-numeric:tabular-nums;">
                                 Total Aux/Téc: <strong id="lbl-total-aux-step2">0</strong>
                             </span>
                         </div>
@@ -7201,7 +7858,7 @@ Analise_Hr/
                     <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:14px; padding:16px 18px;">
                         <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px; margin-bottom:12px;">
                             <span style="font-size:0.88rem; font-weight:800; color:#0f172a;">Leitos e ocupação da unidade</span>
-                            <span id="lbl-censo-step2-info" style="font-size:0.75rem; font-weight:700; color:#1e40af; background:#eff6ff; border:1px solid #bfdbfe; padding:3px 10px; border-radius:999px;">
+                            <span id="lbl-censo-step2-info" style="font-size:0.75rem; font-weight:700; color:#1e40af; background:#eff6ff; border:1px solid #bfdbfe; padding:3px 10px; border-radius:999px; font-variant-numeric:tabular-nums;">
                                 Censo MV: 0 internados
                             </span>
                         </div>
@@ -7308,7 +7965,7 @@ Analise_Hr/
 
                                 <div style="background:#ecfdf5; border:1px solid #a7f3d0; border-radius:12px; padding:10px 14px; display:flex; align-items:center; justify-content:space-between;">
                                     <span style="font-size:0.78rem; font-weight:700; color:#065f46;">Total de pacientes com os novos</span>
-                                    <strong id="lbl-total-pac-novos" style="font-size:1.05rem; font-weight:800; color:#059669;">0 pacientes</strong>
+                                    <strong id="lbl-total-pac-novos" style="font-size:1.05rem; font-weight:800; color:#059669; font-variant-numeric:tabular-nums;">0 pacientes</strong>
                                 </div>
                             </div>
 
@@ -7589,7 +8246,7 @@ Analise_Hr/
                             <div>
                                 <span style="display:block; font-size:0.76rem; font-weight:700; color:#64748b;">Total de Aux/Téc. Programados na Escala</span>
                                 <div style="display:flex; align-items:baseline; gap:8px; margin-top:2px;">
-                                    <strong id="stat-prog-base" style="font-size:1.75rem; font-weight:800; color:#0f172a;">0</strong>
+                                    <strong id="stat-prog-base" style="font-size:1.75rem; font-weight:800; color:#0f172a; font-variant-numeric:tabular-nums;">0</strong>
                                     <span style="font-size:0.82rem; font-weight:600; color:#475569;">colaboradores escalados</span>
                                 </div>
                             </div>
@@ -7597,15 +8254,15 @@ Analise_Hr/
                             <div style="display:flex; flex-wrap:wrap; gap:8px;">
                                 <div style="background:#f1f5f9; border:1px solid #e2e8f0; border-radius:10px; padding:7px 12px; text-align:center; min-width:102px;">
                                     <span style="display:block; font-size:0.68rem; font-weight:700; color:#64748b; text-transform:uppercase;">Plantão 12h</span>
-                                    <strong id="stat-prog-12h-val" style="font-size:0.95rem; font-weight:800; color:#0f172a;">0 colab.</strong>
+                                    <strong id="stat-prog-12h-val" style="font-size:0.95rem; font-weight:800; color:#0f172a; font-variant-numeric:tabular-nums;">0 colab.</strong>
                                 </div>
                                 <div id="card-resumo-6hm" style="background:#f1f5f9; border:1px solid #e2e8f0; border-radius:10px; padding:7px 12px; text-align:center; min-width:102px;">
                                     <span style="display:block; font-size:0.68rem; font-weight:700; color:#64748b; text-transform:uppercase;">6h Manhã</span>
-                                    <strong id="stat-prog-6hm-val" style="font-size:0.95rem; font-weight:800; color:#0f172a;">0 colab.</strong>
+                                    <strong id="stat-prog-6hm-val" style="font-size:0.95rem; font-weight:800; color:#0f172a; font-variant-numeric:tabular-nums;">0 colab.</strong>
                                 </div>
                                 <div id="card-resumo-6ht" style="background:#f1f5f9; border:1px solid #e2e8f0; border-radius:10px; padding:7px 12px; text-align:center; min-width:102px;">
                                     <span style="display:block; font-size:0.68rem; font-weight:700; color:#64748b; text-transform:uppercase;">6h Tarde</span>
-                                    <strong id="stat-prog-6ht-val" style="font-size:0.95rem; font-weight:800; color:#0f172a;">0 colab.</strong>
+                                    <strong id="stat-prog-6ht-val" style="font-size:0.95rem; font-weight:800; color:#0f172a; font-variant-numeric:tabular-nums;">0 colab.</strong>
                                 </div>
                             </div>
                         </div>
@@ -7770,7 +8427,7 @@ Analise_Hr/
                 </div>
             </div>
 
-            <div id="banner-notificacao-he-respondida" style="display:none; margin-bottom:14px; padding:12px 16px; border-radius:14px; background:#eff6ff; border:1.5px solid #93c5fd; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px;">
+            <div id="banner-notificacao-he-respondida" style="display:none; margin-top:14px; margin-bottom:14px; padding:12px 16px; border-radius:14px; background:#eff6ff; border:1.5px solid #93c5fd; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px;">
                 <div style="display:flex; align-items:center; gap:10px; font-size:0.84rem; color:#1e3a8a;">
                     <span style="display:inline-flex; align-items:center; justify-content:center; width:28px; height:28px; border-radius:50%; background:#2563eb; color:#ffffff; font-weight:800;">!</span>
                     <span id="lbl-notificacao-he-respondida">--</span>
@@ -7786,8 +8443,10 @@ Analise_Hr/
             </div>
 
             <div id="grid-bento-relatorios-prog">
-                <div style="text-align:center; color:#64748b; padding:28px;">
-                    Carregando relatórios...
+                <div class="pasta-cards-grid">
+                    <div class="skeleton-card" aria-hidden="true"><div class="skeleton-line" style="width:45%;"></div><div class="skeleton-line" style="width:80%;"></div><div class="skeleton-box" style="height:44px;border-radius:10px;"></div></div>
+                    <div class="skeleton-card" aria-hidden="true"><div class="skeleton-line" style="width:45%;"></div><div class="skeleton-line" style="width:80%;"></div><div class="skeleton-box" style="height:44px;border-radius:10px;"></div></div>
+                    <div class="skeleton-card" aria-hidden="true"><div class="skeleton-line" style="width:45%;"></div><div class="skeleton-line" style="width:80%;"></div><div class="skeleton-box" style="height:44px;border-radius:10px;"></div></div>
                 </div>
             </div>
         </div>
@@ -7796,8 +8455,8 @@ Analise_Hr/
     </div>
 </section>
 
-<div id="modal-detalhe-relatorio-prog" class="modal-backdrop">
-    <div class="modal-card modal-lg">
+<div id="modal-detalhe-relatorio-prog" class="modal-backdrop" onclick="fecharModalDetalheRelatorioProg()">
+    <div class="modal-card modal-lg" onclick="event.stopPropagation()">
         <div class="modal-header">
             <div>
                 <h3 id="det-rel-titulo">Relatório Assistencial</h3>
@@ -7861,6 +8520,18 @@ Analise_Hr/
         3: { titulo: "Etapa 3 de 4 • Readequação e Solicitação HE", pct: 75 },
         4: { titulo: "Etapa 4 de 4 • Resumo", pct: 100 },
     };
+
+    function _normProg(valor) {
+        if (typeof window.normalizarTextoBusca === "function") {
+            return window.normalizarTextoBusca(valor);
+        }
+        return String(valor || "")
+            .normalize("NFD")
+            .replace(/[\u0300-\u036f]/g, "")
+            .toLowerCase()
+            .replace(/\s+/g, " ")
+            .trim();
+    }
 
     function _escaparHtmlProg(texto) {
         return String(texto ?? "")
@@ -9073,9 +9744,9 @@ Analise_Hr/
     function filtrarSelectUnidadesProg() {
         const sel = document.getElementById("prog-select-unidade");
         const atual = sel.value;
-        const termo = (document.getElementById("prog-filtro-unidade")?.value || "").toLowerCase().trim();
+        const termo = _normProg(document.getElementById("prog-filtro-unidade")?.value || "");
         const filtradas = termo
-            ? progTodasUnidadesCenso.filter(u => u.nome_unidade.toLowerCase().includes(termo))
+            ? progTodasUnidadesCenso.filter(u => _normProg(u.nome_unidade).includes(termo))
             : progTodasUnidadesCenso;
 
         sel.innerHTML = filtradas
@@ -9133,9 +9804,9 @@ Analise_Hr/
 
             if (progTodasUnidadesCenso.length) {
                 const valorAntes = selUnidade.value;
-                const filtroTexto = (document.getElementById("prog-filtro-unidade")?.value || "").toLowerCase().trim();
+                const filtroTexto = _normProg(document.getElementById("prog-filtro-unidade")?.value || "");
                 const listaRender = filtroTexto
-                    ? progTodasUnidadesCenso.filter(u => u.nome_unidade.toLowerCase().includes(filtroTexto))
+                    ? progTodasUnidadesCenso.filter(u => _normProg(u.nome_unidade).includes(filtroTexto))
                     : progTodasUnidadesCenso;
 
                 selUnidade.innerHTML = listaRender
@@ -9304,7 +9975,7 @@ Analise_Hr/
                 : "";
             const btnDelHtml = r.origem_integrada
                 ? `<span style="font-size:0.7rem; font-weight:700; color:#64748b; padding:0 6px;">Vinculado</span>`
-                : `<button type="button" class="prog-btn-del" onclick="removerRemanejamentoLista(${idx})" title="Remover movimentação">
+                : `<button type="button" class="prog-btn-del" onclick="removerRemanejamentoLista(${idx})" title="Remover movimentação" aria-label="Remover movimentação">
                         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1">
                             <polyline points="3 6 5 6 21 6"></polyline>
                             <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"></path>
@@ -9446,6 +10117,7 @@ Analise_Hr/
         const btn = document.getElementById("btn-salvar-programacao");
         if (btn) {
             btn.disabled = true;
+            btn.classList.add("is-loading");
             btn.innerText = "Salvando...";
         }
 
@@ -9489,6 +10161,7 @@ Analise_Hr/
         } finally {
             if (btn) {
                 btn.disabled = false;
+                btn.classList.remove("is-loading");
                 btn.innerText = "Salvar Relatório";
             }
         }
@@ -9507,7 +10180,7 @@ Analise_Hr/
         const grid = document.getElementById("grid-bento-relatorios-prog");
 
         if (!silencioso && grid) {
-            grid.innerHTML = '<div style="text-align:center; color:#64748b; padding:28px;">Carregando relatórios...</div>';
+            grid.innerHTML = `<div class="pasta-cards-grid">${typeof window.gerarSkeletonCardsHtml === "function" ? window.gerarSkeletonCardsHtml(6) : '<div style="text-align:center; color:#64748b; padding:28px;">Carregando relatórios...</div>'}</div>`;
         }
 
         try {
@@ -9539,7 +10212,7 @@ Analise_Hr/
     }
 
     function filtrarBentoRelatoriosProg() {
-        const termo = (document.getElementById("filtro-bento-relatorios")?.value || "").toLowerCase().trim();
+        const termo = _normProg(document.getElementById("filtro-bento-relatorios")?.value || "");
         const turnoFiltro = (document.getElementById("filtro-bento-turno")?.value || "TODOS").toUpperCase();
         const heFiltro = (document.getElementById("filtro-bento-he-status")?.value || "TODOS").toUpperCase();
 
@@ -9563,9 +10236,9 @@ Analise_Hr/
 
             if (!termo) return true;
             return (
-                r.data_br.toLowerCase().includes(termo) ||
-                r.nome_unidade.toLowerCase().includes(termo) ||
-                turnoItem.toLowerCase().includes(termo)
+                _normProg(r.data_br).includes(termo) ||
+                _normProg(r.nome_unidade).includes(termo) ||
+                _normProg(turnoItem).includes(termo)
             );
         });
 
@@ -9662,7 +10335,7 @@ Analise_Hr/
                             : "";
 
                         return `
-                            <div class="prog-bento-card" onclick="abrirModalDetalheRelatorioProg(${idxReal})">
+                            <div class="prog-bento-card" tabindex="0" role="button" onclick="abrirModalDetalheRelatorioProg(${idxReal})" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();abrirModalDetalheRelatorioProg(${idxReal});}">
                                 <div class="prog-bento-top">
                                     <span class="prog-bento-date">${_escaparHtmlProg(r.data_br)}</span>
                                     <span class="prog-bento-turno ${isNoturno ? "turno-noturno" : "turno-diurno"}">${_escaparHtmlProg(turnoNorm)}</span>
@@ -9705,7 +10378,7 @@ Analise_Hr/
                             </div>
 
                             <div class="pasta-data-body">
-                                <button type="button" class="pasta-data-header" onclick="togglePastaDataProg('${_escaparHtmlProg(pasta.data_chave)}')">
+                                <button type="button" class="pasta-data-header" aria-expanded="${aberta ? "true" : "false"}" onclick="togglePastaDataProg('${_escaparHtmlProg(pasta.data_chave)}')">
                                     <div class="pasta-header-left">
                                         <div class="pasta-folder-icon">
                                             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
@@ -9919,7 +10592,7 @@ Analise_Hr/
                     <div style="background:#ffffff; border:1px solid #cbd5e1; border-radius:12px; padding:12px 14px; margin-bottom:10px; display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px;">
                         <div>
                             <span style="font-size:0.74rem; font-weight:700; color:#64748b;">Total de Colaboradores Programados na Escala</span>
-                            <strong style="display:block; font-size:1.5rem; font-weight:800; color:#0f172a;">${r.qtd_programados} colab.</strong>
+                            <strong style="display:block; font-size:1.5rem; font-weight:800; color:#0f172a; font-variant-numeric:tabular-nums;">${r.qtd_programados} colab.</strong>
                         </div>
                         <div style="display:flex; gap:8px; flex-wrap:wrap;">
                             ${badgesEscalaHtml}
@@ -10099,7 +10772,7 @@ Analise_Hr/
                 type="text"
                 id="inp-busca-sol-he"
                 class="input-control"
-                style="width:220px; min-height:38px; padding:7px 12px; font-size:0.82rem;"
+                style="width:220px; min-height:40px; padding:7px 12px; font-size:0.82rem;"
                 placeholder="Filtrar unidade ou solicitante..."
                 oninput="filtrarCardsSolicitacoesHE()"
             >
@@ -10111,18 +10784,19 @@ Analise_Hr/
                 <option value="TODOS">Todas</option>
             </select>
 
-            <button type="button" class="btn btn-outline btn-sm" onclick="carregarSolicitacoesHoraExtraRoot()">
+            <button type="button" id="btn-atualizar-sol-he" class="btn btn-outline btn-sm" onclick="carregarSolicitacoesHoraExtraRoot()">
                 Atualizar
             </button>
         </div>
     </div>
 
     <div id="lista-solicitacoes-he-container" class="sol-he-grid">
-        <div style="grid-column:1/-1; text-align:center; padding:32px; color:#64748b;">Carregando solicitações...</div>
+        <div class="skeleton-card" aria-hidden="true"><div class="skeleton-line" style="width:55%;"></div><div class="skeleton-line" style="width:75%;"></div><div class="skeleton-box" style="height:46px;border-radius:10px;"></div></div>
+        <div class="skeleton-card" aria-hidden="true"><div class="skeleton-line" style="width:55%;"></div><div class="skeleton-line" style="width:75%;"></div><div class="skeleton-box" style="height:46px;border-radius:10px;"></div></div>
     </div>
 </section>
 
-<div id="modal-responder-sol-he" class="modal-backdrop modal-top">
+<div id="modal-responder-sol-he" class="modal-backdrop modal-top" onclick="fecharModalResponderSolHE()">
     <div class="modal-card" style="max-width:520px;" onclick="event.stopPropagation()">
         <div class="modal-header">
             <div>
@@ -10206,6 +10880,18 @@ Analise_Hr/
     let _unidadesCCOrigemCache = [];
     let _solicitacoesHECache = [];
 
+    function _normSolHE(valor) {
+        if (typeof window.normalizarTextoBusca === "function") {
+            return window.normalizarTextoBusca(valor);
+        }
+        return String(valor ?? "")
+            .normalize("NFD")
+            .replace(/[\u0300-\u036f]/g, "")
+            .toLowerCase()
+            .replace(/\s+/g, " ")
+            .trim();
+    }
+
     function _escaparHtmlSolHE(texto) {
         return String(texto ?? "")
             .replace(/&/g, "&amp;")
@@ -10271,13 +10957,13 @@ Analise_Hr/
         const sel = document.getElementById("sel-cc-origem-recusa-sol-he");
         if (!sel) return;
         const unidadeAlvo = (document.getElementById("resp-sol-he-unidade-alvo")?.value || "").trim();
-        const termo = (document.getElementById("inp-filtro-cc-origem-recusa")?.value || "").toLowerCase().trim();
+        const termo = _normSolHE(document.getElementById("inp-filtro-cc-origem-recusa")?.value || "");
         const valorAtual = sel.value;
 
         const filtradas = _unidadesCCOrigemCache.filter(nome => {
             if (nome === unidadeAlvo) return false;
             if (!termo) return true;
-            return nome.toLowerCase().includes(termo);
+            return _normSolHE(nome).includes(termo);
         });
 
         sel.innerHTML = '<option value="">Selecione o Centro de Custo / Unidade de saída...</option>' +
@@ -10305,13 +10991,13 @@ Analise_Hr/
     }
 
     function filtrarCardsSolicitacoesHE() {
-        const termo = (document.getElementById("inp-busca-sol-he")?.value || "").toLowerCase().trim();
+        const termo = _normSolHE(document.getElementById("inp-busca-sol-he")?.value || "");
         const filtrada = termo
             ? _solicitacoesHECache.filter(s =>
-                String(s.nome_unidade || "").toLowerCase().includes(termo) ||
-                String(s.solicitante_nome || "").toLowerCase().includes(termo) ||
-                String(s.solicitante_cracha || "").toLowerCase().includes(termo) ||
-                String(s.turno || "").toLowerCase().includes(termo)
+                _normSolHE(s.nome_unidade).includes(termo) ||
+                _normSolHE(s.solicitante_nome).includes(termo) ||
+                _normSolHE(s.solicitante_cracha).includes(termo) ||
+                _normSolHE(s.turno).includes(termo)
             )
             : _solicitacoesHECache;
 
@@ -10443,12 +11129,20 @@ Analise_Hr/
 
     async function carregarSolicitacoesHoraExtraRoot(silencioso = false) {
         const container = document.getElementById("lista-solicitacoes-he-container");
+        const btnAtualizar = document.getElementById("btn-atualizar-sol-he");
         if (!container) return;
 
         const status = document.getElementById("sel-sol-he-status")?.value || "PENDENTE";
 
         if (!silencioso) {
-            container.innerHTML = '<div style="grid-column:1/-1; text-align:center; padding:32px; color:#64748b;">Carregando solicitações...</div>';
+            if (btnAtualizar) {
+                btnAtualizar.disabled = true;
+                btnAtualizar.classList.add("is-loading");
+                btnAtualizar.innerText = "Atualizando...";
+            }
+            container.innerHTML = typeof window.gerarSkeletonCardsHtml === "function"
+                ? window.gerarSkeletonCardsHtml(4)
+                : '<div style="grid-column:1/-1; text-align:center; padding:32px; color:#64748b;">Carregando solicitações...</div>';
         }
 
         try {
@@ -10495,6 +11189,12 @@ Analise_Hr/
         } catch (err) {
             if (!silencioso) {
                 container.innerHTML = '<div style="grid-column:1/-1; text-align:center; padding:24px; color:#dc2626;">Erro ao carregar solicitações.</div>';
+            }
+        } finally {
+            if (!silencioso && btnAtualizar) {
+                btnAtualizar.disabled = false;
+                btnAtualizar.classList.remove("is-loading");
+                btnAtualizar.innerText = "Atualizar";
             }
         }
     }
@@ -10559,7 +11259,9 @@ Analise_Hr/
         }
 
         const btn = document.getElementById("btn-confirmar-resp-sol-he");
+        const txtOrig = btn.innerText;
         btn.disabled = true;
+        btn.classList.add("is-loading");
         btn.innerText = "Salvando...";
 
         try {
@@ -10585,6 +11287,8 @@ Analise_Hr/
             mostrarToast("Erro ao registrar decisão.", true);
         } finally {
             btn.disabled = false;
+            btn.classList.remove("is-loading");
+            btn.innerText = txtOrig;
         }
     }
 
@@ -10637,7 +11341,7 @@ Analise_Hr/
         <div class="panel-header">
             <h2 class="panel-title" id="titulo-aba-faltas">{{ 'Visão Global por Gestor' if tem_perm('faltas_visao_global') else 'Análise de Faltas' }}</h2>
             <div class="filters-row">
-                <button type="button" class="btn btn-primary" onclick="carregarFaltas()">Atualizar</button>
+                <button type="button" id="btn-atualizar-faltas" class="btn btn-primary" onclick="carregarFaltas()">Atualizar</button>
             </div>
         </div>
 
@@ -10684,14 +11388,17 @@ Analise_Hr/
         <div id="grid-gestores-global" class="gestores-global-grid" style="display:none;"></div>
 
         <div id="grid-faltas-bento" class="bento-ocorrencias-grid">
-            <div style="grid-column: 1 / -1; text-align:center; color:#64748b; padding: 24px;">Carregando ocorrências...</div>
+            <div class="skeleton-card" aria-hidden="true"><div class="skeleton-line" style="width:65%;"></div><div class="skeleton-line" style="width:45%;"></div><div class="skeleton-box" style="height:44px;border-radius:10px;"></div></div>
+            <div class="skeleton-card" aria-hidden="true"><div class="skeleton-line" style="width:65%;"></div><div class="skeleton-line" style="width:45%;"></div><div class="skeleton-box" style="height:44px;border-radius:10px;"></div></div>
+            <div class="skeleton-card" aria-hidden="true"><div class="skeleton-line" style="width:65%;"></div><div class="skeleton-line" style="width:45%;"></div><div class="skeleton-box" style="height:44px;border-radius:10px;"></div></div>
+            <div class="skeleton-card" aria-hidden="true"><div class="skeleton-line" style="width:65%;"></div><div class="skeleton-line" style="width:45%;"></div><div class="skeleton-box" style="height:44px;border-radius:10px;"></div></div>
         </div>
     </div>
 </section>
 
 <!-- MODAL HISTÓRICO DE MOVIMENTAÇÕES -->
-<div id="modal-historico-gestor" class="modal-backdrop">
-    <div class="modal-card modal-lg">
+<div id="modal-historico-gestor" class="modal-backdrop" onclick="fecharModalHistoricoGestor()">
+    <div class="modal-card modal-lg" onclick="event.stopPropagation()">
         <div class="modal-header">
             <div>
                 <h3>Histórico de Movimentações</h3>
@@ -10724,7 +11431,7 @@ Analise_Hr/
 </div>
 
 <!-- MODAL DETALHES, MOVER CC, DEVOLVER CC & DESFAZER ANÁLISE -->
-<div id="modal-detalhes-ocorrencia" class="modal-backdrop">
+<div id="modal-detalhes-ocorrencia" class="modal-backdrop" onclick="fecharModalDetalhesOcorrencia()">
     <div class="modal-card" onclick="event.stopPropagation()">
         <div class="modal-header">
             <h3>Detalhes da Ocorrência</h3>
@@ -10784,8 +11491,8 @@ Analise_Hr/
 </div>
 
 <!-- MODAL BUSCAR EXTERNA -->
-<div id="modal-puxar-colaborador" class="modal-backdrop">
-    <div class="modal-card">
+<div id="modal-puxar-colaborador" class="modal-backdrop" onclick="fecharModalPuxarColaborador()">
+    <div class="modal-card" onclick="event.stopPropagation()">
         <div class="modal-header">
             <div><h3>Buscar Colaborador de Outro Setor</h3><div class="modal-info">Traga uma ocorrência pendente de outro setor</div></div>
             <button type="button" class="btn btn-secondary btn-sm" onclick="fecharModalPuxarColaborador()">Fechar</button>
@@ -11012,6 +11719,25 @@ Analise_Hr/
         "Cleber Candido"
     ];
 
+    function _normFaltas(valor) {
+        if (typeof window.normalizarTextoBusca === "function") {
+            return window.normalizarTextoBusca(valor);
+        }
+        return String(valor || "")
+            .normalize("NFD")
+            .replace(/[\u0300-\u036f]/g, "")
+            .toLowerCase()
+            .replace(/\s+/g, " ")
+            .trim();
+    }
+
+    function _skeletonCardsFaltas(qtd = 6) {
+        if (typeof window.gerarSkeletonCardsHtml === "function") {
+            return window.gerarSkeletonCardsHtml(qtd);
+        }
+        return '<div style="grid-column:1/-1;text-align:center;color:#64748b;padding:24px;">Carregando...</div>';
+    }
+
     function _isVisaoGlobalFaltas() {
         return typeof temPermissaoUI === "function"
             ? temPermissaoUI("faltas_visao_global")
@@ -11109,16 +11835,16 @@ Analise_Hr/
     function aplicarFiltroNoGestorSelecionado() {
         if (!gestorSelecionadoGlobal) return;
         const status = document.getElementById("filtro-status").value;
-        const termo = (document.getElementById("filtro-busca").value || "").toLowerCase().trim();
+        const termo = _normFaltas(document.getElementById("filtro-busca").value || "");
 
         let itens = (gestorSelecionadoGlobal.ocorrencias || []).filter(o => o.status === status);
         if (termo) {
             itens = itens.filter(f =>
-                f.colaborador_nome.toLowerCase().includes(termo) ||
-                f.cracha.toLowerCase().includes(termo) ||
-                f.data_ocorrencia.toLowerCase().includes(termo) ||
-                (f.cargo || "").toLowerCase().includes(termo) ||
-                f.centro_custo.toLowerCase().includes(termo)
+                _normFaltas(f.colaborador_nome).includes(termo) ||
+                _normFaltas(f.cracha).includes(termo) ||
+                _normFaltas(f.data_ocorrencia).includes(termo) ||
+                _normFaltas(f.cargo || "").includes(termo) ||
+                _normFaltas(f.centro_custo).includes(termo)
             );
         }
         listaFaltasCache = itens;
@@ -11141,7 +11867,7 @@ Analise_Hr/
                 : '<div style="font-size:0.72rem; color:#94a3b8; margin-top:4px;">Sem CC vinculado</div>';
 
             return `
-                <div class="gestor-global-card" onclick="selecionarGestorVisaoGlobal(${g.id})" title="Clique para ver análises e pendências deste gestor">
+                <div class="gestor-global-card" tabindex="0" role="button" onclick="selecionarGestorVisaoGlobal(${g.id})" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();selecionarGestorVisaoGlobal(${g.id});}" title="Clique para ver análises e pendências deste gestor">
                     <div>
                         <div class="gestor-global-nome">${g.nome}</div>
                         <div class="gestor-global-sub">Crachá: ${g.cracha}</div>
@@ -11169,64 +11895,81 @@ Analise_Hr/
         _abortControllerFaltas = new AbortController();
         const signal = _abortControllerFaltas.signal;
 
-        carregarListasAutorizacaoFaltas();
-
-        if (_isVisaoGlobalFaltas()) {
-            const gridGestores = document.getElementById("grid-gestores-global");
-            const gridBento = document.getElementById("grid-faltas-bento");
-            gridGestores.innerHTML = '<div style="grid-column:1/-1;text-align:center;color:#64748b;padding:24px;">Carregando gestores...</div>';
-            try {
-                const res = await fetch("/api/visao-global/gestores", { signal, cache: "no-store" });
-                const data = await res.json();
-                if (!data.sucesso) {
-                    gridGestores.innerHTML = `<div style="grid-column:1/-1;text-align:center;color:#dc2626;">${data.mensagem}</div>`;
-                    return;
-                }
-                listaGestoresGlobal = data.gestores || [];
-                if (gestorSelecionadoGlobal) {
-                    const atualizado = listaGestoresGlobal.find(x => x.id === gestorSelecionadoGlobal.id);
-                    if (atualizado) {
-                        selecionarGestorVisaoGlobal(atualizado.id);
-                        return;
-                    }
-                    gestorSelecionadoGlobal = null;
-                }
-                atualizarVisibilidadeFiltrosRoot(false);
-                document.getElementById("banner-gestor-selecionado").style.display = "none";
-                gridBento.style.display = "none";
-                gridGestores.style.display = "grid";
-                renderizarGestoresVisaoGlobal(listaGestoresGlobal);
-            } catch (err) {
-                if (err.name !== "AbortError") {
-                    gridGestores.innerHTML = '<div style="grid-column:1/-1;text-align:center;color:#dc2626;">Erro ao carregar gestores.</div>';
-                }
-            }
-            return;
+        const btnAtualizar = document.getElementById("btn-atualizar-faltas");
+        if (btnAtualizar) {
+            btnAtualizar.disabled = true;
+            btnAtualizar.classList.add("is-loading");
+            btnAtualizar.innerText = "Atualizando...";
         }
 
-        const selectStatus = document.getElementById("filtro-status");
-        const status = (selectStatus ? selectStatus.value : "PENDENTE").toUpperCase();
-        const grid = document.getElementById("grid-faltas-bento");
-        grid.style.display = "grid";
-        grid.innerHTML = `<div style="grid-column:1/-1;text-align:center;color:#64748b;padding:28px;">Carregando ocorrências (${status === "ANALISADA" ? "Analisadas" : "Pendentes"})...</div>`;
+        carregarListasAutorizacaoFaltas();
 
         try {
-            const res = await fetch(`/api/faltas?status=${encodeURIComponent(status)}`, { signal, cache: "no-store" });
-            const data = await res.json();
-            if (!data.sucesso) {
-                grid.innerHTML = `<div style="grid-column:1/-1;text-align:center;color:#dc2626;">${data.mensagem}</div>`;
+            if (_isVisaoGlobalFaltas()) {
+                const gridGestores = document.getElementById("grid-gestores-global");
+                const gridBento = document.getElementById("grid-faltas-bento");
+                gridGestores.style.display = "grid";
+                gridBento.style.display = "none";
+                gridGestores.innerHTML = _skeletonCardsFaltas(6);
+                try {
+                    const res = await fetch("/api/visao-global/gestores", { signal, cache: "no-store" });
+                    const data = await res.json();
+                    if (!data.sucesso) {
+                        gridGestores.innerHTML = `<div style="grid-column:1/-1;text-align:center;color:#dc2626;">${data.mensagem}</div>`;
+                        return;
+                    }
+                    listaGestoresGlobal = data.gestores || [];
+                    if (gestorSelecionadoGlobal) {
+                        const atualizado = listaGestoresGlobal.find(x => x.id === gestorSelecionadoGlobal.id);
+                        if (atualizado) {
+                            selecionarGestorVisaoGlobal(atualizado.id);
+                            return;
+                        }
+                        gestorSelecionadoGlobal = null;
+                    }
+                    atualizarVisibilidadeFiltrosRoot(false);
+                    document.getElementById("banner-gestor-selecionado").style.display = "none";
+                    gridBento.style.display = "none";
+                    gridGestores.style.display = "grid";
+                    renderizarGestoresVisaoGlobal(listaGestoresGlobal);
+                } catch (err) {
+                    if (err.name !== "AbortError") {
+                        gridGestores.innerHTML = '<div style="grid-column:1/-1;text-align:center;color:#dc2626;">Erro ao carregar gestores.</div>';
+                    }
+                }
                 return;
             }
-            listaFaltasCache = data.faltas || [];
-            usuarioProprioId = data.usuario_id || usuarioProprioId;
-            if (data.kpis_gestor) {
-                document.getElementById("kpi-pendentes").innerText = data.kpis_gestor.pendentes;
-                document.getElementById("kpi-analisadas").innerText = data.kpis_gestor.analisadas;
+
+            const selectStatus = document.getElementById("filtro-status");
+            const status = (selectStatus ? selectStatus.value : "PENDENTE").toUpperCase();
+            const grid = document.getElementById("grid-faltas-bento");
+            grid.style.display = "grid";
+            grid.innerHTML = _skeletonCardsFaltas(6);
+
+            try {
+                const res = await fetch(`/api/faltas?status=${encodeURIComponent(status)}`, { signal, cache: "no-store" });
+                const data = await res.json();
+                if (!data.sucesso) {
+                    grid.innerHTML = `<div style="grid-column:1/-1;text-align:center;color:#dc2626;">${data.mensagem}</div>`;
+                    return;
+                }
+                listaFaltasCache = data.faltas || [];
+                usuarioProprioId = data.usuario_id || usuarioProprioId;
+                if (data.kpis_gestor) {
+                    document.getElementById("kpi-pendentes").innerText = data.kpis_gestor.pendentes;
+                    document.getElementById("kpi-analisadas").innerText = data.kpis_gestor.analisadas;
+                }
+                filtrarTabelaFaltas();
+            } catch (err) {
+                if (err.name !== "AbortError") {
+                    grid.innerHTML = '<div style="grid-column:1/-1;text-align:center;color:#dc2626;">Falha ao carregar ocorrências.</div>';
+                }
             }
-            filtrarTabelaFaltas();
-        } catch (err) {
-            if (err.name !== "AbortError") {
-                grid.innerHTML = '<div style="grid-column:1/-1;text-align:center;color:#dc2626;">Falha ao carregar ocorrências.</div>';
+        } finally {
+            if (btnAtualizar) {
+                btnAtualizar.disabled = false;
+                btnAtualizar.classList.remove("is-loading");
+                btnAtualizar.innerText = "Atualizar";
             }
         }
     }
@@ -11236,13 +11979,20 @@ Analise_Hr/
             if (gestorSelecionadoGlobal) aplicarFiltroNoGestorSelecionado();
             return;
         }
-        const t = document.getElementById("filtro-busca").value.toLowerCase().trim();
-        renderizarBentoFaltas(t ? listaFaltasCache.filter(f => f.colaborador_nome.toLowerCase().includes(t) || f.cracha.toLowerCase().includes(t) || f.data_ocorrencia.toLowerCase().includes(t) || (f.cargo || "").toLowerCase().includes(t) || f.centro_custo.toLowerCase().includes(t)) : listaFaltasCache);
+        const t = _normFaltas(document.getElementById("filtro-busca").value || "");
+        renderizarBentoFaltas(
+            t
+                ? listaFaltasCache.filter(f =>
+                    _normFaltas(f.colaborador_nome).includes(t) ||
+                    _normFaltas(f.cracha).includes(t) ||
+                    _normFaltas(f.data_ocorrencia).includes(t) ||
+                    _normFaltas(f.cargo || "").includes(t) ||
+                    _normFaltas(f.centro_custo).includes(t)
+                )
+                : listaFaltasCache
+        );
     }
 
-    // =========================================================================
-    // MODAL HISTÓRICO DE MOVIMENTAÇÕES
-    // =========================================================================
     async function abrirModalHistoricoGestor() {
         const targetId = _isVisaoGlobalFaltas() ? gestorSelecionadoGlobal?.id : usuarioProprioId;
         if (!targetId) {
@@ -11258,7 +12008,9 @@ Analise_Hr/
             _isVisaoGlobalFaltas() && gestorSelecionadoGlobal
                 ? `${gestorSelecionadoGlobal.nome} (Crachá ${gestorSelecionadoGlobal.cracha})`
                 : "Todas as movimentações dos meus Centros de Custo";
-        tbody.innerHTML = '<tr><td colspan="7" style="text-align:center; color:#64748b;">Carregando movimentações...</td></tr>';
+        tbody.innerHTML = typeof window.gerarSkeletonLinhasTabelaHtml === "function"
+            ? window.gerarSkeletonLinhasTabelaHtml(7, 5)
+            : '<tr><td colspan="7" style="text-align:center; color:#64748b;">Carregando movimentações...</td></tr>';
         modal.style.display = "flex";
 
         try {
@@ -11281,15 +12033,15 @@ Analise_Hr/
     }
 
     function filtrarHistoricoGestor() {
-        const t = (document.getElementById("filtro-hist-gestor")?.value || "").toLowerCase().trim();
+        const t = _normFaltas(document.getElementById("filtro-hist-gestor")?.value || "");
         renderizarHistoricoGestor(
             t ? listaHistoricoGestorCache.filter(m =>
-                m.colaborador.toLowerCase().includes(t) ||
-                m.setor.toLowerCase().includes(t) ||
-                m.tipo_label.toLowerCase().includes(t) ||
-                m.detalhe.toLowerCase().includes(t) ||
-                (m.executado_por || "").toLowerCase().includes(t) ||
-                m.data_falta.toLowerCase().includes(t)
+                _normFaltas(m.colaborador).includes(t) ||
+                _normFaltas(m.setor).includes(t) ||
+                _normFaltas(m.tipo_label).includes(t) ||
+                _normFaltas(m.detalhe).includes(t) ||
+                _normFaltas(m.executado_por || "").includes(t) ||
+                _normFaltas(m.data_falta).includes(t)
             ) : listaHistoricoGestorCache
         );
     }
@@ -11370,6 +12122,7 @@ Analise_Hr/
 
         const btn = document.getElementById("btn-confirmar-desfazer");
         btn.disabled = true;
+        btn.classList.add("is-loading");
         btn.innerText = "Desfazendo...";
 
         try {
@@ -11389,6 +12142,7 @@ Analise_Hr/
             mostrarToast("Erro ao desfazer análise.", true);
         } finally {
             btn.disabled = false;
+            btn.classList.remove("is-loading");
             btn.innerText = "Confirmar Desfazer";
         }
     }
@@ -11446,7 +12200,10 @@ Analise_Hr/
     function renderizarBentoFaltas(lista) {
         const grid = document.getElementById("grid-faltas-bento");
         grid.style.display = "grid";
-        if (!lista.length) { grid.innerHTML = '<div style="grid-column:1/-1;text-align:center;color:#64748b;padding:28px;">Nenhuma ocorrência encontrada.</div>'; return; }
+        if (!lista.length) {
+            grid.innerHTML = '<div style="grid-column:1/-1;text-align:center;color:#64748b;padding:28px;">Nenhuma ocorrência encontrada.</div>';
+            return;
+        }
         grid.innerHTML = agruparFaltasPorColaborador(lista).map(g => {
             const isPend = g.status === "PENDENTE";
             const badgeMov = g.movimentado_cc
@@ -11455,8 +12212,8 @@ Analise_Hr/
                        Movimentado de Outro CC
                    </span>`
                 : "";
-            const entries = g.ocorrencias.map(oc => `<div class="timeline-entry" onclick="event.stopPropagation(); abrirModalDetalhesOcorrencia(${oc.id})"><span class="timeline-date">${oc.data_ocorrencia}</span><span class="timeline-icons">${renderIconesLinhaTempo(oc)}</span></div>`).join("");
-            return `<div class="bento-person-card ${g.movimentado_cc ? "card-movimentado" : ""}" onclick="abrirModalDetalhesOcorrencia(${g.ocorrencias[0].id})">
+            const entries = g.ocorrencias.map(oc => `<div class="timeline-entry" tabindex="0" role="button" onclick="event.stopPropagation(); abrirModalDetalhesOcorrencia(${oc.id})" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();event.stopPropagation();abrirModalDetalhesOcorrencia(${oc.id});}"><span class="timeline-date">${oc.data_ocorrencia}</span><span class="timeline-icons">${renderIconesLinhaTempo(oc)}</span></div>`).join("");
+            return `<div class="bento-person-card ${g.movimentado_cc ? "card-movimentado" : ""}" tabindex="0" role="button" onclick="abrirModalDetalhesOcorrencia(${g.ocorrencias[0].id})" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();abrirModalDetalhesOcorrencia(${g.ocorrencias[0].id});}">
                 ${badgeMov}
                 <span class="bento-status-dot ${isPend ? "dot-pendente" : "dot-analisada"}"></span>
                 <div class="bento-avatar-circle ${obterClasseSexo(g.sexo)} ${!isPend ? "avatar-analisada" : ""}">${renderSvgBonequinho(g.sexo, 34)}</div>
@@ -11468,7 +12225,8 @@ Analise_Hr/
     }
 
     function abrirModalDetalhesOcorrencia(id) {
-        const falta = listaFaltasCache.find(i => i.id === id); if (!falta) return;
+        const falta = listaFaltasCache.find(i => i.id === id);
+        if (!falta) return;
         ocorrenciaDetalheAtual = falta;
         const av = document.getElementById("det-hero-avatar");
         av.className = `detalhe-hero-avatar ${obterClasseSexo(falta.sexo)}`;
@@ -11499,8 +12257,11 @@ Analise_Hr/
                 if (falta.analise.redividiu_equipe && falta.analise.qtd_pacientes) l.push(`<strong>Redimensionamento interno:</strong> ${falta.analise.qtd_pacientes} pac / ${falta.analise.qtd_colaboradores} colab`);
                 if (falta.analise.justificativa_nao_redimensionada) l.push(`<strong>Adequação:</strong> ${falta.analise.justificativa_nao_redimensionada}`);
             }
-            aud.innerHTML = l.join("<br>"); aud.style.display = "block";
-        } else aud.style.display = "none";
+            aud.innerHTML = l.join("<br>");
+            aud.style.display = "block";
+        } else {
+            aud.style.display = "none";
+        }
 
         document.getElementById("det-acoes-bar").style.display = isPend ? "flex" : "none";
         document.getElementById("det-acoes-analisada-bar").style.display = !isPend ? "flex" : "none";
@@ -11519,6 +12280,7 @@ Analise_Hr/
         };
         document.getElementById("modal-detalhes-ocorrencia").style.display = "flex";
     }
+
     function fecharModalDetalhesOcorrencia() {
         document.getElementById("modal-detalhes-ocorrencia").style.display = "none";
         toggleMoverCCBox(false);
@@ -11527,20 +12289,26 @@ Analise_Hr/
 
     async function toggleMoverCCBox(exibir) {
         const box = document.getElementById("det-mover-cc-box");
-        if (!exibir) { box.style.display = "none"; return; }
+        if (!exibir) {
+            box.style.display = "none";
+            return;
+        }
         box.style.display = "block";
         document.getElementById("input-busca-cc-destino").value = "";
         const ccs = await garantirCCsCarregados();
         renderizarOpcoesCCDestino(ccs);
     }
+
     function renderizarOpcoesCCDestino(lista) {
         const atual = ocorrenciaDetalheAtual?.codigo_cc || "";
         document.getElementById("select-cc-destino").innerHTML = '<option value="">Selecione o destino...</option>' + lista.filter(c => c.codigo_cc !== atual).map(c => `<option value="${c.id}">${c.codigo_cc} - ${c.nome}</option>`).join("");
     }
+
     function filtrarSelectCCDestino() {
-        const t = document.getElementById("input-busca-cc-destino").value.toLowerCase().trim();
-        renderizarOpcoesCCDestino(listaCCsGlobal.filter(c => c.codigo_cc.toLowerCase().includes(t) || c.nome.toLowerCase().includes(t)));
+        const t = _normFaltas(document.getElementById("input-busca-cc-destino").value || "");
+        renderizarOpcoesCCDestino(listaCCsGlobal.filter(c => _normFaltas(c.codigo_cc).includes(t) || _normFaltas(c.nome).includes(t)));
     }
+
     async function confirmarMoverCentroCusto() {
         if (!ocorrenciaDetalheAtual) return;
         const selDest = document.getElementById("select-cc-destino");
@@ -11550,9 +12318,28 @@ Analise_Hr/
             mostrarToast("Selecione o destino.", true);
             return;
         }
-        const res = await fetch(`/api/faltas/${ocorrenciaDetalheAtual.id}/mover-cc`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ centro_custo_id: novoCcId, novo_centro_custo_id: novoCcId }) });
-        const d = await res.json(); mostrarToast(d.mensagem, !d.sucesso);
-        if (d.sucesso) { fecharModalDetalhesOcorrencia(); await carregarFaltas(); await carregarMetricasRoot(); }
+        const btn = document.getElementById("btn-confirmar-mover-cc");
+        btn.disabled = true;
+        btn.classList.add("is-loading");
+        btn.innerText = "Transferindo...";
+        try {
+            const res = await fetch(`/api/faltas/${ocorrenciaDetalheAtual.id}/mover-cc`, {
+                method: "PUT",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ centro_custo_id: novoCcId, novo_centro_custo_id: novoCcId })
+            });
+            const d = await res.json();
+            mostrarToast(d.mensagem, !d.sucesso);
+            if (d.sucesso) {
+                fecharModalDetalhesOcorrencia();
+                await carregarFaltas();
+                await carregarMetricasRoot();
+            }
+        } finally {
+            btn.disabled = false;
+            btn.classList.remove("is-loading");
+            btn.innerText = "Confirmar Transferência";
+        }
     }
 
     async function abrirModalPuxarColaborador() {
@@ -11562,41 +12349,75 @@ Analise_Hr/
         document.getElementById("lista-ocorrencias-externas").innerHTML = '<div style="text-align:center;color:#64748b;padding:18px;">Digite ao menos 2 caracteres.</div>';
         document.getElementById("modal-puxar-colaborador").style.display = "flex";
     }
-    function fecharModalPuxarColaborador() { document.getElementById("modal-puxar-colaborador").style.display = "none"; }
+
+    function fecharModalPuxarColaborador() {
+        document.getElementById("modal-puxar-colaborador").style.display = "none";
+    }
+
     function buscarOcorrenciasExternasDebounced() {
         clearTimeout(timerBuscaExterna);
         const t = document.getElementById("input-busca-externa").value.trim();
         if (t.length < 2) return;
+        const listaEl = document.getElementById("lista-ocorrencias-externas");
+        listaEl.innerHTML = '<div style="text-align:center;color:#64748b;padding:16px;">Buscando colaboradores...</div>';
         timerBuscaExterna = setTimeout(async () => {
             const res = await fetch(`/api/ocorrencias/buscar-externa?q=${encodeURIComponent(t)}`);
             const data = await res.json();
             const itens = data.ocorrencias || data.faltas || [];
-            document.getElementById("lista-ocorrencias-externas").innerHTML = itens.length
-                ? itens.map(f => `<div class="detalhe-item" style="cursor:pointer;display:flex;justify-content:space-between;align-items:center;" onclick='selecionarOcorrenciaExterna(${JSON.stringify(f)})'><div><strong>${f.cracha} - ${f.colaborador_nome}</strong><br><span style="font-size:0.75rem;color:#64748b;">${f.qtd_faltas} falta(s) (${f.qtd_pendentes} pendente(s), ${f.qtd_analisadas} analisada(s)) • ${f.codigo_cc} - ${f.centro_custo}</span></div><button type="button" class="btn btn-primary btn-sm">Selecionar</button></div>`).join("")
+            listaEl.innerHTML = itens.length
+                ? itens.map(f => `<div class="detalhe-item" style="cursor:pointer;display:flex;justify-content:space-between;align-items:center;gap:10px;" onclick='selecionarOcorrenciaExterna(${JSON.stringify(f)})'><div><strong>${f.cracha} - ${f.colaborador_nome}</strong><br><span style="font-size:0.75rem;color:#64748b;">${f.qtd_faltas} falta(s) (${f.qtd_pendentes} pendente(s), ${f.qtd_analisadas} analisada(s)) • ${f.codigo_cc} - ${f.centro_custo}</span></div><button type="button" class="btn btn-primary btn-sm">Selecionar</button></div>`).join("")
                 : '<div style="text-align:center;color:#64748b;padding:16px;">Nenhuma ocorrência encontrada.</div>';
         }, 250);
     }
+
     async function selecionarOcorrenciaExterna(f) {
         ocorrenciaExternaSelecionada = f;
         document.getElementById("lbl-resumo-puxar").innerHTML = `Trazer <strong>${f.cracha} - ${f.colaborador_nome}</strong> — ${f.qtd_faltas} falta(s) (${f.qtd_analisadas} analisada(s) serão desfeitas e voltarão para Pendente):`;
         document.getElementById("box-destino-puxar").style.display = "block";
         let ccs = [];
-        try { const r = await fetch("/api/centros-custo/transferencia"); if (r.ok) { const d = await r.json(); ccs = d.centros_custo || []; } } catch (e) {}
+        try {
+            const r = await fetch("/api/centros-custo/transferencia");
+            if (r.ok) {
+                const d = await r.json();
+                ccs = d.centros_custo || [];
+            }
+        } catch (e) {}
         if (!ccs.length) ccs = await garantirCCsCarregados();
         document.getElementById("select-meu-cc-destino").innerHTML = ccs.map(c => `<option value="${c.id}">${c.codigo_cc} - ${c.nome}</option>`).join("");
     }
-    function cancelarSelecaoPuxar() { ocorrenciaExternaSelecionada = null; document.getElementById("box-destino-puxar").style.display = "none"; }
+
+    function cancelarSelecaoPuxar() {
+        ocorrenciaExternaSelecionada = null;
+        document.getElementById("box-destino-puxar").style.display = "none";
+    }
+
     async function confirmarPuxarColaborador() {
         if (!ocorrenciaExternaSelecionada) return;
         const destinoId = parseInt(document.getElementById("select-meu-cc-destino").value, 10);
-        const res = await fetch(`/api/faltas/${ocorrenciaExternaSelecionada.id}/mover-cc`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ centro_custo_id: destinoId, novo_centro_custo_id: destinoId }) });
-        const d = await res.json(); mostrarToast(d.mensagem, !d.sucesso);
-        if (d.sucesso) { fecharModalPuxarColaborador(); await carregarFaltas(); await carregarMetricasRoot(); }
+        const btn = document.getElementById("btn-confirmar-puxar");
+        btn.disabled = true;
+        btn.classList.add("is-loading");
+        btn.innerText = "Alocando...";
+        try {
+            const res = await fetch(`/api/faltas/${ocorrenciaExternaSelecionada.id}/mover-cc`, {
+                method: "PUT",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ centro_custo_id: destinoId, novo_centro_custo_id: destinoId })
+            });
+            const d = await res.json();
+            mostrarToast(d.mensagem, !d.sucesso);
+            if (d.sucesso) {
+                fecharModalPuxarColaborador();
+                await carregarFaltas();
+                await carregarMetricasRoot();
+            }
+        } finally {
+            btn.disabled = false;
+            btn.classList.remove("is-loading");
+            btn.innerText = "Trazer para Meu Setor";
+        }
     }
 
-    // =========================================================================
-    // MODAL ANÁLISE OPERACIONAL
-    // =========================================================================
     async function abrirModalAnalise(id) {
         const falta = listaFaltasCache.find(i => i.id === id);
         if (!falta) return;
@@ -11657,9 +12478,9 @@ Analise_Hr/
     }
 
     function filtrarSelectCCRemanejamento() {
-        const termo = (document.getElementById("input-filtro-cc-remanejamento")?.value || "").toLowerCase().trim();
+        const termo = _normFaltas(document.getElementById("input-filtro-cc-remanejamento")?.value || "");
         const filtrados = termo
-            ? listaCCsGlobal.filter(c => c.codigo_cc.toLowerCase().includes(termo) || c.nome.toLowerCase().includes(termo))
+            ? listaCCsGlobal.filter(c => _normFaltas(c.codigo_cc).includes(termo) || _normFaltas(c.nome).includes(termo))
             : listaCCsGlobal;
         renderizarSelectCCRemanejamento(filtrados);
     }
@@ -11756,7 +12577,6 @@ Analise_Hr/
         }
     }
 
-    // ETAPA 1
     function atualizarAcaoStep1() {
         const q1 = document.querySelector('input[name="q_programada"]:checked');
         const isSim = q1?.value === "1";
@@ -11779,7 +12599,6 @@ Analise_Hr/
         irStepAnalise(2);
     }
 
-    // ETAPA 2
     function avancarDoStep2() {
         if (!document.querySelector('input[name="q_comunicada"]:checked')) {
             marcarErroAnalise("grid-q-comunicada");
@@ -11789,7 +12608,6 @@ Analise_Hr/
         irStepAnalise(3);
     }
 
-    // ETAPA 3
     function atualizarSubpergunta3a() {
         const q3 = document.querySelector('input[name="q_aut_he"]:checked');
         const bloco3a = document.getElementById("bloco-pergunta-3a");
@@ -11921,7 +12739,6 @@ Analise_Hr/
         irStepAnalise(4);
     }
 
-    // ETAPA 4
     function atualizarDetalhesStep4() {
         const tipoAdeq = document.querySelector('input[name="q_tipo_adequacao"]:checked')?.value || "";
         document.getElementById("box-adequacao-interno").style.display = tipoAdeq === "INTERNO" ? "block" : "none";
@@ -11932,7 +12749,10 @@ Analise_Hr/
         clearTimeout(timerBuscaCobridor);
         const t = document.getElementById("input-busca-cobridor").value.trim();
         const box = document.getElementById("lista-resultados-cobridor");
-        if (t.length < 2) { box.style.display = "none"; return; }
+        if (t.length < 2) {
+            box.style.display = "none";
+            return;
+        }
         timerBuscaCobridor = setTimeout(async () => {
             const res = await fetch(`/api/colaboradores/buscar?q=${encodeURIComponent(t)}&data=${encodeURIComponent(dataOcorrenciaAtual)}`);
             const d = await res.json();
@@ -11959,7 +12779,10 @@ Analise_Hr/
         cobridorSelecionadoObj = null;
         document.getElementById("cobridor-colaborador-id").value = "";
         const inp = document.getElementById("input-busca-cobridor");
-        if (inp) { inp.value = ""; inp.style.display = "block"; }
+        if (inp) {
+            inp.value = "";
+            inp.style.display = "block";
+        }
         document.getElementById("lista-resultados-cobridor").style.display = "none";
         document.getElementById("card-cobridor-selecionado").style.display = "none";
     }
@@ -12092,19 +12915,38 @@ Analise_Hr/
             }
         }
 
-        const res = await fetch("/api/analisar-falta", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(payload)
+        const botoesSalvar = ["btn-step1-salvar", "btn-step3-salvar", "btn-step4-salvar"]
+            .map(id => document.getElementById(id))
+            .filter(Boolean);
+        botoesSalvar.forEach(b => {
+            b.disabled = true;
+            b.classList.add("is-loading");
+            b.innerText = "Salvando...";
         });
-        const d = await res.json();
-        if (res.ok && d.sucesso) {
-            mostrarToast(d.mensagem);
-            fecharModalAnalise();
-            await carregarFaltas();
-            await carregarMetricasRoot();
-        } else {
-            mostrarToast(d.mensagem || "Erro ao salvar.", true);
+
+        try {
+            const res = await fetch("/api/analisar-falta", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(payload)
+            });
+            const d = await res.json();
+            if (res.ok && d.sucesso) {
+                mostrarToast(d.mensagem);
+                fecharModalAnalise();
+                await carregarFaltas();
+                await carregarMetricasRoot();
+            } else {
+                mostrarToast(d.mensagem || "Erro ao salvar.", true);
+            }
+        } catch (err) {
+            mostrarToast("Erro ao salvar análise.", true);
+        } finally {
+            botoesSalvar.forEach(b => {
+                b.disabled = false;
+                b.classList.remove("is-loading");
+                b.innerText = "Salvar e Finalizar";
+            });
         }
     }
 
