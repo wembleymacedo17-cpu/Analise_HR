@@ -21,7 +21,9 @@ body {
 .textarea-control:focus-visible,
 .glass-nav-btn:focus-visible,
 .cg-hub-card:focus-visible,
-.user-glass-card:focus-visible {
+.user-glass-card:focus-visible,
+.btn-logout:focus-visible,
+.btn-logout-mobile:focus-visible {
     outline: 3px solid rgba(2, 132, 199, 0.45);
     outline-offset: 2px;
 }
@@ -32,7 +34,7 @@ body {
 
 .acoes-row .btn-danger,
 .modal-actions .btn-danger {
-    margin-left: 6px;
+    margin-left: 8px;
 }
 
 .mobile-topbar-actions {
@@ -47,16 +49,16 @@ body {
     align-items: center;
     justify-content: center;
     gap: 5px;
-    min-height: 34px;
-    padding: 5px 11px;
-    border-radius: 8px;
+    min-height: 36px;
+    padding: 6px 12px;
+    border-radius: 9px;
     background: rgba(239, 68, 68, 0.25);
     border: 1px solid rgba(252, 165, 165, 0.6);
     color: #ffffff;
     font-size: 0.76rem;
     font-weight: 700;
     text-decoration: none;
-    transition: background 0.18s ease;
+    transition: background-color 0.18s ease, border-color 0.18s ease;
 }
 
 .btn-logout-mobile:hover,
@@ -107,6 +109,7 @@ body {
         width: 100% !important;
         max-width: 100% !important;
         min-width: 0 !important;
+        min-height: 42px;
     }
 
     .kpi-grid-root {
@@ -207,7 +210,7 @@ body {
         display: inline-flex;
         flex-wrap: wrap;
         justify-content: flex-end;
-        gap: 6px;
+        gap: 8px;
     }
 
     .modal-backdrop {
@@ -233,7 +236,7 @@ body {
     .modal-actions {
         flex-direction: column-reverse;
         align-items: stretch;
-        gap: 8px;
+        gap: 10px;
     }
 
     .acoes-row .btn-danger,
@@ -243,6 +246,7 @@ body {
 
     .modal-actions .btn {
         width: 100%;
+        min-height: 44px;
     }
 
     .mp-senha-grid {
@@ -277,5 +281,12 @@ body {
     .choice-cards-grid,
     .role-option-grid {
         grid-template-columns: 1fr !important;
+    }
+
+    .toast {
+        left: 14px;
+        right: 14px;
+        bottom: 14px;
+        max-width: none;
     }
 }

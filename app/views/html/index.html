@@ -54,6 +54,57 @@
             font-weight: 800;
             line-height: 1.2;
             box-shadow: 0 2px 6px rgba(239, 68, 68, 0.35);
+            font-variant-numeric: tabular-nums;
+        }
+        .mp-pass-wrap {
+            position: relative;
+            display: flex;
+            align-items: center;
+        }
+        .mp-pass-wrap .input-control {
+            width: 100%;
+            padding-right: 40px;
+        }
+        .mp-pass-toggle {
+            position: absolute;
+            right: 8px;
+            width: 30px;
+            height: 30px;
+            border: none;
+            background: transparent;
+            color: #64748b;
+            border-radius: 7px;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            transition: background-color 0.15s ease, color 0.15s ease;
+        }
+        .mp-pass-toggle:hover {
+            background: #f1f5f9;
+            color: #1e3a8a;
+        }
+        .mp-senha-rules {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            padding: 8px 11px;
+            border-radius: 10px;
+            background: #f8fafc;
+            border: 1px solid #e2e8f0;
+            font-size: 0.75rem;
+            font-weight: 600;
+            color: #64748b;
+        }
+        .mp-rule-item {
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            transition: color 0.15s ease;
+        }
+        .mp-rule-item.is-valid {
+            color: #059669;
+            font-weight: 700;
         }
     </style>
 </head>
@@ -66,7 +117,7 @@
 
     <div id="sidebar-overlay" class="sidebar-overlay" onclick="toggleSidebarMobile()"></div>
 
-    <aside id="sidebar" class="sidebar">
+    <aside id="sidebar" class="sidebar" aria-label="Navegação principal">
         <div class="sidebar-top">
             <div class="brand-box">
                 <img src="/logo-funfarme" alt="FUNFARME">
@@ -96,7 +147,7 @@
 
                     {% if tem_alguma_perm('prog_gerar_relatorio', 'prog_consultar_relatorios') %}
                     <div class="nav-group-prog">
-                        <button type="button" id="btn-menu-prog-pai" class="glass-nav-btn" data-tab="aba-programacao" onclick="toggleSubmenuProgramacao(this)">
+                        <button type="button" id="btn-menu-prog-pai" class="glass-nav-btn" data-tab="aba-programacao" aria-expanded="false" onclick="toggleSubmenuProgramacao(this)">
                             <span class="nav-icon-wrap">
                                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                                     <path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"></path>
@@ -260,10 +311,10 @@
         </div>
 
         <div class="sidebar-footer">
-            <div class="user-glass-card" tabindex="0" role="button" onclick="abrirModalMeuPerfil()" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();abrirModalMeuPerfil();}" title="Clique para ver seus Centros de Custo e alterar sua senha" style="cursor: pointer; transition: transform 0.15s ease, border-color 0.15s ease;">
+            <div class="user-glass-card" tabindex="0" role="button" onclick="abrirModalMeuPerfil()" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();abrirModalMeuPerfil();}" title="Clique para ver seus Centros de Custo e alterar sua senha" style="cursor: pointer;">
                 <div style="display:flex; align-items:center; justify-content:space-between; gap:6px;">
                     <div class="user-name">{{ usuario }}</div>
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" style="opacity:0.8; flex-shrink:0;">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" style="opacity:0.85; flex-shrink:0;">
                         <circle cx="12" cy="12" r="3"></circle>
                         <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
                     </svg>
@@ -278,13 +329,20 @@
                     Carregando setor...
                 </div>
             </div>
-            <a href="/logout" class="btn-logout">Sair</a>
+            <a href="/logout" class="btn-logout">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path>
+                    <polyline points="16 17 21 12 16 7"></polyline>
+                    <line x1="21" y1="12" x2="9" y2="12"></line>
+                </svg>
+                <span>Sair</span>
+            </a>
         </div>
     </aside>
 
     <div class="main-wrapper">
         <div class="mobile-topbar">
-            <button type="button" class="btn-menu-mobile" onclick="toggleSidebarMobile()" aria-label="Abrir menu">
+            <button type="button" id="btn-menu-mobile" class="btn-menu-mobile" onclick="toggleSidebarMobile()" aria-label="Abrir menu" aria-expanded="false">
                 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="12" x2="21" y2="12"></line><line x1="3" y1="6" x2="21" y2="6"></line><line x1="3" y1="18" x2="21" y2="18"></line></svg>
             </button>
             <span class="mobile-topbar-title" style="font-weight:700; font-size:0.95rem;">Análise de Hora Extra</span>
@@ -413,7 +471,7 @@
     </div>
 
     {% if tem_perm('ocorrencia_cc_externo') %}
-    <div id="modal-registro-ocorrencia-root" class="modal-backdrop modal-top">
+    <div id="modal-registro-ocorrencia-root" class="modal-backdrop modal-top" onclick="fecharModalRegistroOcorrenciaRoot()">
         <div class="modal-card" style="max-width: 560px;" onclick="event.stopPropagation()">
             <div class="modal-header">
                 <div>
@@ -481,7 +539,7 @@
     </div>
     {% endif %}
 
-    <div id="modal-meu-perfil" class="modal-backdrop">
+    <div id="modal-meu-perfil" class="modal-backdrop" onclick="fecharModalMeuPerfil()">
         <div class="modal-card" style="max-width: 500px;" onclick="event.stopPropagation()">
             <div class="modal-header">
                 <div>
@@ -523,39 +581,61 @@
 
                     <div class="field-group" style="margin-bottom: 0;">
                         <label for="mp-senha-antiga">Senha Atual (antiga) *</label>
-                        <input
-                            type="password"
-                            id="mp-senha-antiga"
-                            class="input-control"
-                            placeholder="Digite sua senha atual"
-                            required
-                        >
+                        <div class="mp-pass-wrap">
+                            <input
+                                type="password"
+                                id="mp-senha-antiga"
+                                class="input-control"
+                                placeholder="Digite sua senha atual"
+                                required
+                            >
+                            <button type="button" class="mp-pass-toggle" onclick="alternarVisibilidadeSenhaMP('mp-senha-antiga')" aria-label="Mostrar ou ocultar senha atual">
+                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg>
+                            </button>
+                        </div>
                     </div>
 
                     <div class="mp-senha-grid" style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
                         <div class="field-group" style="margin-bottom: 0;">
                             <label for="mp-nova-senha">Nova Senha *</label>
-                            <input
-                                type="password"
-                                id="mp-nova-senha"
-                                class="input-control"
-                                minlength="6"
-                                placeholder="Mínimo 6 caracteres"
-                                required
-                            >
+                            <div class="mp-pass-wrap">
+                                <input
+                                    type="password"
+                                    id="mp-nova-senha"
+                                    class="input-control"
+                                    minlength="6"
+                                    placeholder="Mínimo 6 caracteres"
+                                    oninput="atualizarChecklistSenhaMP()"
+                                    required
+                                >
+                                <button type="button" class="mp-pass-toggle" onclick="alternarVisibilidadeSenhaMP('mp-nova-senha')" aria-label="Mostrar ou ocultar nova senha">
+                                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg>
+                                </button>
+                            </div>
                         </div>
 
                         <div class="field-group" style="margin-bottom: 0;">
                             <label for="mp-confirmar-senha">Confirmar Nova Senha *</label>
-                            <input
-                                type="password"
-                                id="mp-confirmar-senha"
-                                class="input-control"
-                                minlength="6"
-                                placeholder="Repita a nova senha"
-                                required
-                            >
+                            <div class="mp-pass-wrap">
+                                <input
+                                    type="password"
+                                    id="mp-confirmar-senha"
+                                    class="input-control"
+                                    minlength="6"
+                                    placeholder="Repita a nova senha"
+                                    oninput="atualizarChecklistSenhaMP()"
+                                    required
+                                >
+                                <button type="button" class="mp-pass-toggle" onclick="alternarVisibilidadeSenhaMP('mp-confirmar-senha')" aria-label="Mostrar ou ocultar confirmação de senha">
+                                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg>
+                                </button>
+                            </div>
                         </div>
+                    </div>
+
+                    <div class="mp-senha-rules" aria-live="polite">
+                        <span id="mp-rule-len" class="mp-rule-item">• Mínimo de 6 caracteres</span>
+                        <span id="mp-rule-match" class="mp-rule-item">• Senhas iguais</span>
                     </div>
 
                     <div class="modal-actions" style="margin-top: 6px;">
@@ -567,8 +647,15 @@
         </div>
     </div>
 
-    <div id="modal-confirmacao" class="modal-backdrop modal-top">
-        <div class="modal-card confirm-card">
+    <div id="modal-confirmacao" class="modal-backdrop modal-top" onclick="fecharModalConfirmacao()">
+        <div class="modal-card confirm-card" onclick="event.stopPropagation()">
+            <div class="confirm-icon-danger" aria-hidden="true">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path>
+                    <line x1="12" y1="9" x2="12" y2="13"></line>
+                    <line x1="12" y1="17" x2="12.01" y2="17"></line>
+                </svg>
+            </div>
             <h3 class="confirm-title" id="confirm-titulo">Confirmar</h3>
             <p class="confirm-desc" id="confirm-mensagem">Tem certeza?</p>
             <div class="confirm-actions">
@@ -578,7 +665,7 @@
         </div>
     </div>
 
-    <div id="toast-msg" class="toast"></div>
+    <div id="toast-msg" class="toast" role="status" aria-live="polite"></div>
 
     <div id="modal-sessao-derrubada" style="display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(15, 23, 42, 0.90); backdrop-filter: blur(10px); z-index: 999999; align-items: center; justify-content: center;">
         <div style="background: #1e293b; border: 1px solid #ef4444; border-radius: 16px; padding: 32px 24px; max-width: 430px; width: 92%; text-align: center; box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.6);">
@@ -634,6 +721,42 @@
         const PERMISSOES_USUARIO = new Set(_permissoesArray);
         const ESCOPO_GLOBAL_USUARIO = _bodyDataset.escopoGlobal === "1";
         const IS_SUPERADMIN_USUARIO = _bodyDataset.superadmin === "1" || PERFIL_LOGADO === "ROOT";
+
+        window.normalizarTextoBusca = function (valor) {
+            return String(valor || "")
+                .normalize("NFD")
+                .replace(/[\u0300-\u036f]/g, "")
+                .toLowerCase()
+                .replace(/\s+/g, " ")
+                .trim();
+        };
+
+        window.gerarSkeletonCardsHtml = function (quantidade = 6) {
+            return Array.from({ length: quantidade }).map(() => `
+                <div class="skeleton-card" aria-hidden="true">
+                    <div style="display:flex; align-items:center; justify-content:space-between; gap:10px;">
+                        <div class="skeleton-line" style="width:45%;"></div>
+                        <div class="skeleton-line" style="width:22%; height:18px;"></div>
+                    </div>
+                    <div class="skeleton-line" style="width:78%; height:15px;"></div>
+                    <div class="skeleton-line" style="width:60%;"></div>
+                    <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:4px;">
+                        <div class="skeleton-box" style="height:44px; border-radius:10px;"></div>
+                        <div class="skeleton-box" style="height:44px; border-radius:10px;"></div>
+                    </div>
+                </div>
+            `).join("");
+        };
+
+        window.gerarSkeletonLinhasTabelaHtml = function (colunas = 6, linhas = 5) {
+            return Array.from({ length: linhas }).map(() => `
+                <tr aria-hidden="true">
+                    ${Array.from({ length: colunas }).map((_, idx) => `
+                        <td><div class="skeleton-line" style="width:${idx === 0 ? "55%" : (idx === colunas - 1 ? "70%" : "82%")};"></div></td>
+                    `).join("")}
+                </tr>
+            `).join("");
+        };
 
         function temPermissaoUI(codigo) {
             if (IS_SUPERADMIN_USUARIO) return true;
@@ -732,8 +855,12 @@
         let listaCCsGlobal = [];
 
         function toggleSidebarMobile() {
-            document.getElementById("sidebar").classList.toggle("open");
-            document.getElementById("sidebar-overlay").classList.toggle("open");
+            const sidebar = document.getElementById("sidebar");
+            const overlay = document.getElementById("sidebar-overlay");
+            const btnMobile = document.getElementById("btn-menu-mobile");
+            const aberto = sidebar.classList.toggle("open");
+            overlay.classList.toggle("open", aberto);
+            if (btnMobile) btnMobile.setAttribute("aria-expanded", aberto ? "true" : "false");
         }
 
         function mostrarToast(msg, erro = false) {
@@ -762,6 +889,31 @@
             v = v.replace(/(\d{3})(\d)/, "$1.$2");
             v = v.replace(/(\d{3})(\d{1,2})$/, "$1-$2");
             input.value = v;
+        }
+
+        function alternarVisibilidadeSenhaMP(inputId) {
+            const inp = document.getElementById(inputId);
+            if (!inp) return;
+            inp.type = inp.type === "password" ? "text" : "password";
+        }
+
+        function atualizarChecklistSenhaMP() {
+            const nova = document.getElementById("mp-nova-senha")?.value || "";
+            const conf = document.getElementById("mp-confirmar-senha")?.value || "";
+            const rLen = document.getElementById("mp-rule-len");
+            const rMatch = document.getElementById("mp-rule-match");
+
+            const okLen = nova.length >= 6;
+            const okMatch = nova.length > 0 && nova === conf;
+
+            if (rLen) {
+                rLen.classList.toggle("is-valid", okLen);
+                rLen.innerText = (okLen ? "✓ " : "• ") + "Mínimo de 6 caracteres";
+            }
+            if (rMatch) {
+                rMatch.classList.toggle("is-valid", okMatch);
+                rMatch.innerText = (okMatch ? "✓ " : "• ") + "Senhas iguais";
+            }
         }
 
         async function carregarDadosMeuPerfil() {
@@ -807,6 +959,11 @@
 
         async function abrirModalMeuPerfil() {
             document.getElementById("form-alterar-propria-senha").reset();
+            ["mp-senha-antiga", "mp-nova-senha", "mp-confirmar-senha"].forEach(id => {
+                const el = document.getElementById(id);
+                if (el) el.type = "password";
+            });
+            atualizarChecklistSenhaMP();
             exibirErroMeuPerfil("");
             const modal = document.getElementById("modal-meu-perfil");
             const containerCCs = document.getElementById("meu-perfil-lista-ccs");
@@ -859,6 +1016,7 @@
 
             const btn = document.getElementById("btn-salvar-propria-senha");
             btn.disabled = true;
+            btn.classList.add("is-loading");
             btn.innerText = "Salvando...";
 
             try {
@@ -880,6 +1038,7 @@
                 mostrarToast("Erro ao alterar senha.", true);
             } finally {
                 btn.disabled = false;
+                btn.classList.remove("is-loading");
                 btn.innerText = "Salvar Nova Senha";
             }
         }
@@ -895,6 +1054,7 @@
             if (window.innerWidth <= 920) {
                 document.getElementById("sidebar")?.classList.remove("open");
                 document.getElementById("sidebar-overlay")?.classList.remove("open");
+                document.getElementById("btn-menu-mobile")?.setAttribute("aria-expanded", "false");
             }
 
             const sel = document.getElementById("ror-select-cc");
@@ -925,11 +1085,11 @@
         function filtrarSelectCCsNaoMapeadosRoot() {
             const sel = document.getElementById("ror-select-cc");
             if (!sel) return;
-            const termo = (document.getElementById("ror-filtro-cc")?.value || "").toLowerCase().trim();
+            const termo = window.normalizarTextoBusca(document.getElementById("ror-filtro-cc")?.value || "");
             const valorAtual = sel.value;
 
             const filtrados = termo
-                ? ccsNaoMapeadosRootCache.filter(cc => cc.label.toLowerCase().includes(termo))
+                ? ccsNaoMapeadosRootCache.filter(cc => window.normalizarTextoBusca(cc.label).includes(termo))
                 : ccsNaoMapeadosRootCache;
 
             sel.innerHTML = '<option value="">Selecione o Centro de Custo...</option>' +
@@ -959,6 +1119,7 @@
 
             const btn = document.getElementById("btn-salvar-ror");
             btn.disabled = true;
+            btn.classList.add("is-loading");
             btn.innerText = "Salvando...";
 
             try {
@@ -980,6 +1141,7 @@
                 mostrarToast("Erro ao registrar ocorrência.", true);
             } finally {
                 btn.disabled = false;
+                btn.classList.remove("is-loading");
                 btn.innerText = "Salvar Ocorrência";
             }
         }
@@ -987,8 +1149,10 @@
         function fecharSubmenuProgramacao() {
             const submenu = document.getElementById("submenu-programacao");
             const chevron = document.getElementById("chevron-prog");
+            const btnPai = document.getElementById("btn-menu-prog-pai");
             if (submenu) submenu.style.display = "none";
             if (chevron) chevron.style.transform = "rotate(0deg)";
+            if (btnPai) btnPai.setAttribute("aria-expanded", "false");
         }
 
         function abrirModoMapaAssistencial(modo, btn) {
@@ -1019,6 +1183,7 @@
             if (window.innerWidth <= 920) {
                 document.getElementById("sidebar").classList.remove("open");
                 document.getElementById("sidebar-overlay").classList.remove("open");
+                document.getElementById("btn-menu-mobile")?.setAttribute("aria-expanded", "false");
             }
 
             if (idAba === "aba-faltas") {
@@ -1050,6 +1215,7 @@
             const abrindo = submenu.style.display === "none" || submenu.style.display === "";
             submenu.style.display = abrindo ? "flex" : "none";
             if (chevron) chevron.style.transform = abrindo ? "rotate(180deg)" : "rotate(0deg)";
+            if (btnPai) btnPai.setAttribute("aria-expanded", abrindo ? "true" : "false");
         }
 
         function abrirGerarRelatorioProgramacao(btnSub) {
@@ -1073,11 +1239,17 @@
             document.getElementById("confirm-mensagem").innerHTML = mensagem;
             btnConfirmar.innerText = textoBotao;
             btnConfirmar.disabled = false;
+            btnConfirmar.classList.remove("is-loading");
             btnConfirmar.onclick = async () => {
                 btnConfirmar.disabled = true;
+                btnConfirmar.classList.add("is-loading");
                 btnConfirmar.innerText = "Processando...";
-                await onConfirm();
-                fecharModalConfirmacao();
+                try {
+                    await onConfirm();
+                } finally {
+                    btnConfirmar.classList.remove("is-loading");
+                    fecharModalConfirmacao();
+                }
             };
             modal.style.display = "flex";
         }

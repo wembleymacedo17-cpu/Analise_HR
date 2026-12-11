@@ -10,12 +10,20 @@
             --funfarme-blue-dark: #172554;
             --funfarme-blue-hover: #1d4ed8;
             --accent: #0284c7;
+            --success: #059669;
             --text-main: #0f172a;
             --text-muted: #64748b;
             --border-color: #cbd5e1;
         }
 
-        * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+            -webkit-font-smoothing: antialiased;
+            -moz-osx-font-smoothing: grayscale;
+        }
 
         body {
             background: linear-gradient(145deg, #1e3a8a 0%, #172554 100%);
@@ -28,28 +36,45 @@
             align-items: center;
             justify-content: center;
             min-height: 100vh;
+            min-height: 100dvh;
             padding: 20px;
         }
 
         .wrapper {
             width: 100%;
-            max-width: 400px;
+            max-width: 410px;
             display: flex;
             flex-direction: column;
             align-items: center;
         }
 
         .logo-top {
-            height: 120px;
+            height: 112px;
             width: auto;
             object-fit: contain;
-            margin-bottom: 22px;
+            margin-bottom: 20px;
             filter: drop-shadow(0 4px 12px rgba(0, 0, 0, 0.25));
+            transition: transform 0.2s ease;
+        }
+
+        .logo-top:hover {
+            transform: scale(1.02);
+        }
+
+        @media (max-width: 480px) {
+            .logo-top {
+                height: 86px;
+                margin-bottom: 16px;
+            }
+
+            .card {
+                padding: 26px 20px;
+            }
         }
 
         .card {
             width: 100%;
-            background: rgba(255, 255, 255, 0.96);
+            background: rgba(255, 255, 255, 0.97);
             backdrop-filter: blur(16px);
             -webkit-backdrop-filter: blur(16px);
             border: 1px solid rgba(255, 255, 255, 0.35);
@@ -60,12 +85,12 @@
 
         .card-header {
             text-align: center;
-            margin-bottom: 24px;
+            margin-bottom: 22px;
         }
 
         .icon-badge {
-            width: 46px;
-            height: 46px;
+            width: 48px;
+            height: 48px;
             border-radius: 14px;
             background: linear-gradient(135deg, #1e3a8a, #0284c7);
             color: #ffffff;
@@ -109,23 +134,32 @@
 
         .form-group input {
             width: 100%;
+            min-height: 44px;
             padding: 11px 14px;
-            border-radius: 10px;
+            border-radius: 11px;
             border: 1px solid var(--border-color);
             background: #ffffff;
             color: var(--text-main);
             font-size: 0.9rem;
             outline: none;
-            transition: all 0.2s ease;
+            transition: border-color 0.18s ease, box-shadow 0.18s ease;
+        }
+
+        .input-wrap input {
+            padding-right: 44px;
+        }
+
+        .form-group input:hover {
+            border-color: #94a3b8;
         }
 
         .form-group input:focus {
-            border-color: var(--funfarme-blue);
+            border-color: var(--funfarme-blue-hover);
             box-shadow: 0 0 0 3px rgba(30, 58, 138, 0.14);
         }
 
         .input-codigo {
-            font-family: monospace;
+            font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
             font-size: 1rem !important;
             font-weight: 800;
             letter-spacing: 2.5px;
@@ -136,35 +170,81 @@
 
         .toggle-pass {
             position: absolute;
-            right: 12px;
+            right: 8px;
+            width: 34px;
+            height: 34px;
             background: none;
             border: none;
+            border-radius: 8px;
             color: var(--text-muted);
             cursor: pointer;
             display: flex;
             align-items: center;
-            padding: 2px;
+            justify-content: center;
+            transition: background-color 0.15s ease, color 0.15s ease;
         }
-        .toggle-pass:hover { color: var(--funfarme-blue); }
+
+        .toggle-pass:hover {
+            background: #f1f5f9;
+            color: var(--funfarme-blue);
+        }
+
+        .toggle-pass:focus-visible,
+        .btn-submit:focus-visible,
+        .footer-link a:focus-visible {
+            outline: 3px solid rgba(2, 132, 199, 0.45);
+            outline-offset: 2px;
+        }
+
+        .validation-checklist {
+            display: flex;
+            flex-direction: column;
+            gap: 5px;
+            padding: 10px 12px;
+            border-radius: 11px;
+            background: #f8fafc;
+            border: 1px solid #e2e8f0;
+            margin-bottom: 14px;
+            font-size: 0.76rem;
+            font-weight: 600;
+            color: var(--text-muted);
+        }
+
+        .check-rule {
+            display: flex;
+            align-items: center;
+            gap: 7px;
+            transition: color 0.15s ease;
+        }
+
+        .check-rule.is-ok {
+            color: var(--success);
+            font-weight: 700;
+        }
 
         .btn-submit {
             width: 100%;
-            padding: 12px;
-            margin-top: 8px;
+            min-height: 46px;
+            padding: 12px 16px;
+            margin-top: 4px;
             border: none;
-            border-radius: 10px;
+            border-radius: 11px;
             background: linear-gradient(135deg, #1e3a8a, #1d4ed8);
             color: #ffffff;
             font-size: 0.92rem;
             font-weight: 700;
             cursor: pointer;
             box-shadow: 0 6px 18px rgba(30, 58, 138, 0.28);
-            transition: transform 0.15s ease, box-shadow 0.2s ease;
+            transition: transform 0.15s ease, box-shadow 0.2s ease, opacity 0.2s ease;
         }
 
-        .btn-submit:hover {
+        .btn-submit:hover:not(:disabled) {
             transform: translateY(-1px);
             box-shadow: 0 8px 22px rgba(30, 58, 138, 0.35);
+        }
+
+        .btn-submit:active:not(:disabled) {
+            transform: translateY(0);
         }
 
         .btn-submit:disabled {
@@ -177,13 +257,24 @@
             margin-top: 14px;
             padding: 10px 12px;
             border-radius: 10px;
-            font-size: 0.8rem;
+            font-size: 0.81rem;
             font-weight: 600;
             text-align: center;
             display: none;
+            line-height: 1.4;
         }
-        .alert-danger { background: #fef2f2; color: #dc2626; border: 1px solid #fecaca; }
-        .alert-success { background: #ecfdf5; color: #059669; border: 1px solid #a7f3d0; }
+
+        .alert-danger {
+            background: #fef2f2;
+            color: #dc2626;
+            border: 1px solid #fecaca;
+        }
+
+        .alert-success {
+            background: #ecfdf5;
+            color: #059669;
+            border: 1px solid #a7f3d0;
+        }
 
         .footer-link {
             text-align: center;
@@ -198,8 +289,12 @@
             color: var(--funfarme-blue);
             font-weight: 700;
             text-decoration: none;
+            border-radius: 4px;
         }
-        .footer-link a:hover { text-decoration: underline; }
+
+        .footer-link a:hover {
+            text-decoration: underline;
+        }
     </style>
 </head>
 <body>
@@ -213,7 +308,7 @@
 
         <div class="card">
             <div class="card-header">
-                <div class="icon-badge">
+                <div class="icon-badge" aria-hidden="true">
                     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
                         <path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4"></path>
                     </svg>
@@ -237,7 +332,7 @@
                     <label for="senha">Nova Senha</label>
                     <div class="input-wrap">
                         <input type="password" id="senha" required minlength="6" placeholder="Mínimo 6 caracteres" autocomplete="new-password">
-                        <button type="button" class="toggle-pass" onclick="alternarVisibilidade('senha')" title="Mostrar/Ocultar">
+                        <button type="button" class="toggle-pass" onclick="alternarVisibilidade('senha')" title="Mostrar/Ocultar" aria-label="Mostrar ou ocultar nova senha">
                             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                                 <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
                                 <circle cx="12" cy="12" r="3"></circle>
@@ -250,7 +345,7 @@
                     <label for="confirmar_senha">Confirmar Senha</label>
                     <div class="input-wrap">
                         <input type="password" id="confirmar_senha" required minlength="6" placeholder="Repita a senha" autocomplete="new-password">
-                        <button type="button" class="toggle-pass" onclick="alternarVisibilidade('confirmar_senha')" title="Mostrar/Ocultar">
+                        <button type="button" class="toggle-pass" onclick="alternarVisibilidade('confirmar_senha')" title="Mostrar/Ocultar" aria-label="Mostrar ou ocultar confirmação de senha">
                             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                                 <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
                                 <circle cx="12" cy="12" r="3"></circle>
@@ -259,10 +354,16 @@
                     </div>
                 </div>
 
+                <div class="validation-checklist" aria-live="polite">
+                    <div id="rule-cpf" class="check-rule">• CPF completo (11 dígitos)</div>
+                    <div id="rule-len" class="check-rule">• Senha com no mínimo 6 caracteres</div>
+                    <div id="rule-match" class="check-rule">• Senhas conferem</div>
+                </div>
+
                 <button type="submit" class="btn-submit" id="btn-ativar">Ativar Acesso</button>
             </form>
 
-            <div id="alert-box" class="alert"></div>
+            <div id="alert-box" class="alert" role="alert" aria-live="polite"></div>
 
             <div class="footer-link">
                 Já tem acesso? <a href="/login">Entrar</a>
@@ -274,7 +375,7 @@
         const params = new URLSearchParams(window.location.search);
         const codigoUrl = params.get("codigo");
         if (codigoUrl) {
-            document.getElementById("codigo_convite").value = codigoUrl.trim().toUpperCase();
+            document.getElementById("codigo_convite").value = codigoUrl.replace(/\s+/g, "").trim().toUpperCase();
         }
 
         function alternarVisibilidade(idCampo) {
@@ -282,13 +383,57 @@
             input.type = input.type === "password" ? "text" : "password";
         }
 
+        function ocultarAlertaPA() {
+            const box = document.getElementById("alert-box");
+            if (box && box.style.display === "block") {
+                box.style.display = "none";
+            }
+        }
+
+        function atualizarChecklistPrimeiroAcesso() {
+            ocultarAlertaPA();
+            const cpfDigits = (document.getElementById("cpf").value || "").replace(/\D/g, "");
+            const senha = document.getElementById("senha").value || "";
+            const conf = document.getElementById("confirmar_senha").value || "";
+
+            const okCpf = cpfDigits.length === 11;
+            const okLen = senha.length >= 6;
+            const okMatch = senha.length > 0 && senha === conf;
+
+            const elCpf = document.getElementById("rule-cpf");
+            const elLen = document.getElementById("rule-len");
+            const elMatch = document.getElementById("rule-match");
+
+            if (elCpf) {
+                elCpf.classList.toggle("is-ok", okCpf);
+                elCpf.innerText = (okCpf ? "✓ " : "• ") + "CPF completo (11 dígitos)";
+            }
+            if (elLen) {
+                elLen.classList.toggle("is-ok", okLen);
+                elLen.innerText = (okLen ? "✓ " : "• ") + "Senha com no mínimo 6 caracteres";
+            }
+            if (elMatch) {
+                elMatch.classList.toggle("is-ok", okMatch);
+                elMatch.innerText = (okMatch ? "✓ " : "• ") + "Senhas conferem";
+            }
+        }
+
+        document.getElementById("codigo_convite").addEventListener("input", (e) => {
+            ocultarAlertaPA();
+            e.target.value = e.target.value.replace(/\s+/g, "").toUpperCase();
+        });
+
         document.getElementById("cpf").addEventListener("input", (e) => {
             let v = e.target.value.replace(/\D/g, "").slice(0, 11);
             v = v.replace(/(\d{3})(\d)/, "$1.$2");
             v = v.replace(/(\d{3})(\d)/, "$1.$2");
             v = v.replace(/(\d{3})(\d{1,2})$/, "$1-$2");
             e.target.value = v;
+            atualizarChecklistPrimeiroAcesso();
         });
+
+        document.getElementById("senha").addEventListener("input", atualizarChecklistPrimeiroAcesso);
+        document.getElementById("confirmar_senha").addEventListener("input", atualizarChecklistPrimeiroAcesso);
 
         function exibirAlerta(msg, sucesso = false) {
             const box = document.getElementById("alert-box");
@@ -302,7 +447,7 @@
             const btn = document.getElementById("btn-ativar");
             if (btn.disabled) return;
 
-            const codigo_convite = document.getElementById("codigo_convite").value.trim().toUpperCase();
+            const codigo_convite = document.getElementById("codigo_convite").value.replace(/\s+/g, "").trim().toUpperCase();
             const cpf = document.getElementById("cpf").value.replace(/\D/g, "");
             const senha = document.getElementById("senha").value;
             const confirmar_senha = document.getElementById("confirmar_senha").value;
