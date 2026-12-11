@@ -21,7 +21,7 @@
         <div class="panel-header">
             <h2 class="panel-title" id="titulo-aba-faltas">{{ 'Visão Global por Gestor' if tem_perm('faltas_visao_global') else 'Análise de Faltas' }}</h2>
             <div class="filters-row">
-                <button type="button" class="btn btn-primary" onclick="carregarFaltas()">Atualizar</button>
+                <button type="button" id="btn-atualizar-faltas" class="btn btn-primary" onclick="carregarFaltas()">Atualizar</button>
             </div>
         </div>
 
@@ -68,14 +68,17 @@
         <div id="grid-gestores-global" class="gestores-global-grid" style="display:none;"></div>
 
         <div id="grid-faltas-bento" class="bento-ocorrencias-grid">
-            <div style="grid-column: 1 / -1; text-align:center; color:#64748b; padding: 24px;">Carregando ocorrências...</div>
+            <div class="skeleton-card" aria-hidden="true"><div class="skeleton-line" style="width:65%;"></div><div class="skeleton-line" style="width:45%;"></div><div class="skeleton-box" style="height:44px;border-radius:10px;"></div></div>
+            <div class="skeleton-card" aria-hidden="true"><div class="skeleton-line" style="width:65%;"></div><div class="skeleton-line" style="width:45%;"></div><div class="skeleton-box" style="height:44px;border-radius:10px;"></div></div>
+            <div class="skeleton-card" aria-hidden="true"><div class="skeleton-line" style="width:65%;"></div><div class="skeleton-line" style="width:45%;"></div><div class="skeleton-box" style="height:44px;border-radius:10px;"></div></div>
+            <div class="skeleton-card" aria-hidden="true"><div class="skeleton-line" style="width:65%;"></div><div class="skeleton-line" style="width:45%;"></div><div class="skeleton-box" style="height:44px;border-radius:10px;"></div></div>
         </div>
     </div>
 </section>
 
 <!-- MODAL HISTÓRICO DE MOVIMENTAÇÕES -->
-<div id="modal-historico-gestor" class="modal-backdrop">
-    <div class="modal-card modal-lg">
+<div id="modal-historico-gestor" class="modal-backdrop" onclick="fecharModalHistoricoGestor()">
+    <div class="modal-card modal-lg" onclick="event.stopPropagation()">
         <div class="modal-header">
             <div>
                 <h3>Histórico de Movimentações</h3>
@@ -108,7 +111,7 @@
 </div>
 
 <!-- MODAL DETALHES, MOVER CC, DEVOLVER CC & DESFAZER ANÁLISE -->
-<div id="modal-detalhes-ocorrencia" class="modal-backdrop">
+<div id="modal-detalhes-ocorrencia" class="modal-backdrop" onclick="fecharModalDetalhesOcorrencia()">
     <div class="modal-card" onclick="event.stopPropagation()">
         <div class="modal-header">
             <h3>Detalhes da Ocorrência</h3>
@@ -168,8 +171,8 @@
 </div>
 
 <!-- MODAL BUSCAR EXTERNA -->
-<div id="modal-puxar-colaborador" class="modal-backdrop">
-    <div class="modal-card">
+<div id="modal-puxar-colaborador" class="modal-backdrop" onclick="fecharModalPuxarColaborador()">
+    <div class="modal-card" onclick="event.stopPropagation()">
         <div class="modal-header">
             <div><h3>Buscar Colaborador de Outro Setor</h3><div class="modal-info">Traga uma ocorrência pendente de outro setor</div></div>
             <button type="button" class="btn btn-secondary btn-sm" onclick="fecharModalPuxarColaborador()">Fechar</button>
@@ -396,6 +399,25 @@
         "Cleber Candido"
     ];
 
+    function _normFaltas(valor) {
+        if (typeof window.normalizarTextoBusca === "function") {
+            return window.normalizarTextoBusca(valor);
+        }
+        return String(valor || "")
+            .normalize("NFD")
+            .replace(/[\u0300-\u036f]/g, "")
+            .toLowerCase()
+            .replace(/\s+/g, " ")
+            .trim();
+    }
+
+    function _skeletonCardsFaltas(qtd = 6) {
+        if (typeof window.gerarSkeletonCardsHtml === "function") {
+            return window.gerarSkeletonCardsHtml(qtd);
+        }
+        return '<div style="grid-column:1/-1;text-align:center;color:#64748b;padding:24px;">Carregando...</div>';
+    }
+
     function _isVisaoGlobalFaltas() {
         return typeof temPermissaoUI === "function"
             ? temPermissaoUI("faltas_visao_global")
@@ -493,16 +515,16 @@
     function aplicarFiltroNoGestorSelecionado() {
         if (!gestorSelecionadoGlobal) return;
         const status = document.getElementById("filtro-status").value;
-        const termo = (document.getElementById("filtro-busca").value || "").toLowerCase().trim();
+        const termo = _normFaltas(document.getElementById("filtro-busca").value || "");
 
         let itens = (gestorSelecionadoGlobal.ocorrencias || []).filter(o => o.status === status);
         if (termo) {
             itens = itens.filter(f =>
-                f.colaborador_nome.toLowerCase().includes(termo) ||
-                f.cracha.toLowerCase().includes(termo) ||
-                f.data_ocorrencia.toLowerCase().includes(termo) ||
-                (f.cargo || "").toLowerCase().includes(termo) ||
-                f.centro_custo.toLowerCase().includes(termo)
+                _normFaltas(f.colaborador_nome).includes(termo) ||
+                _normFaltas(f.cracha).includes(termo) ||
+                _normFaltas(f.data_ocorrencia).includes(termo) ||
+                _normFaltas(f.cargo || "").includes(termo) ||
+                _normFaltas(f.centro_custo).includes(termo)
             );
         }
         listaFaltasCache = itens;
@@ -525,7 +547,7 @@
                 : '<div style="font-size:0.72rem; color:#94a3b8; margin-top:4px;">Sem CC vinculado</div>';
 
             return `
-                <div class="gestor-global-card" onclick="selecionarGestorVisaoGlobal(${g.id})" title="Clique para ver análises e pendências deste gestor">
+                <div class="gestor-global-card" tabindex="0" role="button" onclick="selecionarGestorVisaoGlobal(${g.id})" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();selecionarGestorVisaoGlobal(${g.id});}" title="Clique para ver análises e pendências deste gestor">
                     <div>
                         <div class="gestor-global-nome">${g.nome}</div>
                         <div class="gestor-global-sub">Crachá: ${g.cracha}</div>
@@ -553,64 +575,81 @@
         _abortControllerFaltas = new AbortController();
         const signal = _abortControllerFaltas.signal;
 
-        carregarListasAutorizacaoFaltas();
-
-        if (_isVisaoGlobalFaltas()) {
-            const gridGestores = document.getElementById("grid-gestores-global");
-            const gridBento = document.getElementById("grid-faltas-bento");
-            gridGestores.innerHTML = '<div style="grid-column:1/-1;text-align:center;color:#64748b;padding:24px;">Carregando gestores...</div>';
-            try {
-                const res = await fetch("/api/visao-global/gestores", { signal, cache: "no-store" });
-                const data = await res.json();
-                if (!data.sucesso) {
-                    gridGestores.innerHTML = `<div style="grid-column:1/-1;text-align:center;color:#dc2626;">${data.mensagem}</div>`;
-                    return;
-                }
-                listaGestoresGlobal = data.gestores || [];
-                if (gestorSelecionadoGlobal) {
-                    const atualizado = listaGestoresGlobal.find(x => x.id === gestorSelecionadoGlobal.id);
-                    if (atualizado) {
-                        selecionarGestorVisaoGlobal(atualizado.id);
-                        return;
-                    }
-                    gestorSelecionadoGlobal = null;
-                }
-                atualizarVisibilidadeFiltrosRoot(false);
-                document.getElementById("banner-gestor-selecionado").style.display = "none";
-                gridBento.style.display = "none";
-                gridGestores.style.display = "grid";
-                renderizarGestoresVisaoGlobal(listaGestoresGlobal);
-            } catch (err) {
-                if (err.name !== "AbortError") {
-                    gridGestores.innerHTML = '<div style="grid-column:1/-1;text-align:center;color:#dc2626;">Erro ao carregar gestores.</div>';
-                }
-            }
-            return;
+        const btnAtualizar = document.getElementById("btn-atualizar-faltas");
+        if (btnAtualizar) {
+            btnAtualizar.disabled = true;
+            btnAtualizar.classList.add("is-loading");
+            btnAtualizar.innerText = "Atualizando...";
         }
 
-        const selectStatus = document.getElementById("filtro-status");
-        const status = (selectStatus ? selectStatus.value : "PENDENTE").toUpperCase();
-        const grid = document.getElementById("grid-faltas-bento");
-        grid.style.display = "grid";
-        grid.innerHTML = `<div style="grid-column:1/-1;text-align:center;color:#64748b;padding:28px;">Carregando ocorrências (${status === "ANALISADA" ? "Analisadas" : "Pendentes"})...</div>`;
+        carregarListasAutorizacaoFaltas();
 
         try {
-            const res = await fetch(`/api/faltas?status=${encodeURIComponent(status)}`, { signal, cache: "no-store" });
-            const data = await res.json();
-            if (!data.sucesso) {
-                grid.innerHTML = `<div style="grid-column:1/-1;text-align:center;color:#dc2626;">${data.mensagem}</div>`;
+            if (_isVisaoGlobalFaltas()) {
+                const gridGestores = document.getElementById("grid-gestores-global");
+                const gridBento = document.getElementById("grid-faltas-bento");
+                gridGestores.style.display = "grid";
+                gridBento.style.display = "none";
+                gridGestores.innerHTML = _skeletonCardsFaltas(6);
+                try {
+                    const res = await fetch("/api/visao-global/gestores", { signal, cache: "no-store" });
+                    const data = await res.json();
+                    if (!data.sucesso) {
+                        gridGestores.innerHTML = `<div style="grid-column:1/-1;text-align:center;color:#dc2626;">${data.mensagem}</div>`;
+                        return;
+                    }
+                    listaGestoresGlobal = data.gestores || [];
+                    if (gestorSelecionadoGlobal) {
+                        const atualizado = listaGestoresGlobal.find(x => x.id === gestorSelecionadoGlobal.id);
+                        if (atualizado) {
+                            selecionarGestorVisaoGlobal(atualizado.id);
+                            return;
+                        }
+                        gestorSelecionadoGlobal = null;
+                    }
+                    atualizarVisibilidadeFiltrosRoot(false);
+                    document.getElementById("banner-gestor-selecionado").style.display = "none";
+                    gridBento.style.display = "none";
+                    gridGestores.style.display = "grid";
+                    renderizarGestoresVisaoGlobal(listaGestoresGlobal);
+                } catch (err) {
+                    if (err.name !== "AbortError") {
+                        gridGestores.innerHTML = '<div style="grid-column:1/-1;text-align:center;color:#dc2626;">Erro ao carregar gestores.</div>';
+                    }
+                }
                 return;
             }
-            listaFaltasCache = data.faltas || [];
-            usuarioProprioId = data.usuario_id || usuarioProprioId;
-            if (data.kpis_gestor) {
-                document.getElementById("kpi-pendentes").innerText = data.kpis_gestor.pendentes;
-                document.getElementById("kpi-analisadas").innerText = data.kpis_gestor.analisadas;
+
+            const selectStatus = document.getElementById("filtro-status");
+            const status = (selectStatus ? selectStatus.value : "PENDENTE").toUpperCase();
+            const grid = document.getElementById("grid-faltas-bento");
+            grid.style.display = "grid";
+            grid.innerHTML = _skeletonCardsFaltas(6);
+
+            try {
+                const res = await fetch(`/api/faltas?status=${encodeURIComponent(status)}`, { signal, cache: "no-store" });
+                const data = await res.json();
+                if (!data.sucesso) {
+                    grid.innerHTML = `<div style="grid-column:1/-1;text-align:center;color:#dc2626;">${data.mensagem}</div>`;
+                    return;
+                }
+                listaFaltasCache = data.faltas || [];
+                usuarioProprioId = data.usuario_id || usuarioProprioId;
+                if (data.kpis_gestor) {
+                    document.getElementById("kpi-pendentes").innerText = data.kpis_gestor.pendentes;
+                    document.getElementById("kpi-analisadas").innerText = data.kpis_gestor.analisadas;
+                }
+                filtrarTabelaFaltas();
+            } catch (err) {
+                if (err.name !== "AbortError") {
+                    grid.innerHTML = '<div style="grid-column:1/-1;text-align:center;color:#dc2626;">Falha ao carregar ocorrências.</div>';
+                }
             }
-            filtrarTabelaFaltas();
-        } catch (err) {
-            if (err.name !== "AbortError") {
-                grid.innerHTML = '<div style="grid-column:1/-1;text-align:center;color:#dc2626;">Falha ao carregar ocorrências.</div>';
+        } finally {
+            if (btnAtualizar) {
+                btnAtualizar.disabled = false;
+                btnAtualizar.classList.remove("is-loading");
+                btnAtualizar.innerText = "Atualizar";
             }
         }
     }
@@ -620,13 +659,20 @@
             if (gestorSelecionadoGlobal) aplicarFiltroNoGestorSelecionado();
             return;
         }
-        const t = document.getElementById("filtro-busca").value.toLowerCase().trim();
-        renderizarBentoFaltas(t ? listaFaltasCache.filter(f => f.colaborador_nome.toLowerCase().includes(t) || f.cracha.toLowerCase().includes(t) || f.data_ocorrencia.toLowerCase().includes(t) || (f.cargo || "").toLowerCase().includes(t) || f.centro_custo.toLowerCase().includes(t)) : listaFaltasCache);
+        const t = _normFaltas(document.getElementById("filtro-busca").value || "");
+        renderizarBentoFaltas(
+            t
+                ? listaFaltasCache.filter(f =>
+                    _normFaltas(f.colaborador_nome).includes(t) ||
+                    _normFaltas(f.cracha).includes(t) ||
+                    _normFaltas(f.data_ocorrencia).includes(t) ||
+                    _normFaltas(f.cargo || "").includes(t) ||
+                    _normFaltas(f.centro_custo).includes(t)
+                )
+                : listaFaltasCache
+        );
     }
 
-    // =========================================================================
-    // MODAL HISTÓRICO DE MOVIMENTAÇÕES
-    // =========================================================================
     async function abrirModalHistoricoGestor() {
         const targetId = _isVisaoGlobalFaltas() ? gestorSelecionadoGlobal?.id : usuarioProprioId;
         if (!targetId) {
@@ -642,7 +688,9 @@
             _isVisaoGlobalFaltas() && gestorSelecionadoGlobal
                 ? `${gestorSelecionadoGlobal.nome} (Crachá ${gestorSelecionadoGlobal.cracha})`
                 : "Todas as movimentações dos meus Centros de Custo";
-        tbody.innerHTML = '<tr><td colspan="7" style="text-align:center; color:#64748b;">Carregando movimentações...</td></tr>';
+        tbody.innerHTML = typeof window.gerarSkeletonLinhasTabelaHtml === "function"
+            ? window.gerarSkeletonLinhasTabelaHtml(7, 5)
+            : '<tr><td colspan="7" style="text-align:center; color:#64748b;">Carregando movimentações...</td></tr>';
         modal.style.display = "flex";
 
         try {
@@ -665,15 +713,15 @@
     }
 
     function filtrarHistoricoGestor() {
-        const t = (document.getElementById("filtro-hist-gestor")?.value || "").toLowerCase().trim();
+        const t = _normFaltas(document.getElementById("filtro-hist-gestor")?.value || "");
         renderizarHistoricoGestor(
             t ? listaHistoricoGestorCache.filter(m =>
-                m.colaborador.toLowerCase().includes(t) ||
-                m.setor.toLowerCase().includes(t) ||
-                m.tipo_label.toLowerCase().includes(t) ||
-                m.detalhe.toLowerCase().includes(t) ||
-                (m.executado_por || "").toLowerCase().includes(t) ||
-                m.data_falta.toLowerCase().includes(t)
+                _normFaltas(m.colaborador).includes(t) ||
+                _normFaltas(m.setor).includes(t) ||
+                _normFaltas(m.tipo_label).includes(t) ||
+                _normFaltas(m.detalhe).includes(t) ||
+                _normFaltas(m.executado_por || "").includes(t) ||
+                _normFaltas(m.data_falta).includes(t)
             ) : listaHistoricoGestorCache
         );
     }
@@ -754,6 +802,7 @@
 
         const btn = document.getElementById("btn-confirmar-desfazer");
         btn.disabled = true;
+        btn.classList.add("is-loading");
         btn.innerText = "Desfazendo...";
 
         try {
@@ -773,6 +822,7 @@
             mostrarToast("Erro ao desfazer análise.", true);
         } finally {
             btn.disabled = false;
+            btn.classList.remove("is-loading");
             btn.innerText = "Confirmar Desfazer";
         }
     }
@@ -830,7 +880,10 @@
     function renderizarBentoFaltas(lista) {
         const grid = document.getElementById("grid-faltas-bento");
         grid.style.display = "grid";
-        if (!lista.length) { grid.innerHTML = '<div style="grid-column:1/-1;text-align:center;color:#64748b;padding:28px;">Nenhuma ocorrência encontrada.</div>'; return; }
+        if (!lista.length) {
+            grid.innerHTML = '<div style="grid-column:1/-1;text-align:center;color:#64748b;padding:28px;">Nenhuma ocorrência encontrada.</div>';
+            return;
+        }
         grid.innerHTML = agruparFaltasPorColaborador(lista).map(g => {
             const isPend = g.status === "PENDENTE";
             const badgeMov = g.movimentado_cc
@@ -839,8 +892,8 @@
                        Movimentado de Outro CC
                    </span>`
                 : "";
-            const entries = g.ocorrencias.map(oc => `<div class="timeline-entry" onclick="event.stopPropagation(); abrirModalDetalhesOcorrencia(${oc.id})"><span class="timeline-date">${oc.data_ocorrencia}</span><span class="timeline-icons">${renderIconesLinhaTempo(oc)}</span></div>`).join("");
-            return `<div class="bento-person-card ${g.movimentado_cc ? "card-movimentado" : ""}" onclick="abrirModalDetalhesOcorrencia(${g.ocorrencias[0].id})">
+            const entries = g.ocorrencias.map(oc => `<div class="timeline-entry" tabindex="0" role="button" onclick="event.stopPropagation(); abrirModalDetalhesOcorrencia(${oc.id})" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();event.stopPropagation();abrirModalDetalhesOcorrencia(${oc.id});}"><span class="timeline-date">${oc.data_ocorrencia}</span><span class="timeline-icons">${renderIconesLinhaTempo(oc)}</span></div>`).join("");
+            return `<div class="bento-person-card ${g.movimentado_cc ? "card-movimentado" : ""}" tabindex="0" role="button" onclick="abrirModalDetalhesOcorrencia(${g.ocorrencias[0].id})" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();abrirModalDetalhesOcorrencia(${g.ocorrencias[0].id});}">
                 ${badgeMov}
                 <span class="bento-status-dot ${isPend ? "dot-pendente" : "dot-analisada"}"></span>
                 <div class="bento-avatar-circle ${obterClasseSexo(g.sexo)} ${!isPend ? "avatar-analisada" : ""}">${renderSvgBonequinho(g.sexo, 34)}</div>
@@ -852,7 +905,8 @@
     }
 
     function abrirModalDetalhesOcorrencia(id) {
-        const falta = listaFaltasCache.find(i => i.id === id); if (!falta) return;
+        const falta = listaFaltasCache.find(i => i.id === id);
+        if (!falta) return;
         ocorrenciaDetalheAtual = falta;
         const av = document.getElementById("det-hero-avatar");
         av.className = `detalhe-hero-avatar ${obterClasseSexo(falta.sexo)}`;
@@ -883,8 +937,11 @@
                 if (falta.analise.redividiu_equipe && falta.analise.qtd_pacientes) l.push(`<strong>Redimensionamento interno:</strong> ${falta.analise.qtd_pacientes} pac / ${falta.analise.qtd_colaboradores} colab`);
                 if (falta.analise.justificativa_nao_redimensionada) l.push(`<strong>Adequação:</strong> ${falta.analise.justificativa_nao_redimensionada}`);
             }
-            aud.innerHTML = l.join("<br>"); aud.style.display = "block";
-        } else aud.style.display = "none";
+            aud.innerHTML = l.join("<br>");
+            aud.style.display = "block";
+        } else {
+            aud.style.display = "none";
+        }
 
         document.getElementById("det-acoes-bar").style.display = isPend ? "flex" : "none";
         document.getElementById("det-acoes-analisada-bar").style.display = !isPend ? "flex" : "none";
@@ -903,6 +960,7 @@
         };
         document.getElementById("modal-detalhes-ocorrencia").style.display = "flex";
     }
+
     function fecharModalDetalhesOcorrencia() {
         document.getElementById("modal-detalhes-ocorrencia").style.display = "none";
         toggleMoverCCBox(false);
@@ -911,20 +969,26 @@
 
     async function toggleMoverCCBox(exibir) {
         const box = document.getElementById("det-mover-cc-box");
-        if (!exibir) { box.style.display = "none"; return; }
+        if (!exibir) {
+            box.style.display = "none";
+            return;
+        }
         box.style.display = "block";
         document.getElementById("input-busca-cc-destino").value = "";
         const ccs = await garantirCCsCarregados();
         renderizarOpcoesCCDestino(ccs);
     }
+
     function renderizarOpcoesCCDestino(lista) {
         const atual = ocorrenciaDetalheAtual?.codigo_cc || "";
         document.getElementById("select-cc-destino").innerHTML = '<option value="">Selecione o destino...</option>' + lista.filter(c => c.codigo_cc !== atual).map(c => `<option value="${c.id}">${c.codigo_cc} - ${c.nome}</option>`).join("");
     }
+
     function filtrarSelectCCDestino() {
-        const t = document.getElementById("input-busca-cc-destino").value.toLowerCase().trim();
-        renderizarOpcoesCCDestino(listaCCsGlobal.filter(c => c.codigo_cc.toLowerCase().includes(t) || c.nome.toLowerCase().includes(t)));
+        const t = _normFaltas(document.getElementById("input-busca-cc-destino").value || "");
+        renderizarOpcoesCCDestino(listaCCsGlobal.filter(c => _normFaltas(c.codigo_cc).includes(t) || _normFaltas(c.nome).includes(t)));
     }
+
     async function confirmarMoverCentroCusto() {
         if (!ocorrenciaDetalheAtual) return;
         const selDest = document.getElementById("select-cc-destino");
@@ -934,9 +998,28 @@
             mostrarToast("Selecione o destino.", true);
             return;
         }
-        const res = await fetch(`/api/faltas/${ocorrenciaDetalheAtual.id}/mover-cc`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ centro_custo_id: novoCcId, novo_centro_custo_id: novoCcId }) });
-        const d = await res.json(); mostrarToast(d.mensagem, !d.sucesso);
-        if (d.sucesso) { fecharModalDetalhesOcorrencia(); await carregarFaltas(); await carregarMetricasRoot(); }
+        const btn = document.getElementById("btn-confirmar-mover-cc");
+        btn.disabled = true;
+        btn.classList.add("is-loading");
+        btn.innerText = "Transferindo...";
+        try {
+            const res = await fetch(`/api/faltas/${ocorrenciaDetalheAtual.id}/mover-cc`, {
+                method: "PUT",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ centro_custo_id: novoCcId, novo_centro_custo_id: novoCcId })
+            });
+            const d = await res.json();
+            mostrarToast(d.mensagem, !d.sucesso);
+            if (d.sucesso) {
+                fecharModalDetalhesOcorrencia();
+                await carregarFaltas();
+                await carregarMetricasRoot();
+            }
+        } finally {
+            btn.disabled = false;
+            btn.classList.remove("is-loading");
+            btn.innerText = "Confirmar Transferência";
+        }
     }
 
     async function abrirModalPuxarColaborador() {
@@ -946,41 +1029,75 @@
         document.getElementById("lista-ocorrencias-externas").innerHTML = '<div style="text-align:center;color:#64748b;padding:18px;">Digite ao menos 2 caracteres.</div>';
         document.getElementById("modal-puxar-colaborador").style.display = "flex";
     }
-    function fecharModalPuxarColaborador() { document.getElementById("modal-puxar-colaborador").style.display = "none"; }
+
+    function fecharModalPuxarColaborador() {
+        document.getElementById("modal-puxar-colaborador").style.display = "none";
+    }
+
     function buscarOcorrenciasExternasDebounced() {
         clearTimeout(timerBuscaExterna);
         const t = document.getElementById("input-busca-externa").value.trim();
         if (t.length < 2) return;
+        const listaEl = document.getElementById("lista-ocorrencias-externas");
+        listaEl.innerHTML = '<div style="text-align:center;color:#64748b;padding:16px;">Buscando colaboradores...</div>';
         timerBuscaExterna = setTimeout(async () => {
             const res = await fetch(`/api/ocorrencias/buscar-externa?q=${encodeURIComponent(t)}`);
             const data = await res.json();
             const itens = data.ocorrencias || data.faltas || [];
-            document.getElementById("lista-ocorrencias-externas").innerHTML = itens.length
-                ? itens.map(f => `<div class="detalhe-item" style="cursor:pointer;display:flex;justify-content:space-between;align-items:center;" onclick='selecionarOcorrenciaExterna(${JSON.stringify(f)})'><div><strong>${f.cracha} - ${f.colaborador_nome}</strong><br><span style="font-size:0.75rem;color:#64748b;">${f.qtd_faltas} falta(s) (${f.qtd_pendentes} pendente(s), ${f.qtd_analisadas} analisada(s)) • ${f.codigo_cc} - ${f.centro_custo}</span></div><button type="button" class="btn btn-primary btn-sm">Selecionar</button></div>`).join("")
+            listaEl.innerHTML = itens.length
+                ? itens.map(f => `<div class="detalhe-item" style="cursor:pointer;display:flex;justify-content:space-between;align-items:center;gap:10px;" onclick='selecionarOcorrenciaExterna(${JSON.stringify(f)})'><div><strong>${f.cracha} - ${f.colaborador_nome}</strong><br><span style="font-size:0.75rem;color:#64748b;">${f.qtd_faltas} falta(s) (${f.qtd_pendentes} pendente(s), ${f.qtd_analisadas} analisada(s)) • ${f.codigo_cc} - ${f.centro_custo}</span></div><button type="button" class="btn btn-primary btn-sm">Selecionar</button></div>`).join("")
                 : '<div style="text-align:center;color:#64748b;padding:16px;">Nenhuma ocorrência encontrada.</div>';
         }, 250);
     }
+
     async function selecionarOcorrenciaExterna(f) {
         ocorrenciaExternaSelecionada = f;
         document.getElementById("lbl-resumo-puxar").innerHTML = `Trazer <strong>${f.cracha} - ${f.colaborador_nome}</strong> — ${f.qtd_faltas} falta(s) (${f.qtd_analisadas} analisada(s) serão desfeitas e voltarão para Pendente):`;
         document.getElementById("box-destino-puxar").style.display = "block";
         let ccs = [];
-        try { const r = await fetch("/api/centros-custo/transferencia"); if (r.ok) { const d = await r.json(); ccs = d.centros_custo || []; } } catch (e) {}
+        try {
+            const r = await fetch("/api/centros-custo/transferencia");
+            if (r.ok) {
+                const d = await r.json();
+                ccs = d.centros_custo || [];
+            }
+        } catch (e) {}
         if (!ccs.length) ccs = await garantirCCsCarregados();
         document.getElementById("select-meu-cc-destino").innerHTML = ccs.map(c => `<option value="${c.id}">${c.codigo_cc} - ${c.nome}</option>`).join("");
     }
-    function cancelarSelecaoPuxar() { ocorrenciaExternaSelecionada = null; document.getElementById("box-destino-puxar").style.display = "none"; }
+
+    function cancelarSelecaoPuxar() {
+        ocorrenciaExternaSelecionada = null;
+        document.getElementById("box-destino-puxar").style.display = "none";
+    }
+
     async function confirmarPuxarColaborador() {
         if (!ocorrenciaExternaSelecionada) return;
         const destinoId = parseInt(document.getElementById("select-meu-cc-destino").value, 10);
-        const res = await fetch(`/api/faltas/${ocorrenciaExternaSelecionada.id}/mover-cc`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ centro_custo_id: destinoId, novo_centro_custo_id: destinoId }) });
-        const d = await res.json(); mostrarToast(d.mensagem, !d.sucesso);
-        if (d.sucesso) { fecharModalPuxarColaborador(); await carregarFaltas(); await carregarMetricasRoot(); }
+        const btn = document.getElementById("btn-confirmar-puxar");
+        btn.disabled = true;
+        btn.classList.add("is-loading");
+        btn.innerText = "Alocando...";
+        try {
+            const res = await fetch(`/api/faltas/${ocorrenciaExternaSelecionada.id}/mover-cc`, {
+                method: "PUT",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ centro_custo_id: destinoId, novo_centro_custo_id: destinoId })
+            });
+            const d = await res.json();
+            mostrarToast(d.mensagem, !d.sucesso);
+            if (d.sucesso) {
+                fecharModalPuxarColaborador();
+                await carregarFaltas();
+                await carregarMetricasRoot();
+            }
+        } finally {
+            btn.disabled = false;
+            btn.classList.remove("is-loading");
+            btn.innerText = "Trazer para Meu Setor";
+        }
     }
 
-    // =========================================================================
-    // MODAL ANÁLISE OPERACIONAL
-    // =========================================================================
     async function abrirModalAnalise(id) {
         const falta = listaFaltasCache.find(i => i.id === id);
         if (!falta) return;
@@ -1041,9 +1158,9 @@
     }
 
     function filtrarSelectCCRemanejamento() {
-        const termo = (document.getElementById("input-filtro-cc-remanejamento")?.value || "").toLowerCase().trim();
+        const termo = _normFaltas(document.getElementById("input-filtro-cc-remanejamento")?.value || "");
         const filtrados = termo
-            ? listaCCsGlobal.filter(c => c.codigo_cc.toLowerCase().includes(termo) || c.nome.toLowerCase().includes(termo))
+            ? listaCCsGlobal.filter(c => _normFaltas(c.codigo_cc).includes(termo) || _normFaltas(c.nome).includes(termo))
             : listaCCsGlobal;
         renderizarSelectCCRemanejamento(filtrados);
     }
@@ -1140,7 +1257,6 @@
         }
     }
 
-    // ETAPA 1
     function atualizarAcaoStep1() {
         const q1 = document.querySelector('input[name="q_programada"]:checked');
         const isSim = q1?.value === "1";
@@ -1163,7 +1279,6 @@
         irStepAnalise(2);
     }
 
-    // ETAPA 2
     function avancarDoStep2() {
         if (!document.querySelector('input[name="q_comunicada"]:checked')) {
             marcarErroAnalise("grid-q-comunicada");
@@ -1173,7 +1288,6 @@
         irStepAnalise(3);
     }
 
-    // ETAPA 3
     function atualizarSubpergunta3a() {
         const q3 = document.querySelector('input[name="q_aut_he"]:checked');
         const bloco3a = document.getElementById("bloco-pergunta-3a");
@@ -1305,7 +1419,6 @@
         irStepAnalise(4);
     }
 
-    // ETAPA 4
     function atualizarDetalhesStep4() {
         const tipoAdeq = document.querySelector('input[name="q_tipo_adequacao"]:checked')?.value || "";
         document.getElementById("box-adequacao-interno").style.display = tipoAdeq === "INTERNO" ? "block" : "none";
@@ -1316,7 +1429,10 @@
         clearTimeout(timerBuscaCobridor);
         const t = document.getElementById("input-busca-cobridor").value.trim();
         const box = document.getElementById("lista-resultados-cobridor");
-        if (t.length < 2) { box.style.display = "none"; return; }
+        if (t.length < 2) {
+            box.style.display = "none";
+            return;
+        }
         timerBuscaCobridor = setTimeout(async () => {
             const res = await fetch(`/api/colaboradores/buscar?q=${encodeURIComponent(t)}&data=${encodeURIComponent(dataOcorrenciaAtual)}`);
             const d = await res.json();
@@ -1343,7 +1459,10 @@
         cobridorSelecionadoObj = null;
         document.getElementById("cobridor-colaborador-id").value = "";
         const inp = document.getElementById("input-busca-cobridor");
-        if (inp) { inp.value = ""; inp.style.display = "block"; }
+        if (inp) {
+            inp.value = "";
+            inp.style.display = "block";
+        }
         document.getElementById("lista-resultados-cobridor").style.display = "none";
         document.getElementById("card-cobridor-selecionado").style.display = "none";
     }
@@ -1476,19 +1595,38 @@
             }
         }
 
-        const res = await fetch("/api/analisar-falta", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(payload)
+        const botoesSalvar = ["btn-step1-salvar", "btn-step3-salvar", "btn-step4-salvar"]
+            .map(id => document.getElementById(id))
+            .filter(Boolean);
+        botoesSalvar.forEach(b => {
+            b.disabled = true;
+            b.classList.add("is-loading");
+            b.innerText = "Salvando...";
         });
-        const d = await res.json();
-        if (res.ok && d.sucesso) {
-            mostrarToast(d.mensagem);
-            fecharModalAnalise();
-            await carregarFaltas();
-            await carregarMetricasRoot();
-        } else {
-            mostrarToast(d.mensagem || "Erro ao salvar.", true);
+
+        try {
+            const res = await fetch("/api/analisar-falta", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(payload)
+            });
+            const d = await res.json();
+            if (res.ok && d.sucesso) {
+                mostrarToast(d.mensagem);
+                fecharModalAnalise();
+                await carregarFaltas();
+                await carregarMetricasRoot();
+            } else {
+                mostrarToast(d.mensagem || "Erro ao salvar.", true);
+            }
+        } catch (err) {
+            mostrarToast("Erro ao salvar análise.", true);
+        } finally {
+            botoesSalvar.forEach(b => {
+                b.disabled = false;
+                b.classList.remove("is-loading");
+                b.innerText = "Salvar e Finalizar";
+            });
         }
     }
 

@@ -1,10 +1,9 @@
-<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/codemirror.min.css">
-<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/theme/material-darker.min.css">
-<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/hint/show-hint.min.css">
+<link rel="stylesheet" href="[https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/codemirror.min.css](https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/codemirror.min.css)">
+<link rel="stylesheet" href="[https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/theme/material-darker.min.css](https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/theme/material-darker.min.css)">
+<link rel="stylesheet" href="[https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/hint/show-hint.min.css](https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/hint/show-hint.min.css)">
 
 <section id="aba-etl" class="tab-content">
     <div class="panel etl-panel-full">
-        <!-- CABEÇALHO + SUB-NAVEGAÇÃO -->
         <div class="etl-topbar">
             <div class="etl-topbar-left">
                 <h2 class="panel-title">Integração Senior &amp; Censo MV</h2>
@@ -36,10 +35,8 @@
             </div>
         </div>
 
-        <!-- TELA 1: CARDS DE CARGA + TERMINAL AO VIVO -->
         <div id="sub-cargas" class="etl-subview active">
             <div class="etl-grid">
-                <!-- CARD 1: FALTAS -->
                 <div class="etl-card">
                     <div class="etl-card-header">
                         <div class="etl-card-title-wrap">
@@ -110,7 +107,6 @@
                     </div>
                 </div>
 
-                <!-- CARD 2: ESTRUTURA -->
                 <div class="etl-card">
                     <div class="etl-card-header">
                         <div class="etl-card-title-wrap">
@@ -181,7 +177,6 @@
                     </div>
                 </div>
 
-                <!-- CARD 3: CENSO INTERNAÇÃO MV -->
                 <div class="etl-card">
                     <div class="etl-card-header">
                         <div class="etl-card-title-wrap">
@@ -250,7 +245,6 @@
                 </div>
             </div>
 
-            <!-- TERMINAL DE EXECUÇÃO -->
             <div class="dev-console-wrap" style="margin-top: 20px;">
                 <div class="dev-console-header">
                     <div class="dev-console-dots">
@@ -278,7 +272,6 @@
             </div>
         </div>
 
-        <!-- TELA 2: CONSOLE SQL (SOMENTE LEITURA) -->
         <div id="sub-sql" class="etl-subview">
             <div class="sql-console-wrap">
                 <div class="sql-console-header">
@@ -301,7 +294,7 @@
                             <span>Atualizar Tabelas</span>
                         </button>
                         <button type="button" class="btn-etl-sched btn-sched-activate" onclick="inserirExemploSQL()">
-                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
                                 <polyline points="16 18 22 12 16 6"></polyline>
                                 <polyline points="8 6 2 12 8 18"></polyline>
                             </svg>
@@ -335,10 +328,10 @@
     </div>
 </section>
 
-<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/codemirror.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/mode/sql/sql.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/hint/show-hint.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/hint/sql-hint.min.js"></script>
+<script src="[https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/codemirror.min.js](https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/codemirror.min.js)"></script>
+<script src="[https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/mode/sql/sql.min.js](https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/mode/sql/sql.min.js)"></script>
+<script src="[https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/hint/show-hint.min.js](https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/hint/show-hint.min.js)"></script>
+<script src="[https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/hint/sql-hint.min.js](https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/hint/sql-hint.min.js)"></script>
 
 <script>
     let ultimoLogIdTerminal = 0;
@@ -607,7 +600,6 @@
             });
         }
 
-        // Recarrega sempre ao abrir o Console SQL para alinhar tabelas recém-criadas
         await atualizarSchemaSQL(false);
 
         if (sqlCodeMirrorEditor) {
@@ -668,6 +660,7 @@
 
     async function dispararETL(tipo, btn) {
         btn.disabled = true;
+        btn.classList.add("is-loading");
         const htmlOriginal = btn.innerHTML;
         btn.innerHTML = `<span>Executando...</span>`;
 
@@ -682,7 +675,6 @@
             await atualizarLogsTerminal();
             await carregarStatusAgendamentos();
             if (d.sucesso) {
-                // Atualiza também a lista de tabelas do Console SQL caso novas tabelas tenham sido criadas
                 atualizarSchemaSQL(false);
                 if (typeof carregarFaltas === "function") carregarFaltas();
                 if (typeof carregarMetricasRoot === "function") carregarMetricasRoot();
@@ -691,6 +683,7 @@
             mostrarToast("Erro ao comunicar com o servidor durante o ETL.", true);
         } finally {
             btn.disabled = false;
+            btn.classList.remove("is-loading");
             btn.innerHTML = htmlOriginal;
         }
     }
@@ -720,6 +713,7 @@
         }
 
         btn.disabled = true;
+        btn.classList.add("is-loading");
         btn.innerHTML = `<span>Executando...</span>`;
         feedback.style.display = "none";
         resultWrap.style.display = "none";
@@ -749,6 +743,7 @@
             feedback.innerText = "Falha de comunicação ao executar consulta.";
         } finally {
             btn.disabled = false;
+            btn.classList.remove("is-loading");
             btn.innerHTML = htmlOriginal;
         }
     }

@@ -66,6 +66,7 @@
 
         .cg-sub-pane.active {
             display: block;
+            animation: fadeIn 0.18s ease;
         }
 
         .cg-panel-card {
@@ -103,6 +104,7 @@
             width: 100%;
             border-collapse: collapse;
             font-size: 0.84rem;
+            font-variant-numeric: tabular-nums;
         }
 
         .cg-table th {
@@ -280,7 +282,6 @@
         }
     </style>
 
-    <!-- VISÃO HUB: CARDS PRINCIPAIS DA CONFIGURAÇÃO GLOBAL -->
     <div id="cg-pane-HUB" class="cg-sub-pane active">
         <div class="cg-panel-card">
             <div class="cg-panel-header" style="margin-bottom: 6px;">
@@ -358,7 +359,6 @@
         </div>
     </div>
 
-    <!-- SUB-TELA 1: DEFINIR PAPÉIS (GER/COORD/SUP & PLANTÃO ADM + VÍNCULO) -->
     <div id="cg-pane-COORDENADORES" class="cg-sub-pane">
         <div class="cg-panel-card">
             <div class="cg-panel-header">
@@ -411,7 +411,6 @@
         </div>
     </div>
 
-    <!-- SUB-TELA 2: CALIBRAGEM DE LEITOS -->
     <div id="cg-pane-LEITOS" class="cg-sub-pane">
         <div class="cg-panel-card">
             <div class="cg-panel-header">
@@ -451,7 +450,6 @@
         </div>
     </div>
 
-    <!-- SUB-TELA 3: MAPEAMENTO CENTRO DE CUSTO & KANBAN -->
     <div id="cg-pane-MAPEAMENTO" class="cg-sub-pane">
         <div class="cg-panel-card">
             <div class="cg-panel-header">
@@ -481,7 +479,6 @@
         </div>
     </div>
 
-    <!-- SUB-TELA 3B: AGRUPAMENTO KANBAN -->
     <div id="cg-pane-KANBAN" class="cg-sub-pane">
         <div class="cg-panel-card">
             <div class="cg-panel-header">
@@ -504,7 +501,6 @@
         </div>
     </div>
 
-    <!-- SUB-TELA 4: CATÁLOGO DE CONDUTAS ASSISTENCIAIS -->
     <div id="cg-pane-CONDUTAS" class="cg-sub-pane">
         <div class="cg-panel-card">
             <div class="cg-panel-header">
@@ -542,8 +538,7 @@
     </div>
 </section>
 
-<!-- MODAL CADASTRO / EDIÇÃO DE RESPONSÁVEL (DEFINIR PAPÉIS + VÍNCULO DE PERFIL) -->
-<div id="modal-cg-coordenador" class="modal-backdrop modal-top">
+<div id="modal-cg-coordenador" class="modal-backdrop modal-top" onclick="fecharModalCoordenadorCG()">
     <div class="modal-card" style="max-width:500px;" onclick="event.stopPropagation()">
         <div class="modal-header">
             <div>
@@ -593,8 +588,7 @@
     </div>
 </div>
 
-<!-- MODAL CADASTRO / EDIÇÃO DE CONDUTA -->
-<div id="modal-cg-conduta" class="modal-backdrop modal-top">
+<div id="modal-cg-conduta" class="modal-backdrop modal-top" onclick="fecharModalCondutaCG()">
     <div class="modal-card" style="max-width:480px;" onclick="event.stopPropagation()">
         <div class="modal-header">
             <div>
@@ -636,6 +630,18 @@
     let cgKanbanGruposState = [];
     let cgKanbanNaoAgrupadasState = [];
 
+    function _normCG(valor) {
+        if (typeof window.normalizarTextoBusca === "function") {
+            return window.normalizarTextoBusca(valor);
+        }
+        return String(valor || "")
+            .normalize("NFD")
+            .replace(/[\u0300-\u036f]/g, "")
+            .toLowerCase()
+            .replace(/\s+/g, " ")
+            .trim();
+    }
+
     function _escHtmlCG(texto) {
         return String(texto ?? "")
             .replace(/&/g, "&amp;")
@@ -668,13 +674,12 @@
         else if (secao === "CONDUTAS") carregarCondutasCatalogoGlobal();
     }
 
-    // =========================================================================
-    // 1. DEFINIR PAPÉIS (GER/COORD/SUP & PLANTÃO ADM + VÍNCULO USUÁRIO)
-    // =========================================================================
     async function carregarCoordenadoresGlobal() {
         const tbody = document.getElementById("tbody-cg-coordenadores");
         if (!tbody) return;
-        tbody.innerHTML = '<tr><td colspan="5" style="text-align:center; padding:24px; color:#64748b;">Carregando lista...</td></tr>';
+        tbody.innerHTML = typeof window.gerarSkeletonLinhasTabelaHtml === "function"
+            ? window.gerarSkeletonLinhasTabelaHtml(5, 5)
+            : '<tr><td colspan="5" style="text-align:center; padding:24px; color:#64748b;">Carregando lista...</td></tr>';
 
         try {
             const res = await fetch("/api/root/configuracao-global/coordenadores", { cache: "no-store" });
@@ -707,7 +712,7 @@
         if (!tbody) return;
 
         const grupoFiltro = document.getElementById("cg-filtro-grupo-coord")?.value || "TODOS";
-        const termo = (document.getElementById("cg-busca-coord")?.value || "").toLowerCase().trim();
+        const termo = _normCG(document.getElementById("cg-busca-coord")?.value || "");
 
         const filtrados = cgCoordenadoresCache.filter(item => {
             const isPlantao = (item.cargo_funcao || "").toUpperCase().includes("PLANT");
@@ -715,9 +720,9 @@
             if (grupoFiltro === "COORDENACAO" && isPlantao) return false;
             if (!termo) return true;
             return (
-                (item.nome || "").toLowerCase().includes(termo) ||
-                (item.cargo_funcao || "").toLowerCase().includes(termo) ||
-                (item.usuario_vinculado_nome || "").toLowerCase().includes(termo)
+                _normCG(item.nome).includes(termo) ||
+                _normCG(item.cargo_funcao).includes(termo) ||
+                _normCG(item.usuario_vinculado_nome).includes(termo)
             );
         });
 
@@ -791,6 +796,7 @@
 
         const btn = document.getElementById("btn-salvar-cg-coord");
         btn.disabled = true;
+        btn.classList.add("is-loading");
         btn.innerText = "Salvando...";
 
         try {
@@ -814,6 +820,7 @@
             mostrarToast("Erro ao salvar responsável.", true);
         } finally {
             btn.disabled = false;
+            btn.classList.remove("is-loading");
             btn.innerText = "Salvar Responsável";
         }
     }
@@ -836,13 +843,12 @@
         });
     }
 
-    // =========================================================================
-    // 2. CALIBRAGEM DE LEITOS
-    // =========================================================================
     async function carregarLeitosFisicosGlobal() {
         const tbody = document.getElementById("tbody-cg-leitos");
         if (!tbody) return;
-        tbody.innerHTML = '<tr><td colspan="6" style="text-align:center; padding:24px; color:#64748b;">Carregando leitos...</td></tr>';
+        tbody.innerHTML = typeof window.gerarSkeletonLinhasTabelaHtml === "function"
+            ? window.gerarSkeletonLinhasTabelaHtml(6, 5)
+            : '<tr><td colspan="6" style="text-align:center; padding:24px; color:#64748b;">Carregando leitos...</td></tr>';
 
         try {
             const res = await fetch("/api/root/configuracao-global/leitos", { cache: "no-store" });
@@ -881,6 +887,7 @@
 
         const btn = document.getElementById("btn-upload-leitos-cg");
         btn.disabled = true;
+        btn.classList.add("is-loading");
         btn.innerText = "Importando...";
 
         try {
@@ -898,18 +905,18 @@
             mostrarToast("Erro ao enviar planilha.", true);
         } finally {
             btn.disabled = false;
+            btn.classList.remove("is-loading");
             btn.innerText = "Importar Planilha";
         }
     }
 
-    // =========================================================================
-    // 3. MAPEAMENTO CENTRO DE CUSTO & KANBAN
-    // =========================================================================
     async function carregarMapeamentoCCGlobal() {
         const container = document.getElementById("container-grupos-mapeamento-cg");
         if (!container) return;
         cgMapeamentoAlteracoes.clear();
-        container.innerHTML = '<div style="text-align:center; padding:28px; color:#64748b;">Carregando mapeamento...</div>';
+        container.innerHTML = typeof window.gerarSkeletonCardsHtml === "function"
+            ? window.gerarSkeletonCardsHtml(4)
+            : '<div style="text-align:center; padding:28px; color:#64748b;">Carregando mapeamento...</div>';
 
         try {
             const res = await fetch("/api/root/configuracao-global/mapeamento-cc", { cache: "no-store" });
@@ -965,6 +972,7 @@
 
         const btn = document.getElementById("btn-salvar-mapeamento-cg");
         btn.disabled = true;
+        btn.classList.add("is-loading");
         btn.innerText = "Salvando...";
 
         try {
@@ -980,6 +988,7 @@
             mostrarToast("Erro ao salvar visibilidade.", true);
         } finally {
             btn.disabled = false;
+            btn.classList.remove("is-loading");
             btn.innerText = "Salvar Visibilidade";
         }
     }
@@ -987,7 +996,9 @@
     async function carregarKanbanAgrupamentosGlobal() {
         const board = document.getElementById("cg-kanban-board-container");
         if (!board) return;
-        board.innerHTML = '<div style="text-align:center; padding:28px; color:#64748b;">Carregando colunas Kanban...</div>';
+        board.innerHTML = typeof window.gerarSkeletonCardsHtml === "function"
+            ? window.gerarSkeletonCardsHtml(4)
+            : '<div style="text-align:center; padding:28px; color:#64748b;">Carregando colunas Kanban...</div>';
 
         try {
             const res = await fetch("/api/mapa-assistencial/agrupamentos", { cache: "no-store" });
@@ -1062,6 +1073,7 @@
     async function salvarAgrupamentosKanbanCG() {
         const btn = document.getElementById("btn-salvar-kanban-cg");
         btn.disabled = true;
+        btn.classList.add("is-loading");
         btn.innerText = "Salvando...";
 
         try {
@@ -1076,17 +1088,17 @@
             mostrarToast("Erro ao salvar Kanban.", true);
         } finally {
             btn.disabled = false;
+            btn.classList.remove("is-loading");
             btn.innerText = "Salvar Kanban";
         }
     }
 
-    // =========================================================================
-    // 4. CATÁLOGO DE CONDUTAS ASSISTENCIAIS
-    // =========================================================================
     async function carregarCondutasCatalogoGlobal() {
         const tbody = document.getElementById("tbody-cg-condutas");
         if (!tbody) return;
-        tbody.innerHTML = '<tr><td colspan="4" style="text-align:center; padding:24px; color:#64748b;">Carregando condutas...</td></tr>';
+        tbody.innerHTML = typeof window.gerarSkeletonLinhasTabelaHtml === "function"
+            ? window.gerarSkeletonLinhasTabelaHtml(4, 4)
+            : '<tr><td colspan="4" style="text-align:center; padding:24px; color:#64748b;">Carregando condutas...</td></tr>';
 
         try {
             const res = await fetch("/api/root/configuracao-global/condutas", { cache: "no-store" });
@@ -1137,6 +1149,7 @@
 
         const btn = document.getElementById("btn-salvar-cg-conduta");
         btn.disabled = true;
+        btn.classList.add("is-loading");
         btn.innerText = "Salvando...";
 
         try {
@@ -1160,6 +1173,7 @@
             mostrarToast("Erro ao salvar conduta.", true);
         } finally {
             btn.disabled = false;
+            btn.classList.remove("is-loading");
             btn.innerText = "Salvar Conduta";
         }
     }

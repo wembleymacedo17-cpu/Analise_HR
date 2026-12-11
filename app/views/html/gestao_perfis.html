@@ -54,7 +54,8 @@
             </div>
 
             <div id="grid-perfis-personalizados" style="display:grid; grid-template-columns: repeat(auto-fill, minmax(310px, 1fr)); gap:14px;">
-                <div style="text-align:center; color:#64748b; padding:24px;">Carregando perfis...</div>
+                <div class="skeleton-card" aria-hidden="true"><div class="skeleton-line" style="width:55%;"></div><div class="skeleton-line" style="width:85%;"></div></div>
+                <div class="skeleton-card" aria-hidden="true"><div class="skeleton-line" style="width:55%;"></div><div class="skeleton-line" style="width:85%;"></div></div>
             </div>
         </div>
     </div>
@@ -225,9 +226,14 @@
         const tbody = document.getElementById("tbody-gestores");
         if (!tbody) return;
 
+        tbody.innerHTML = typeof window.gerarSkeletonLinhasTabelaHtml === "function"
+            ? window.gerarSkeletonLinhasTabelaHtml(6, 5)
+            : '<tr><td colspan="6" style="text-align:center; color:#64748b;">Carregando usuários...</td></tr>';
+
         const btn = document.getElementById("btn-atualizar-perfis");
         if (btn) {
             btn.disabled = true;
+            btn.classList.add("is-loading");
             btn.innerText = "Atualizando...";
         }
 
@@ -252,6 +258,7 @@
         } finally {
             if (btn) {
                 btn.disabled = false;
+                btn.classList.remove("is-loading");
                 btn.innerText = "Atualizar";
             }
         }
@@ -260,6 +267,10 @@
     async function carregarPerfisPersonalizados() {
         const grid = document.getElementById("grid-perfis-personalizados");
         if (!grid) return;
+
+        grid.innerHTML = typeof window.gerarSkeletonCardsHtml === "function"
+            ? window.gerarSkeletonCardsHtml(4)
+            : '<div style="text-align:center; color:#64748b; padding:24px;">Carregando perfis...</div>';
 
         try {
             const res = await fetch("/api/root/perfis-acesso", { cache: "no-store" });
@@ -422,6 +433,7 @@
 
         const btn = document.getElementById("btn-salvar-pa");
         btn.disabled = true;
+        btn.classList.add("is-loading");
         btn.innerText = "Salvando...";
 
         try {
@@ -441,6 +453,7 @@
             }
         } finally {
             btn.disabled = false;
+            btn.classList.remove("is-loading");
             btn.innerText = "Salvar Perfil";
         }
     }
@@ -584,6 +597,7 @@
         const ccsIds = Array.from(document.querySelectorAll('input[name="edit_ccs_selecionados"]:checked')).map(cb => parseInt(cb.value, 10));
         const btn = document.getElementById("btn-salvar-edit-cc");
         btn.disabled = true;
+        btn.classList.add("is-loading");
         btn.innerText = "Salvando...";
         try {
             const res = await fetch(`/api/gestores/${id}/centros-custo`, {
@@ -599,6 +613,7 @@
             }
         } finally {
             btn.disabled = false;
+            btn.classList.remove("is-loading");
             btn.innerText = "Salvar Setores";
         }
     }
@@ -611,7 +626,7 @@
 
         const grid = document.getElementById("grid-selecao-perfil-usuario");
         grid.innerHTML = perfisAcessoDetalhadosCache.map(p => `
-            <div class="role-option-card" id="card-perfil-opt-${p.id}" tabindex="0" role="button" onclick="selecionarPerfilUsuarioCard(${p.id})">
+            <div class="role-option-card" id="card-perfil-opt-${p.id}" tabindex="0" role="button" onclick="selecionarPerfilUsuarioCard(${p.id})" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();selecionarPerfilUsuarioCard(${p.id});}">
                 <div class="role-option-title">
                     <span>${_escHtmlGP(p.nome)}</span>
                     <span class="status-pill ${p.is_superadmin ? "pill-utilizado" : "pill-gestor-badge"}">${p.is_superadmin ? "Admin" : `${(p.permissoes || []).length} botões`}</span>
@@ -643,6 +658,7 @@
         }
         const btn = document.getElementById("btn-salvar-edit-priv");
         btn.disabled = true;
+        btn.classList.add("is-loading");
         btn.innerText = "Salvando...";
         try {
             const res = await fetch(`/api/gestores/${id}/privilegios`, {
@@ -659,6 +675,7 @@
             }
         } finally {
             btn.disabled = false;
+            btn.classList.remove("is-loading");
             btn.innerText = "Salvar Perfil";
         }
     }
@@ -685,6 +702,7 @@
         }
         const btn = document.getElementById("btn-salvar-edit-senha");
         btn.disabled = true;
+        btn.classList.add("is-loading");
         btn.innerText = "Salvando...";
         try {
             const res = await fetch(`/api/gestores/${id}/senha`, {
@@ -697,6 +715,7 @@
             if (d.sucesso) fecharModalEditarSenha();
         } finally {
             btn.disabled = false;
+            btn.classList.remove("is-loading");
             btn.innerText = "Salvar Senha";
         }
     });

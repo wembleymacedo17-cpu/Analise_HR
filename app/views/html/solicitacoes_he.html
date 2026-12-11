@@ -42,7 +42,7 @@
                 type="text"
                 id="inp-busca-sol-he"
                 class="input-control"
-                style="width:220px; min-height:38px; padding:7px 12px; font-size:0.82rem;"
+                style="width:220px; min-height:40px; padding:7px 12px; font-size:0.82rem;"
                 placeholder="Filtrar unidade ou solicitante..."
                 oninput="filtrarCardsSolicitacoesHE()"
             >
@@ -54,18 +54,19 @@
                 <option value="TODOS">Todas</option>
             </select>
 
-            <button type="button" class="btn btn-outline btn-sm" onclick="carregarSolicitacoesHoraExtraRoot()">
+            <button type="button" id="btn-atualizar-sol-he" class="btn btn-outline btn-sm" onclick="carregarSolicitacoesHoraExtraRoot()">
                 Atualizar
             </button>
         </div>
     </div>
 
     <div id="lista-solicitacoes-he-container" class="sol-he-grid">
-        <div style="grid-column:1/-1; text-align:center; padding:32px; color:#64748b;">Carregando solicitações...</div>
+        <div class="skeleton-card" aria-hidden="true"><div class="skeleton-line" style="width:55%;"></div><div class="skeleton-line" style="width:75%;"></div><div class="skeleton-box" style="height:46px;border-radius:10px;"></div></div>
+        <div class="skeleton-card" aria-hidden="true"><div class="skeleton-line" style="width:55%;"></div><div class="skeleton-line" style="width:75%;"></div><div class="skeleton-box" style="height:46px;border-radius:10px;"></div></div>
     </div>
 </section>
 
-<div id="modal-responder-sol-he" class="modal-backdrop modal-top">
+<div id="modal-responder-sol-he" class="modal-backdrop modal-top" onclick="fecharModalResponderSolHE()">
     <div class="modal-card" style="max-width:520px;" onclick="event.stopPropagation()">
         <div class="modal-header">
             <div>
@@ -149,6 +150,18 @@
     let _unidadesCCOrigemCache = [];
     let _solicitacoesHECache = [];
 
+    function _normSolHE(valor) {
+        if (typeof window.normalizarTextoBusca === "function") {
+            return window.normalizarTextoBusca(valor);
+        }
+        return String(valor ?? "")
+            .normalize("NFD")
+            .replace(/[\u0300-\u036f]/g, "")
+            .toLowerCase()
+            .replace(/\s+/g, " ")
+            .trim();
+    }
+
     function _escaparHtmlSolHE(texto) {
         return String(texto ?? "")
             .replace(/&/g, "&amp;")
@@ -214,13 +227,13 @@
         const sel = document.getElementById("sel-cc-origem-recusa-sol-he");
         if (!sel) return;
         const unidadeAlvo = (document.getElementById("resp-sol-he-unidade-alvo")?.value || "").trim();
-        const termo = (document.getElementById("inp-filtro-cc-origem-recusa")?.value || "").toLowerCase().trim();
+        const termo = _normSolHE(document.getElementById("inp-filtro-cc-origem-recusa")?.value || "");
         const valorAtual = sel.value;
 
         const filtradas = _unidadesCCOrigemCache.filter(nome => {
             if (nome === unidadeAlvo) return false;
             if (!termo) return true;
-            return nome.toLowerCase().includes(termo);
+            return _normSolHE(nome).includes(termo);
         });
 
         sel.innerHTML = '<option value="">Selecione o Centro de Custo / Unidade de saída...</option>' +
@@ -248,13 +261,13 @@
     }
 
     function filtrarCardsSolicitacoesHE() {
-        const termo = (document.getElementById("inp-busca-sol-he")?.value || "").toLowerCase().trim();
+        const termo = _normSolHE(document.getElementById("inp-busca-sol-he")?.value || "");
         const filtrada = termo
             ? _solicitacoesHECache.filter(s =>
-                String(s.nome_unidade || "").toLowerCase().includes(termo) ||
-                String(s.solicitante_nome || "").toLowerCase().includes(termo) ||
-                String(s.solicitante_cracha || "").toLowerCase().includes(termo) ||
-                String(s.turno || "").toLowerCase().includes(termo)
+                _normSolHE(s.nome_unidade).includes(termo) ||
+                _normSolHE(s.solicitante_nome).includes(termo) ||
+                _normSolHE(s.solicitante_cracha).includes(termo) ||
+                _normSolHE(s.turno).includes(termo)
             )
             : _solicitacoesHECache;
 
@@ -386,12 +399,20 @@
 
     async function carregarSolicitacoesHoraExtraRoot(silencioso = false) {
         const container = document.getElementById("lista-solicitacoes-he-container");
+        const btnAtualizar = document.getElementById("btn-atualizar-sol-he");
         if (!container) return;
 
         const status = document.getElementById("sel-sol-he-status")?.value || "PENDENTE";
 
         if (!silencioso) {
-            container.innerHTML = '<div style="grid-column:1/-1; text-align:center; padding:32px; color:#64748b;">Carregando solicitações...</div>';
+            if (btnAtualizar) {
+                btnAtualizar.disabled = true;
+                btnAtualizar.classList.add("is-loading");
+                btnAtualizar.innerText = "Atualizando...";
+            }
+            container.innerHTML = typeof window.gerarSkeletonCardsHtml === "function"
+                ? window.gerarSkeletonCardsHtml(4)
+                : '<div style="grid-column:1/-1; text-align:center; padding:32px; color:#64748b;">Carregando solicitações...</div>';
         }
 
         try {
@@ -438,6 +459,12 @@
         } catch (err) {
             if (!silencioso) {
                 container.innerHTML = '<div style="grid-column:1/-1; text-align:center; padding:24px; color:#dc2626;">Erro ao carregar solicitações.</div>';
+            }
+        } finally {
+            if (!silencioso && btnAtualizar) {
+                btnAtualizar.disabled = false;
+                btnAtualizar.classList.remove("is-loading");
+                btnAtualizar.innerText = "Atualizar";
             }
         }
     }
@@ -502,7 +529,9 @@
         }
 
         const btn = document.getElementById("btn-confirmar-resp-sol-he");
+        const txtOrig = btn.innerText;
         btn.disabled = true;
+        btn.classList.add("is-loading");
         btn.innerText = "Salvando...";
 
         try {
@@ -528,6 +557,8 @@
             mostrarToast("Erro ao registrar decisão.", true);
         } finally {
             btn.disabled = false;
+            btn.classList.remove("is-loading");
+            btn.innerText = txtOrig;
         }
     }
 

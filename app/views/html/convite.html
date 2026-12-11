@@ -129,6 +129,9 @@
     let perfisConviteCache = [];
 
     function _normalizarTextoConvite(str) {
+        if (typeof window.normalizarTextoBusca === "function") {
+            return window.normalizarTextoBusca(str);
+        }
         return String(str || "")
             .normalize("NFD")
             .replace(/[\u0300-\u036f]/g, "")
@@ -217,6 +220,7 @@
 
         const btn = document.getElementById("btn-step1-next");
         btn.disabled = true;
+        btn.classList.add("is-loading");
         btn.innerText = "Validando...";
 
         try {
@@ -249,6 +253,7 @@
             mostrarToast("Falha de comunicação ao validar crachá.", true);
         } finally {
             btn.disabled = false;
+            btn.classList.remove("is-loading");
             btn.innerText = "Próximo: Selecionar Setores";
         }
     }
@@ -316,6 +321,7 @@
         const btn = document.getElementById("btn-gerar-convite");
         const btnVoltar = document.getElementById("btn-voltar-step3");
         btn.disabled = true;
+        btn.classList.add("is-loading");
         if (btnVoltar) btnVoltar.disabled = true;
         btn.innerText = "Gerando e Enviando...";
 
@@ -346,6 +352,7 @@
             mostrarToast("Erro de comunicação.", true);
         } finally {
             btn.disabled = false;
+            btn.classList.remove("is-loading");
             if (btnVoltar) btnVoltar.disabled = false;
             btn.innerText = "Gerar Hash & Enviar";
         }
@@ -398,7 +405,9 @@
     async function carregarConvites() {
         const tbody = document.getElementById("tbody-convites");
         if (!tbody) return;
-        tbody.innerHTML = '<tr><td colspan="8" style="text-align:center; color:#64748b;">Carregando convites...</td></tr>';
+        tbody.innerHTML = typeof window.gerarSkeletonLinhasTabelaHtml === "function"
+            ? window.gerarSkeletonLinhasTabelaHtml(8, 5)
+            : '<tr><td colspan="8" style="text-align:center; color:#64748b;">Carregando convites...</td></tr>';
         const res = await fetch("/api/convites", { cache: "no-store" });
         const data = await res.json();
         if (data.sucesso) {
@@ -437,6 +446,7 @@
     async function reenviarConvite(id, btn) {
         const txtOrig = btn.innerText;
         btn.disabled = true;
+        btn.classList.add("is-loading");
         btn.innerText = "Enviando...";
         try {
             const res = await fetch(`/api/convites/${id}/reenviar`, { method: "POST" });
@@ -445,6 +455,7 @@
             if (d.sucesso) carregarConvites();
         } finally {
             btn.disabled = false;
+            btn.classList.remove("is-loading");
             btn.innerText = txtOrig;
         }
     }

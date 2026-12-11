@@ -85,7 +85,11 @@
         </div>
 
         <div id="grid-historico-ocorrencias-bento">
-            <div class="hist-ocorr-loading">Carregando histórico de ocorrências...</div>
+            <div class="hist-ocorr-folders">
+                <div class="skeleton-card" aria-hidden="true"><div class="skeleton-line" style="width:45%;"></div><div class="skeleton-line" style="width:75%;"></div></div>
+                <div class="skeleton-card" aria-hidden="true"><div class="skeleton-line" style="width:45%;"></div><div class="skeleton-line" style="width:75%;"></div></div>
+                <div class="skeleton-card" aria-hidden="true"><div class="skeleton-line" style="width:45%;"></div><div class="skeleton-line" style="width:75%;"></div></div>
+            </div>
         </div>
     </div>
 </section>
@@ -112,6 +116,9 @@
     }
 
     function _normalizarBuscaHistOcorr(texto) {
+        if (typeof window.normalizarTextoBusca === "function") {
+            return window.normalizarTextoBusca(texto);
+        }
         return String(texto ?? "")
             .normalize("NFD")
             .replace(/[\u0300-\u036f]/g, "")
@@ -140,6 +147,7 @@
         if (window.innerWidth <= 920) {
             document.getElementById("sidebar")?.classList.remove("open");
             document.getElementById("sidebar-overlay")?.classList.remove("open");
+            document.getElementById("btn-menu-mobile")?.setAttribute("aria-expanded", "false");
         }
 
         carregarHistoricoOcorrenciasMapa();
@@ -176,9 +184,10 @@
 
         if (btnAtualizar) {
             btnAtualizar.disabled = true;
+            btnAtualizar.classList.add("is-loading");
             btnAtualizar.innerText = "Atualizando...";
         }
-        grid.innerHTML = '<div class="hist-ocorr-loading">Carregando histórico de ocorrências...</div>';
+        grid.innerHTML = `<div class="hist-ocorr-folders">${typeof window.gerarSkeletonCardsHtml === "function" ? window.gerarSkeletonCardsHtml(6) : '<div class="hist-ocorr-loading">Carregando histórico de ocorrências...</div>'}</div>`;
 
         try {
             const res = await fetch("/api/root/historico-ocorrencias", { cache: "no-store" });
@@ -205,6 +214,7 @@
         } finally {
             if (btnAtualizar) {
                 btnAtualizar.disabled = false;
+                btnAtualizar.classList.remove("is-loading");
                 btnAtualizar.innerText = "Atualizar";
             }
         }
