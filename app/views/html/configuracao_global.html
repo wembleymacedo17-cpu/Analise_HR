@@ -18,6 +18,7 @@
             flex-direction: column;
             justify-content: space-between;
             gap: 14px;
+            min-height: 44px;
             transition: transform 0.18s ease, box-shadow 0.2s ease, border-color 0.2s ease;
             box-shadow: 0 6px 18px -8px rgba(15, 23, 42, 0.08);
         }
@@ -26,6 +27,13 @@
             transform: translateY(-3px);
             border-color: #2563eb;
             box-shadow: 0 14px 28px -10px rgba(37, 99, 235, 0.2);
+        }
+
+        .cg-hub-card:focus-visible,
+        .cg-kanban-item:focus-visible,
+        .cg-switch-label input:focus-visible + .cg-switch-slider {
+            outline: 2px solid #2563eb;
+            outline-offset: 2px;
         }
 
         .cg-hub-icon {
@@ -92,6 +100,14 @@
             display: flex;
             align-items: center;
             gap: 12px;
+        }
+
+        .cg-fitts-btn {
+            min-height: 40px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
         }
 
         .cg-table-wrap {
@@ -220,6 +236,26 @@
             transform: translateX(20px);
         }
 
+        .cg-kanban-toolbar {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            flex-wrap: wrap;
+            gap: 12px;
+            background: #f8fafc;
+            border: 1px solid #e2e8f0;
+            border-radius: 14px;
+            padding: 12px 14px;
+            margin-bottom: 14px;
+        }
+
+        .cg-kanban-create-group {
+            display: flex;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 8px;
+        }
+
         .cg-kanban-board {
             display: grid;
             grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
@@ -242,11 +278,37 @@
             display: flex;
             align-items: center;
             justify-content: space-between;
+            gap: 8px;
             padding-bottom: 8px;
             border-bottom: 1px solid #e2e8f0;
             font-size: 0.84rem;
             font-weight: 800;
             color: #0f172a;
+        }
+
+        .cg-kanban-col-actions {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .cg-btn-del-grupo {
+            min-width: 28px;
+            height: 28px;
+            border-radius: 8px;
+            border: 1px solid #fecaca;
+            background: #fef2f2;
+            color: #b91c1c;
+            font-weight: 800;
+            font-size: 0.85rem;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .cg-btn-del-grupo:hover {
+            background: #fee2e2;
         }
 
         .cg-kanban-dropzone {
@@ -270,6 +332,9 @@
             border: 1px solid #cbd5e1;
             border-radius: 10px;
             padding: 9px 11px;
+            min-height: 40px;
+            display: flex;
+            align-items: center;
             font-size: 0.78rem;
             font-weight: 700;
             color: #1e293b;
@@ -363,7 +428,7 @@
         <div class="cg-panel-card">
             <div class="cg-panel-header">
                 <div class="cg-panel-title-group">
-                    <button type="button" class="btn btn-secondary btn-sm" onclick="alternarSubabaConfigGlobal('HUB')">← Voltar</button>
+                    <button type="button" class="btn btn-secondary cg-fitts-btn" onclick="alternarSubabaConfigGlobal('HUB')">← Voltar</button>
                     <div>
                         <h2 class="panel-title" style="margin-bottom:2px;">Definir Papéis • GER/COORD/SUP e Plantão Adm</h2>
                         <div style="font-size:0.8rem; color:#64748b;">
@@ -373,7 +438,7 @@
                 </div>
 
                 <div style="display:flex; flex-wrap:wrap; align-items:center; gap:8px;">
-                    <select id="cg-filtro-grupo-coord" class="select-control" style="width:175px;" onchange="filtrarTabelaCoordenadoresCG()">
+                    <select id="cg-filtro-grupo-coord" class="select-control cg-fitts-btn" style="width:175px;" onchange="filtrarTabelaCoordenadoresCG()">
                         <option value="TODOS">Grupo: Todos</option>
                         <option value="COORDENACAO">GER/COORD/SUP</option>
                         <option value="PLANTAO_ADM">PLANTÃO ADM</option>
@@ -381,12 +446,12 @@
                     <input
                         type="text"
                         id="cg-busca-coord"
-                        class="input-control"
+                        class="input-control cg-fitts-btn"
                         style="width:210px;"
                         placeholder="Filtrar nome ou usuário..."
                         oninput="filtrarTabelaCoordenadoresCG()"
                     >
-                    <button type="button" class="btn btn-primary" onclick="abrirModalCoordenadorCG()">
+                    <button type="button" class="btn btn-primary cg-fitts-btn" onclick="abrirModalCoordenadorCG()">
                         + Novo Responsável
                     </button>
                 </div>
@@ -403,9 +468,7 @@
                             <th style="text-align:right;">Ações</th>
                         </tr>
                     </thead>
-                    <tbody id="tbody-cg-coordenadores">
-                        <tr><td colspan="5" style="text-align:center; padding:24px; color:#64748b;">Carregando lista...</td></tr>
-                    </tbody>
+                    <tbody id="tbody-cg-coordenadores"></tbody>
                 </table>
             </div>
         </div>
@@ -415,7 +478,7 @@
         <div class="cg-panel-card">
             <div class="cg-panel-header">
                 <div class="cg-panel-title-group">
-                    <button type="button" class="btn btn-secondary btn-sm" onclick="alternarSubabaConfigGlobal('HUB')">← Voltar</button>
+                    <button type="button" class="btn btn-secondary cg-fitts-btn" onclick="alternarSubabaConfigGlobal('HUB')">← Voltar</button>
                     <div>
                         <h2 class="panel-title" style="margin-bottom:2px;">Calibragem de Leitos por Setor</h2>
                         <div style="font-size:0.8rem; color:#64748b;">
@@ -425,8 +488,8 @@
                 </div>
 
                 <form id="form-upload-leitos-cg" onsubmit="enviarPlanilhaLeitosCG(event)" style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-                    <input type="file" id="inp-arquivo-leitos-cg" accept=".xlsx,.xls,.csv" class="input-control" style="max-width:260px; padding:6px 10px;" required>
-                    <button type="submit" id="btn-upload-leitos-cg" class="btn btn-primary">Importar Planilha</button>
+                    <input type="file" id="inp-arquivo-leitos-cg" accept=".xlsx,.xls,.csv" class="input-control cg-fitts-btn" style="max-width:260px; padding:6px 10px;" required>
+                    <button type="submit" id="btn-upload-leitos-cg" class="btn btn-primary cg-fitts-btn">Importar Planilha</button>
                 </form>
             </div>
 
@@ -442,9 +505,7 @@
                             <th>Atualizado em</th>
                         </tr>
                     </thead>
-                    <tbody id="tbody-cg-leitos">
-                        <tr><td colspan="6" style="text-align:center; padding:24px; color:#64748b;">Carregando leitos...</td></tr>
-                    </tbody>
+                    <tbody id="tbody-cg-leitos"></tbody>
                 </table>
             </div>
         </div>
@@ -454,7 +515,7 @@
         <div class="cg-panel-card">
             <div class="cg-panel-header">
                 <div class="cg-panel-title-group">
-                    <button type="button" class="btn btn-secondary btn-sm" onclick="alternarSubabaConfigGlobal('HUB')">← Voltar</button>
+                    <button type="button" class="btn btn-secondary cg-fitts-btn" onclick="alternarSubabaConfigGlobal('HUB')">← Voltar</button>
                     <div>
                         <h2 class="panel-title" style="margin-bottom:2px;">Mapeamento de Centros de Custo &amp; Agrupamento Kanban</h2>
                         <div style="font-size:0.8rem; color:#64748b;" id="lbl-resumo-mapeamento-cg">
@@ -464,18 +525,16 @@
                 </div>
 
                 <div style="display:flex; gap:8px; flex-wrap:wrap;">
-                    <button type="button" class="btn btn-outline btn-sm" onclick="alternarSubabaConfigGlobal('KANBAN')">
+                    <button type="button" class="btn btn-outline cg-fitts-btn" onclick="alternarSubabaConfigGlobal('KANBAN')">
                         Organizar Kanban (UTI / Enfermarias)
                     </button>
-                    <button type="button" id="btn-salvar-mapeamento-cg" class="btn btn-primary btn-sm" onclick="salvarAlteracoesMapeamentoCG()">
+                    <button type="button" id="btn-salvar-mapeamento-cg" class="btn btn-primary cg-fitts-btn" onclick="salvarAlteracoesMapeamentoCG()">
                         Salvar Visibilidade
                     </button>
                 </div>
             </div>
 
-            <div id="container-grupos-mapeamento-cg" style="display:flex; flex-direction:column; gap:16px;">
-                <div style="text-align:center; padding:28px; color:#64748b;">Carregando mapeamento...</div>
-            </div>
+            <div id="container-grupos-mapeamento-cg" style="display:flex; flex-direction:column; gap:16px;"></div>
         </div>
     </div>
 
@@ -483,18 +542,35 @@
         <div class="cg-panel-card">
             <div class="cg-panel-header">
                 <div class="cg-panel-title-group">
-                    <button type="button" class="btn btn-secondary btn-sm" onclick="alternarSubabaConfigGlobal('MAPEAMENTO')">← Voltar</button>
+                    <button type="button" class="btn btn-secondary cg-fitts-btn" onclick="alternarSubabaConfigGlobal('MAPEAMENTO')">← Voltar</button>
                     <div>
                         <h2 class="panel-title" style="margin-bottom:2px;">Agrupamento Kanban do Mapa Assistencial</h2>
                         <div style="font-size:0.8rem; color:#64748b;">
-                            Arraste e solte as unidades entre as colunas para definir os grupos de filtro do Mapa Assistencial e Integrado
+                            Crie ou remova grupos e arraste as unidades entre colunas para definir os filtros do Mapa Assistencial e Integrado
                         </div>
                     </div>
                 </div>
 
-                <button type="button" id="btn-salvar-kanban-cg" class="btn btn-primary" onclick="salvarAgrupamentosKanbanCG()">
+                <button type="button" id="btn-salvar-kanban-cg" class="btn btn-primary cg-fitts-btn" onclick="salvarAgrupamentosKanbanCG()">
                     Salvar Kanban
                 </button>
+            </div>
+
+            <div class="cg-kanban-toolbar">
+                <div class="cg-kanban-create-group">
+                    <input
+                        type="text"
+                        id="cg-novo-grupo-kanban-nome"
+                        class="input-control cg-fitts-btn"
+                        style="width:240px;"
+                        placeholder="Nome do novo grupo (ex: Pediatria)..."
+                        onkeydown="if(event.key==='Enter'){ event.preventDefault(); criarNovoGrupoKanbanCG(); }"
+                    >
+                    <button type="button" class="btn btn-outline cg-fitts-btn" onclick="criarNovoGrupoKanbanCG()">
+                        + Criar Grupo
+                    </button>
+                </div>
+                <span style="font-size:0.76rem; color:#64748b; font-weight:600;" id="cg-kanban-resumo-grupos">--</span>
             </div>
 
             <div id="cg-kanban-board-container" class="cg-kanban-board"></div>
@@ -505,7 +581,7 @@
         <div class="cg-panel-card">
             <div class="cg-panel-header">
                 <div class="cg-panel-title-group">
-                    <button type="button" class="btn btn-secondary btn-sm" onclick="alternarSubabaConfigGlobal('HUB')">← Voltar</button>
+                    <button type="button" class="btn btn-secondary cg-fitts-btn" onclick="alternarSubabaConfigGlobal('HUB')">← Voltar</button>
                     <div>
                         <h2 class="panel-title" style="margin-bottom:2px;">Catálogo de Condutas Assistenciais</h2>
                         <div style="font-size:0.8rem; color:#64748b;">
@@ -514,7 +590,7 @@
                     </div>
                 </div>
 
-                <button type="button" class="btn btn-primary" onclick="abrirModalCondutaCG()">
+                <button type="button" class="btn btn-primary cg-fitts-btn" onclick="abrirModalCondutaCG()">
                     + Nova Conduta
                 </button>
             </div>
@@ -529,9 +605,7 @@
                             <th style="text-align:right;">Ações</th>
                         </tr>
                     </thead>
-                    <tbody id="tbody-cg-condutas">
-                        <tr><td colspan="4" style="text-align:center; padding:24px; color:#64748b;">Carregando condutas...</td></tr>
-                    </tbody>
+                    <tbody id="tbody-cg-condutas"></tbody>
                 </table>
             </div>
         </div>
@@ -545,7 +619,7 @@
                 <h3 id="modal-cg-coord-titulo">Novo Responsável</h3>
                 <div class="modal-info">Configure o papel e vincule ao perfil de usuário do sistema</div>
             </div>
-            <button type="button" class="btn btn-secondary btn-sm" onclick="fecharModalCoordenadorCG()">Fechar</button>
+            <button type="button" class="btn btn-secondary cg-fitts-btn" onclick="fecharModalCoordenadorCG()">Fechar</button>
         </div>
 
         <form onsubmit="salvarCoordenadorCG(event)" class="modal-body-scroll" style="display:flex; flex-direction:column; gap:14px;">
@@ -556,7 +630,8 @@
                 <input
                     type="text"
                     id="cg-coord-nome"
-                    class="input-control"
+                    class="input-control cg-fitts-btn"
+                    style="justify-content:flex-start;"
                     placeholder="Ex: Rafaela Marqui"
                     required
                 >
@@ -564,7 +639,7 @@
 
             <div class="field-group" style="margin-bottom:0;">
                 <label for="cg-coord-grupo">Grupo / Papel *</label>
-                <select id="cg-coord-grupo" class="select-control" required>
+                <select id="cg-coord-grupo" class="select-control cg-fitts-btn" style="justify-content:flex-start;" required>
                     <option value="GER/COORD/SUP">GER/COORD/SUP (Gerência / Coordenação / Supervisão)</option>
                     <option value="PLANTÃO ADM">PLANTÃO ADM (Plantão Administrativo)</option>
                 </select>
@@ -572,7 +647,7 @@
 
             <div class="field-group" style="margin-bottom:0;">
                 <label for="cg-coord-usuario-id">Perfil do Sistema Vinculado (para receber Solicitações de HE)</label>
-                <select id="cg-coord-usuario-id" class="select-control">
+                <select id="cg-coord-usuario-id" class="select-control cg-fitts-btn" style="justify-content:flex-start;">
                     <option value="">Sem vínculo específico (não aparece na fila individual)</option>
                 </select>
                 <small style="display:block; margin-top:5px; font-size:0.74rem; color:#64748b;">
@@ -580,9 +655,9 @@
                 </small>
             </div>
 
-            <div class="modal-actions" style="margin-top:4px;">
-                <button type="button" class="btn btn-secondary" onclick="fecharModalCoordenadorCG()">Cancelar</button>
-                <button type="submit" id="btn-salvar-cg-coord" class="btn btn-primary">Salvar Responsável</button>
+            <div class="modal-actions" style="justify-content:space-between; margin-top:4px;">
+                <button type="button" class="btn btn-secondary cg-fitts-btn" onclick="fecharModalCoordenadorCG()">Cancelar</button>
+                <button type="submit" id="btn-salvar-cg-coord" class="btn btn-primary cg-fitts-btn">Salvar Responsável</button>
             </div>
         </form>
     </div>
@@ -595,7 +670,7 @@
                 <h3 id="modal-cg-conduta-titulo">Nova Conduta Assistencial</h3>
                 <div class="modal-info">Defina o título e o tipo de campo complementar</div>
             </div>
-            <button type="button" class="btn btn-secondary btn-sm" onclick="fecharModalCondutaCG()">Fechar</button>
+            <button type="button" class="btn btn-secondary cg-fitts-btn" onclick="fecharModalCondutaCG()">Fechar</button>
         </div>
 
         <form onsubmit="salvarCondutaCG(event)" class="modal-body-scroll" style="display:flex; flex-direction:column; gap:14px;">
@@ -603,21 +678,21 @@
 
             <div class="field-group" style="margin-bottom:0;">
                 <label for="cg-conduta-nome">Nome da Conduta *</label>
-                <input type="text" id="cg-conduta-nome" class="input-control" placeholder="Ex: Remanejamento interno" required>
+                <input type="text" id="cg-conduta-nome" class="input-control cg-fitts-btn" style="justify-content:flex-start;" placeholder="Ex: Remanejamento interno" required>
             </div>
 
             <div class="field-group" style="margin-bottom:0;">
                 <label for="cg-conduta-complemento">Campo Complementar *</label>
-                <select id="cg-conduta-complemento" class="select-control">
+                <select id="cg-conduta-complemento" class="select-control cg-fitts-btn" style="justify-content:flex-start;">
                     <option value="NENHUM">Nenhum (apenas seleção)</option>
                     <option value="SETORES_ORIGEM">Lista de Setores de Origem</option>
                     <option value="TEXTO_LIVRE">Campo de Texto Aberto</option>
                 </select>
             </div>
 
-            <div class="modal-actions" style="margin-top:4px;">
-                <button type="button" class="btn btn-secondary" onclick="fecharModalCondutaCG()">Cancelar</button>
-                <button type="submit" id="btn-salvar-cg-conduta" class="btn btn-primary">Salvar Conduta</button>
+            <div class="modal-actions" style="justify-content:space-between; margin-top:4px;">
+                <button type="button" class="btn btn-secondary cg-fitts-btn" onclick="fecharModalCondutaCG()">Cancelar</button>
+                <button type="submit" id="btn-salvar-cg-conduta" class="btn btn-primary cg-fitts-btn">Salvar Conduta</button>
             </div>
         </form>
     </div>
@@ -629,6 +704,8 @@
     let cgMapeamentoAlteracoes = new Map();
     let cgKanbanGruposState = [];
     let cgKanbanNaoAgrupadasState = [];
+
+    const GRUPOS_KANBAN_PADRAO_CODIGOS = new Set(["UTI", "ENFERMARIA_SUS", "ENFERMARIA_COV"]);
 
     function _normCG(valor) {
         if (typeof window.normalizarTextoBusca === "function") {
@@ -658,6 +735,17 @@
             .replace(/"/g, "&quot;");
     }
 
+    function _gerarCodigoGrupoKanban(nome) {
+        const base = String(nome || "")
+            .normalize("NFD")
+            .replace(/[\u0300-\u036f]/g, "")
+            .toUpperCase()
+            .replace(/[^A-Z0-9]+/g, "_")
+            .replace(/^_+|_+$/g, "")
+            .slice(0, 40);
+        return base || "GRUPO";
+    }
+
     function inicializarConfiguracaoGlobal() {
         alternarSubabaConfigGlobal("HUB");
     }
@@ -679,7 +767,7 @@
         if (!tbody) return;
         tbody.innerHTML = typeof window.gerarSkeletonLinhasTabelaHtml === "function"
             ? window.gerarSkeletonLinhasTabelaHtml(5, 5)
-            : '<tr><td colspan="5" style="text-align:center; padding:24px; color:#64748b;">Carregando lista...</td></tr>';
+            : '<tr><td colspan="5"><div class="skeleton-line" style="width:100%; height:18px; margin:6px 0;"></div></td></tr>';
 
         try {
             const res = await fetch("/api/root/configuracao-global/coordenadores", { cache: "no-store" });
@@ -748,8 +836,8 @@
                     <td>${badgeVinculo}</td>
                     <td style="color:#64748b; font-size:0.78rem;">${_escHtmlCG(item.atualizado_em || "--")}</td>
                     <td style="text-align:right; white-space:nowrap;">
-                        <button type="button" class="btn btn-outline btn-sm" onclick="abrirModalCoordenadorCG(${Number(item.id)})">Editar</button>
-                        <button type="button" class="btn btn-danger btn-sm" onclick="excluirCoordenadorCG(${Number(item.id)}, '${_escAttrJsCG(item.nome)}')">Excluir</button>
+                        <button type="button" class="btn btn-outline btn-sm" style="min-height:36px;" onclick="abrirModalCoordenadorCG(${Number(item.id)})">Editar</button>
+                        <button type="button" class="btn btn-danger btn-sm" style="min-height:36px;" onclick="excluirCoordenadorCG(${Number(item.id)}, '${_escAttrJsCG(item.nome)}')">Excluir</button>
                     </td>
                 </tr>
             `;
@@ -848,7 +936,7 @@
         if (!tbody) return;
         tbody.innerHTML = typeof window.gerarSkeletonLinhasTabelaHtml === "function"
             ? window.gerarSkeletonLinhasTabelaHtml(6, 5)
-            : '<tr><td colspan="6" style="text-align:center; padding:24px; color:#64748b;">Carregando leitos...</td></tr>';
+            : '<tr><td colspan="6"><div class="skeleton-line" style="width:100%; height:18px; margin:6px 0;"></div></td></tr>';
 
         try {
             const res = await fetch("/api/root/configuracao-global/leitos", { cache: "no-store" });
@@ -916,7 +1004,7 @@
         cgMapeamentoAlteracoes.clear();
         container.innerHTML = typeof window.gerarSkeletonCardsHtml === "function"
             ? window.gerarSkeletonCardsHtml(4)
-            : '<div style="text-align:center; padding:28px; color:#64748b;">Carregando mapeamento...</div>';
+            : '<div class="skeleton-box" style="height:120px; border-radius:14px;"></div>';
 
         try {
             const res = await fetch("/api/root/configuracao-global/mapeamento-cc", { cache: "no-store" });
@@ -998,7 +1086,7 @@
         if (!board) return;
         board.innerHTML = typeof window.gerarSkeletonCardsHtml === "function"
             ? window.gerarSkeletonCardsHtml(4)
-            : '<div style="text-align:center; padding:28px; color:#64748b;">Carregando colunas Kanban...</div>';
+            : '<div class="skeleton-box" style="height:140px; border-radius:14px;"></div>';
 
         try {
             const res = await fetch("/api/mapa-assistencial/agrupamentos", { cache: "no-store" });
@@ -1015,39 +1103,122 @@
         }
     }
 
+    function criarNovoGrupoKanbanCG() {
+        const inp = document.getElementById("cg-novo-grupo-kanban-nome");
+        const nomeLimpo = String(inp?.value || "").trim();
+        if (nomeLimpo.length < 2) {
+            mostrarToast("Informe o nome do novo grupo (mínimo 2 caracteres).", true);
+            inp?.focus();
+            return;
+        }
+
+        const jaExisteNome = cgKanbanGruposState.some(
+            g => _normCG(g.label || g.nome) === _normCG(nomeLimpo)
+        );
+        if (jaExisteNome) {
+            mostrarToast("Já existe um grupo com esse nome.", true);
+            return;
+        }
+
+        let codigoBase = _gerarCodigoGrupoKanban(nomeLimpo);
+        let codigoFinal = codigoBase;
+        let seq = 2;
+        while (cgKanbanGruposState.some(g => g.codigo === codigoFinal)) {
+            codigoFinal = `${codigoBase.slice(0, 35)}_${seq}`;
+            seq++;
+        }
+
+        cgKanbanGruposState.push({
+            codigo: codigoFinal,
+            label: nomeLimpo,
+            unidades: [],
+        });
+
+        if (inp) inp.value = "";
+        renderizarKanbanBoardCG();
+        mostrarToast(`Grupo "${nomeLimpo}" criado! Arraste unidades para ele e clique em Salvar Kanban.`);
+    }
+
+    function excluirGrupoKanbanCG(codigoGrupo) {
+        const idx = cgKanbanGruposState.findIndex(g => g.codigo === codigoGrupo);
+        if (idx === -1) return;
+        const grp = cgKanbanGruposState[idx];
+        const nomeGrp = grp.label || grp.codigo;
+
+        if (GRUPOS_KANBAN_PADRAO_CODIGOS.has(codigoGrupo)) {
+            mostrarToast("Os grupos padrão (UTI, Enfermaria SUS e Enfermaria COV) não podem ser excluídos.", true);
+            return;
+        }
+
+        abrirModalConfirmacao({
+            titulo: "Excluir Grupo Kanban",
+            mensagem: `Deseja excluir o grupo <strong>${_escHtmlCG(nomeGrp)}</strong>? As unidades dentro dele voltarão para <strong>Não Agrupadas</strong>.`,
+            textoBotao: "Sim, Excluir",
+            onConfirm: async () => {
+                (grp.unidades || []).forEach(un => {
+                    if (!cgKanbanNaoAgrupadasState.includes(un)) {
+                        cgKanbanNaoAgrupadasState.push(un);
+                    }
+                });
+                cgKanbanGruposState.splice(idx, 1);
+                renderizarKanbanBoardCG();
+                mostrarToast(`Grupo "${nomeGrp}" removido. Clique em Salvar Kanban para persistir.`);
+            }
+        });
+    }
+
     function renderizarKanbanBoardCG() {
         const board = document.getElementById("cg-kanban-board-container");
         if (!board) return;
 
+        const resumoEl = document.getElementById("cg-kanban-resumo-grupos");
+        if (resumoEl) {
+            resumoEl.innerText = `${cgKanbanGruposState.length} grupo(s) ativo(s) • ${cgKanbanNaoAgrupadasState.length} não agrupada(s)`;
+        }
+
         const colunas = [
-            { codigo: "NAO_AGRUPADAS", label: "Não Agrupadas", unidades: cgKanbanNaoAgrupadasState },
-            ...cgKanbanGruposState
+            { codigo: "NAO_AGRUPADAS", label: "Não Agrupadas", unidades: cgKanbanNaoAgrupadasState, podeExcluir: false },
+            ...cgKanbanGruposState.map(g => ({
+                codigo: g.codigo,
+                label: g.label || g.nome || g.codigo,
+                unidades: g.unidades || [],
+                podeExcluir: !GRUPOS_KANBAN_PADRAO_CODIGOS.has(g.codigo),
+            }))
         ];
 
-        board.innerHTML = colunas.map(col => `
-            <div class="cg-kanban-col">
-                <div class="cg-kanban-col-header">
-                    <span>${_escHtmlCG(col.label)}</span>
-                    <span class="pasta-qtd-pill">${(col.unidades || []).length}</span>
-                </div>
-                <div
-                    class="cg-kanban-dropzone"
-                    ondragover="event.preventDefault(); this.classList.add('drag-over');"
-                    ondragleave="this.classList.remove('drag-over');"
-                    ondrop="onDropKanbanCG(event, '${_escAttrJsCG(col.codigo)}', this)"
-                >
-                    ${(col.unidades || []).map(un => `
-                        <div
-                            class="cg-kanban-item"
-                            draggable="true"
-                            ondragstart="event.dataTransfer.setData('text/plain', '${_escAttrJsCG(un)}')"
-                        >
-                            ${_escHtmlCG(un)}
+        board.innerHTML = colunas.map(col => {
+            const btnExcluirHtml = col.podeExcluir
+                ? `<button type="button" class="cg-btn-del-grupo" title="Excluir grupo" onclick="excluirGrupoKanbanCG('${_escAttrJsCG(col.codigo)}')">×</button>`
+                : "";
+
+            return `
+                <div class="cg-kanban-col">
+                    <div class="cg-kanban-col-header">
+                        <span>${_escHtmlCG(col.label)}</span>
+                        <div class="cg-kanban-col-actions">
+                            <span class="pasta-qtd-pill">${(col.unidades || []).length}</span>
+                            ${btnExcluirHtml}
                         </div>
-                    `).join("")}
+                    </div>
+                    <div
+                        class="cg-kanban-dropzone"
+                        ondragover="event.preventDefault(); this.classList.add('drag-over');"
+                        ondragleave="this.classList.remove('drag-over');"
+                        ondrop="onDropKanbanCG(event, '${_escAttrJsCG(col.codigo)}', this)"
+                    >
+                        ${(col.unidades || []).map(un => `
+                            <div
+                                class="cg-kanban-item"
+                                draggable="true"
+                                ondragstart="event.dataTransfer.setData('text/plain', '${_escAttrJsCG(un)}')"
+                            >
+                                ${_escHtmlCG(un)}
+                            </div>
+                        `).join("")}
+                    </div>
                 </div>
-            </div>
-        `).join("");
+            `;
+        }).join("");
     }
 
     function onDropKanbanCG(event, destinoCodigo, zoneEl) {
@@ -1084,6 +1255,7 @@
             });
             const d = await res.json();
             mostrarToast(d.mensagem, !d.sucesso);
+            if (d.sucesso) await carregarKanbanAgrupamentosGlobal();
         } catch (err) {
             mostrarToast("Erro ao salvar Kanban.", true);
         } finally {
@@ -1098,7 +1270,7 @@
         if (!tbody) return;
         tbody.innerHTML = typeof window.gerarSkeletonLinhasTabelaHtml === "function"
             ? window.gerarSkeletonLinhasTabelaHtml(4, 4)
-            : '<tr><td colspan="4" style="text-align:center; padding:24px; color:#64748b;">Carregando condutas...</td></tr>';
+            : '<tr><td colspan="4"><div class="skeleton-line" style="width:100%; height:18px; margin:6px 0;"></div></td></tr>';
 
         try {
             const res = await fetch("/api/root/configuracao-global/condutas", { cache: "no-store" });
@@ -1119,8 +1291,8 @@
                     <td>${_escHtmlCG(mapComp[c.tipo_complemento] || c.tipo_complemento)}</td>
                     <td style="color:#64748b; font-size:0.78rem;">${_escHtmlCG(c.atualizado_em || "--")}</td>
                     <td style="text-align:right; white-space:nowrap;">
-                        <button type="button" class="btn btn-outline btn-sm" onclick="abrirModalCondutaCG(${Number(c.id)}, '${_escAttrJsCG(c.nome)}', '${_escAttrJsCG(c.tipo_complemento)}')">Editar</button>
-                        <button type="button" class="btn btn-danger btn-sm" onclick="excluirCondutaCG(${Number(c.id)}, '${_escAttrJsCG(c.nome)}')">Excluir</button>
+                        <button type="button" class="btn btn-outline btn-sm" style="min-height:36px;" onclick="abrirModalCondutaCG(${Number(c.id)}, '${_escAttrJsCG(c.nome)}', '${_escAttrJsCG(c.tipo_complemento)}')">Editar</button>
+                        <button type="button" class="btn btn-danger btn-sm" style="min-height:36px;" onclick="excluirCondutaCG(${Number(c.id)}, '${_escAttrJsCG(c.nome)}')">Excluir</button>
                     </td>
                 </tr>
             `).join("");

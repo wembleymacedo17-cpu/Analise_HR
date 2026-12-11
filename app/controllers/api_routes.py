@@ -5261,6 +5261,11 @@ def salvar_ocorrencia_conduta_mapa():
         conduta_tipo = str(data.get('conduta_tipo') or '').strip().upper()
         setores_origem = data.get('setores_origem') or []
         outros_texto = str(data.get('outros_texto') or '').strip()
+        modo_cancelamento = str(data.get('modo_cancelamento_emprestimo') or 'TOTAL').strip().upper()
+        try:
+            qtd_cancelar_req = max(0, int(data.get('qtd_cancelamento_emprestimo') or 0))
+        except (TypeError, ValueError):
+            qtd_cancelar_req = 0
 
         if not ocorr_ausencia and not ocorr_canc_emp:
             db.rollback()
@@ -5287,7 +5292,6 @@ def salvar_ocorrencia_conduta_mapa():
                 return jsonify({'sucesso': False, 'mensagem': 'Descreva a conduta aplicada.'}), 400
             conduta_detalhe = outros_texto
 
-        # EFETIVAÇÃO DO CANCELAMENTO DE EMPRÉSTIMO (PARTIDA DOBRADA)
         eh_cancelamento_emp = ocorr_canc_emp or ('CANCELAMENTO' in conduta_tipo and 'EMPRESTIMO' in conduta_tipo)
         qtd_remanejamentos_cancelados = 0
         unidades_estornadas = []
@@ -5314,6 +5318,7 @@ def salvar_ocorrencia_conduta_mapa():
             rems_unidade = (
                 db.query(RemanejamentoAssistencial)
                 .filter(RemanejamentoAssistencial.programacao_id == prog_alvo.id)
+                .order_by(RemanejamentoAssistencial.id.asc())
                 .all()
             )
 
@@ -5324,42 +5329,66 @@ def salvar_ocorrencia_conduta_mapa():
                     'mensagem': f'Não há empréstimos ou recebimentos ativos para cancelar em {nome_unidade} neste turno.'
                 }), 400
 
+            total_disponivel = sum(int(r.quantidade or 0) for r in rems_unidade)
+            if modo_cancelamento == 'PARCIAL':
+                if qtd_cancelar_req < 1 or qtd_cancelar_req > total_disponivel:
+                    db.rollback()
+                    return jsonify({
+                        'sucesso': False,
+                        'mensagem': f'Informe uma quantidade entre 1 e {total_disponivel} para cancelar parcialmente.'
+                    }), 400
+                meta_estorno = qtd_cancelar_req
+            else:
+                meta_estorno = total_disponivel
+
             progs_afetadas_ids = {prog_alvo.id}
             contrapartes_nomes = set()
+            restante_para_estornar = meta_estorno
 
             for rem in rems_unidade:
-                qtd_remanejamentos_cancelados += int(rem.quantidade or 1)
+                if restante_para_estornar <= 0:
+                    break
+                qtd_atual = int(rem.quantidade or 0)
+                if qtd_atual <= 0:
+                    continue
+
+                consumo = min(qtd_atual, restante_para_estornar)
+                qtd_remanejamentos_cancelados += consumo
+                restante_para_estornar -= consumo
+
                 if rem.unidade_contraparte:
                     contrapartes_nomes.add(rem.unidade_contraparte)
-                    unidades_estornadas.append(f"{rem.unidade_contraparte} ({rem.quantidade} colab.)")
-                if rem.origem_programacao_id:
-                    progs_afetadas_ids.add(rem.origem_programacao_id)
+                    unidades_estornadas.append(f"{rem.unidade_contraparte} ({consumo} colab.)")
 
-            db.query(RemanejamentoAssistencial).filter(
-                RemanejamentoAssistencial.programacao_id == prog_alvo.id
-            ).delete(synchronize_session=False)
+                espelhos_vinculados = db.query(RemanejamentoAssistencial).filter(
+                    or_(
+                        RemanejamentoAssistencial.origem_programacao_id == rem.programacao_id,
+                        (
+                            (RemanejamentoAssistencial.unidade_contraparte == nome_unidade)
+                            & (RemanejamentoAssistencial.programacao_id != rem.programacao_id)
+                        ),
+                    )
+                ).all()
 
-            db.query(RemanejamentoAssistencial).filter(
-                RemanejamentoAssistencial.origem_programacao_id == prog_alvo.id
-            ).delete(synchronize_session=False)
-
-            if contrapartes_nomes:
-                progs_contra = (
-                    db.query(ProgramacaoAssistencial)
-                    .filter(
-                        ProgramacaoAssistencial.nome_unidade.in_(list(contrapartes_nomes)),
+                for esp in espelhos_vinculados:
+                    prog_esp = db.query(ProgramacaoAssistencial).filter(
+                        ProgramacaoAssistencial.id == esp.programacao_id,
                         ProgramacaoAssistencial.data_programacao == data_prog,
                         ProgramacaoAssistencial.turno == turno,
-                    )
-                    .with_for_update()
-                    .all()
-                )
-                for pc in progs_contra:
-                    progs_afetadas_ids.add(pc.id)
-                    db.query(RemanejamentoAssistencial).filter(
-                        RemanejamentoAssistencial.programacao_id == pc.id,
-                        RemanejamentoAssistencial.unidade_contraparte == nome_unidade,
-                    ).delete(synchronize_session=False)
+                    ).first()
+                    if not prog_esp:
+                        continue
+                    progs_afetadas_ids.add(prog_esp.id)
+                    esp_qtd = int(esp.quantidade or 0)
+                    if esp_qtd <= consumo:
+                        db.delete(esp)
+                    else:
+                        esp.quantidade = esp_qtd - consumo
+
+                if qtd_atual <= consumo:
+                    db.delete(rem)
+                else:
+                    rem.quantidade = qtd_atual - consumo
 
             db.flush()
 
@@ -5368,7 +5397,7 @@ def salvar_ocorrencia_conduta_mapa():
                 if p_rec:
                     _recalcular_saldos_programacao(db, p_rec)
 
-            detalhe_estorno = f"Estorno automático de {qtd_remanejamentos_cancelados} colab. com {', '.join(unidades_estornadas)}"
+            detalhe_estorno = f"Estorno de {qtd_remanejamentos_cancelados} colab. com {', '.join(unidades_estornadas)}"
             conduta_detalhe = f"{conduta_detalhe} • {detalhe_estorno}" if conduta_detalhe else detalhe_estorno
 
         db.execute(text("""
@@ -5407,7 +5436,7 @@ def salvar_ocorrencia_conduta_mapa():
 
         resumo_texto = f"{conduta_label} ({conduta_detalhe})" if conduta_detalhe else conduta_label
         msg_sucesso = (
-            f"Empréstimo cancelado ({qtd_remanejamentos_cancelados} colab. estornado(s)) e ocorrência registrada!"
+            f"Cancelamento registrado ({qtd_remanejamentos_cancelados} colab. estornado(s)) e ocorrência salva!"
             if eh_cancelamento_emp
             else "Ocorrência administrativa e conduta registradas com sucesso!"
         )
