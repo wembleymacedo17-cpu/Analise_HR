@@ -76,6 +76,26 @@ CATALOGO_PERMISSOES = [
         ],
     },
     {
+        "grupo": "Mural & Condutas",
+        "itens": [
+            {
+                "codigo": "mural_mensagens_ver",
+                "nome": "Mural: Visualizar Caixa de Mensagens",
+                "descricao": "Permite acessar a caixa de mensagens e receber notificações direcionadas ao perfil ou Centros de Custo vinculados.",
+            },
+            {
+                "codigo": "mural_mensagens_enviar",
+                "nome": "Mural: Enviar e Responder Mensagens",
+                "descricao": "Permite publicar avisos direcionados a perfis e responder/comentar nos cards do mural.",
+            },
+            {
+                "codigo": "mural_conduta_aplicar",
+                "nome": "Mural: Aplicar Conduta",
+                "descricao": "Permite executar a ação descrita em um card de conduta declarada (ex.: empréstimo/recebimento) direto pelo mural.",
+            },
+        ],
+    },
+    {
         "grupo": "Aprovações & Administração",
         "itens": [
             {

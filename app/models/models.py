@@ -581,3 +581,74 @@ class PerfilPermissao(Base):
     permissao_codigo = Column(String(60), primary_key=True)
 
     perfil = relationship("PerfilAcesso", back_populates="permissoes")
+
+
+class MuralMensagem(Base):
+    __tablename__ = 'mural_mensagens'
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    tipo = Column(String(40), nullable=False, default='AVISO_PERFIL')  # EMPRESTIMO_RECEBIDO | CONDUTA_DECLARADA | AVISO_PERFIL
+    titulo = Column(String(180), nullable=False)
+    conteudo = Column(Text, nullable=False)
+
+    autor_usuario_id = Column(Integer, ForeignKey('usuarios.id'), nullable=True)
+    perfil_destino_id = Column(Integer, ForeignKey('perfis_acesso.id'), nullable=True)
+
+    unidade_origem = Column(String(160), nullable=True)
+    unidade_destino = Column(String(160), nullable=True)
+    data_referencia = Column(Date, nullable=True)
+    turno = Column(String(30), nullable=True)
+
+    payload_acao_json = Column(Text, nullable=True)  # JSON com dados para "Aplicar Conduta" (ex.: qtd, cc_origem, cc_destino)
+    status_acao = Column(String(30), nullable=False, default='PENDENTE')  # PENDENTE | APLICADA | RECUSADA
+    aplicada_por_id = Column(Integer, ForeignKey('usuarios.id'), nullable=True)
+    aplicada_em = Column(DateTime, nullable=True)
+    criado_em = Column(DateTime, nullable=False, default=datetime.utcnow)
+
+    autor = relationship('Usuario', foreign_keys=[autor_usuario_id])
+    perfil_destino = relationship('PerfilAcesso', foreign_keys=[perfil_destino_id])
+    aplicada_por = relationship('Usuario', foreign_keys=[aplicada_por_id])
+    leituras = relationship('MuralMensagemLeitura', back_populates='mensagem', cascade='all, delete-orphan')
+    comentarios = relationship('MuralMensagemComentario', back_populates='mensagem', cascade='all, delete-orphan')
+
+
+class MuralMensagemLeitura(Base):
+    __tablename__ = 'mural_mensagens_leituras'
+    __table_args__ = (
+        UniqueConstraint('mensagem_id', 'usuario_id', name='uq_mural_leitura_msg_usuario'),
+    )
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    mensagem_id = Column(Integer, ForeignKey('mural_mensagens.id', ondelete='CASCADE'), nullable=False)
+    usuario_id = Column(Integer, ForeignKey('usuarios.id', ondelete='CASCADE'), nullable=False)
+    lida_em = Column(DateTime, nullable=False, default=datetime.utcnow)
+
+    mensagem = relationship('MuralMensagem', back_populates='leituras')
+    usuario = relationship('Usuario')
+
+
+class MuralMensagemComentario(Base):
+    __tablename__ = 'mural_mensagens_comentarios'
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    mensagem_id = Column(Integer, ForeignKey('mural_mensagens.id', ondelete='CASCADE'), nullable=False)
+    usuario_id = Column(Integer, ForeignKey('usuarios.id', ondelete='CASCADE'), nullable=False)
+    texto = Column(Text, nullable=False)
+    criado_em = Column(DateTime, nullable=False, default=datetime.utcnow)
+
+    mensagem = relationship('MuralMensagem', back_populates='comentarios')
+    usuario = relationship('Usuario')
+
+class ChatMensagem(Base):
+    __tablename__ = 'chat_mensagens'
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    remetente_id = Column(Integer, ForeignKey('usuarios.id', ondelete='CASCADE'), nullable=False, index=True)
+    destinatario_id = Column(Integer, ForeignKey('usuarios.id', ondelete='CASCADE'), nullable=False, index=True)
+    texto = Column(Text, nullable=False)
+    lida = Column(Boolean, nullable=False, default=False, index=True)
+    criado_em = Column(DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc), index=True)
+
+    remetente = relationship('Usuario', foreign_keys=[remetente_id])
+    destinatario = relationship('Usuario', foreign_keys=[destinatario_id])
+

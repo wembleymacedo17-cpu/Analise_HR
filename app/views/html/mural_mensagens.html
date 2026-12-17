@@ -1,0 +1,437 @@
+<section id="aba-mural-mensagens" class="tab-content">
+    <div class="panel">
+        <div class="panel-header" style="border-bottom: 1px solid #e2e8f0; padding-bottom: 16px; margin-bottom: 18px; flex-wrap: wrap; gap: 12px;">
+            <div>
+                <h2 class="panel-title" style="margin-bottom: 4px;">Caixa de Mensagens &amp; Condutas</h2>
+                <div style="font-size: 0.82rem; color: #64748b;">
+                    Feed operacional de empréstimos, condutas declaradas e avisos direcionados
+                </div>
+            </div>
+
+            <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+                {% if tem_perm('mural_mensagens_enviar') %}
+                <button type="button" class="btn btn-primary" onclick="abrirModalNovaMensagemMural()">
+                    + Nova Mensagem
+                </button>
+                {% endif %}
+                <button type="button" id="btn-mural-atualizar" class="btn btn-outline" onclick="carregarMuralMensagens()">
+                    Atualizar
+                </button>
+            </div>
+        </div>
+
+        <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px; margin-bottom:16px;">
+            <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                <button type="button" class="btn btn-sm btn-primary mural-filtro-btn" data-tipo="TODAS" onclick="definirFiltroTipoMural('TODAS', this)">Todas</button>
+                <button type="button" class="btn btn-sm btn-outline mural-filtro-btn" data-tipo="EMPRESTIMO_RECEBIDO" onclick="definirFiltroTipoMural('EMPRESTIMO_RECEBIDO', this)">Empréstimos</button>
+                <button type="button" class="btn btn-sm btn-outline mural-filtro-btn" data-tipo="CONDUTA_DECLARADA" onclick="definirFiltroTipoMural('CONDUTA_DECLARADA', this)">Condutas</button>
+                <button type="button" class="btn btn-sm btn-outline mural-filtro-btn" data-tipo="AVISO_PERFIL" onclick="definirFiltroTipoMural('AVISO_PERFIL', this)">Avisos</button>
+            </div>
+
+            <label style="display:inline-flex; align-items:center; gap:7px; font-size:0.82rem; font-weight:700; color:#334155; cursor:pointer; background:#f8fafc; border:1px solid #cbd5e1; border-radius:999px; padding:6px 12px;">
+                <input type="checkbox" id="chk-mural-nao-lidas" onchange="carregarMuralMensagens()" style="width:15px; height:15px; accent-color:#1d4ed8;">
+                <span>Apenas não lidas (<strong id="mural-contador-nao-lidas">0</strong>)</span>
+            </label>
+        </div>
+
+        <div id="feed-mural-mensagens" style="display:flex; flex-direction:column; gap:14px;">
+            <div style="text-align:center; padding:32px; color:#64748b;">Carregando mensagens...</div>
+        </div>
+    </div>
+</section>
+
+<div id="modal-nova-msg-mural" class="modal-backdrop" onclick="fecharModalNovaMensagemMural()">
+    <div class="modal-card modal-md" onclick="event.stopPropagation()">
+        <div class="modal-header">
+            <div>
+                <h3>Nova Mensagem no Mural</h3>
+                <div class="modal-info">Direcione um aviso ou conduta para uma pessoa específica</div>
+            </div>
+            <button type="button" class="btn btn-secondary btn-sm" onclick="fecharModalNovaMensagemMural()">Fechar</button>
+        </div>
+
+        <form onsubmit="salvarNovaMensagemMural(event)" class="modal-body-scroll" style="display:flex; flex-direction:column; gap:12px;">
+            <div style="display:grid; grid-template-columns: 1fr 1fr; gap:10px;">
+                <div class="field-group" style="margin:0;">
+                    <label for="mural-nova-tipo">Tipo *</label>
+                    <select id="mural-nova-tipo" class="select-control" onchange="aoMudarTipoNovaMsgMural()">
+                        <option value="AVISO_PERFIL">Aviso Direcionado</option>
+                        <option value="CONDUTA_DECLARADA">Conduta Declarada</option>
+                        <option value="EMPRESTIMO_RECEBIDO">Empréstimo Recebido</option>
+                    </select>
+                </div>
+
+                <div class="field-group" style="margin:0;">
+                    <label for="mural-nova-pessoa">Direcionar para Pessoa</label>
+                    <select id="mural-nova-pessoa" class="select-control">
+                        <option value="">Todos / CC Vinculado</option>
+                    </select>
+                </div>
+            </div>
+
+            <div class="field-group" style="margin:0;">
+                <label for="mural-nova-titulo">Título *</label>
+                <input type="text" id="mural-nova-titulo" class="input-control" placeholder="Ex.: Empréstimo de colaborador necessário" required maxlength="180">
+            </div>
+
+            <div class="field-group" style="margin:0;">
+                <label for="mural-nova-conteudo">Mensagem / Orientação *</label>
+                <textarea id="mural-nova-conteudo" class="textarea-control" style="min-height:90px;" placeholder="Descreva a orientação ou aviso..." required></textarea>
+            </div>
+
+            <div id="mural-box-acao-conduta" style="display:none; background:#f8fafc; border:1px solid #cbd5e1; border-radius:12px; padding:12px;">
+                <div style="font-size:0.78rem; font-weight:800; color:#1e3a8a; margin-bottom:8px;">
+                    Ação automática do botão "Aplicar Conduta" (opcional)
+                </div>
+                <div style="display:grid; grid-template-columns: 1fr 1fr; gap:8px; margin-bottom:8px;">
+                    <div class="field-group" style="margin:0;">
+                        <label for="mural-nova-un-origem">Unidade Origem (Cedente)</label>
+                        <input type="text" id="mural-nova-un-origem" class="input-control" placeholder="Ex.: HB-3º ENF BL A">
+                    </div>
+                    <div class="field-group" style="margin:0;">
+                        <label for="mural-nova-un-destino">Unidade Destino (Recebe)</label>
+                        <input type="text" id="mural-nova-un-destino" class="input-control" placeholder="Ex.: HB-7º UTI GERAL I">
+                    </div>
+                </div>
+                <div style="display:grid; grid-template-columns: 1fr 1fr 1fr; gap:8px;">
+                    <div class="field-group" style="margin:0;">
+                        <label for="mural-nova-qtd">Qtd. Colab.</label>
+                        <input type="number" id="mural-nova-qtd" class="input-control" min="0" value="1">
+                    </div>
+                    <div class="field-group" style="margin:0;">
+                        <label for="mural-nova-data">Data Ref.</label>
+                        <input type="date" id="mural-nova-data" class="input-control">
+                    </div>
+                    <div class="field-group" style="margin:0;">
+                        <label for="mural-nova-turno">Turno</label>
+                        <select id="mural-nova-turno" class="select-control">
+                            <option value="DIURNO">DIURNO</option>
+                            <option value="NOTURNO">NOTURNO</option>
+                        </select>
+                    </div>
+                </div>
+            </div>
+
+            <div class="modal-actions">
+                <button type="button" class="btn btn-secondary" onclick="fecharModalNovaMensagemMural()">Cancelar</button>
+                <button type="submit" id="btn-salvar-msg-mural" class="btn btn-success">Publicar no Mural</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<script>
+    let _filtroTipoMuralAtivo = "TODAS";
+    let _destinatariosMuralCache = [];
+    let _timerPollingMural = null;
+
+    function _escHtmlMural(texto) {
+        return String(texto ?? "")
+            .replace(/&/g, "&amp;")
+            .replace(/</g, "&lt;")
+            .replace(/>/g, "&gt;")
+            .replace(/"/g, "&quot;")
+            .replace(/'/g, "&#39;");
+    }
+
+    function _podeEnviarMural() {
+        return Array.isArray(window.PERMISSOES_USUARIO)
+            ? window.PERMISSOES_USUARIO.includes("mural_mensagens_enviar")
+            : (typeof temPermissaoUI === "function" ? temPermissaoUI("mural_mensagens_enviar") : true);
+    }
+
+    function _atualizarBadgesMural(qtd) {
+        const num = Number(qtd || 0);
+        const lbl = document.getElementById("mural-contador-nao-lidas");
+        if (lbl) lbl.innerText = num;
+
+        ["badge-nav-mural"].forEach(id => {
+            const el = document.getElementById(id);
+            if (!el) return;
+            if (num > 0) {
+                el.innerText = num > 99 ? "99+" : String(num);
+                el.style.display = "inline-block";
+            } else {
+                el.style.display = "none";
+            }
+        });
+    }
+
+    function definirFiltroTipoMural(tipo, btnEl) {
+        _filtroTipoMuralAtivo = tipo;
+        document.querySelectorAll(".mural-filtro-btn").forEach(b => {
+            b.className = b === btnEl ? "btn btn-sm btn-primary mural-filtro-btn" : "btn btn-sm btn-outline mural-filtro-btn";
+        });
+        carregarMuralMensagens();
+    }
+
+    async function carregarMuralMensagens(silencioso = false) {
+        const container = document.getElementById("feed-mural-mensagens");
+        const btn = document.getElementById("btn-mural-atualizar");
+        const naoLidas = document.getElementById("chk-mural-nao-lidas")?.checked ? "1" : "0";
+
+        if (!silencioso && btn) {
+            btn.disabled = true;
+            btn.innerText = "Atualizando...";
+        }
+
+        try {
+            const url = `/api/mural/mensagens?tipo=${encodeURIComponent(_filtroTipoMuralAtivo)}&nao_lidas=${naoLidas}`;
+            const res = await fetch(url, { cache: "no-store" });
+            if (!res.ok) {
+                if (!silencioso && container) {
+                    container.innerHTML = `<div style="text-align:center; padding:24px; color:#dc2626;">Erro HTTP ${res.status} ao carregar mural.</div>`;
+                }
+                return;
+            }
+            const d = await res.json();
+            if (!d.sucesso) {
+                if (!silencioso && container) {
+                    container.innerHTML = `<div style="text-align:center; padding:24px; color:#dc2626;">${_escHtmlMural(d.mensagem)}</div>`;
+                }
+                return;
+            }
+
+            _atualizarBadgesMural(d.nao_lidas || 0);
+            if (!container) return;
+
+            const lista = d.mensagens || [];
+            if (!lista.length) {
+                container.innerHTML = '<div style="text-align:center; padding:36px; color:#64748b; background:#f8fafc; border:1px dashed #cbd5e1; border-radius:14px;">Nenhuma mensagem encontrada para este filtro.</div>';
+                return;
+            }
+
+            container.innerHTML = lista.map(m => {
+                const isNaoLida = !m.lida;
+                let tipoBadge = '<span class="status-pill pill-gestor-badge">Aviso</span>';
+                let borderColor = "#e2e8f0";
+                if (m.tipo === "EMPRESTIMO_RECEBIDO") {
+                    tipoBadge = '<span class="status-pill pill-utilizado">Empréstimo Recebido</span>';
+                    borderColor = "#93c5fd";
+                } else if (m.tipo === "CONDUTA_DECLARADA") {
+                    tipoBadge = m.status_acao === "APLICADA"
+                        ? '<span class="status-pill pill-analisada">Conduta Aplicada</span>'
+                        : '<span class="status-pill pill-pendente">Conduta Declarada</span>';
+                    borderColor = m.status_acao === "APLICADA" ? "#86efac" : "#fcd34d";
+                }
+
+                const contextoPartes = [];
+                if (m.unidade_origem) contextoPartes.push(`Origem: <strong>${_escHtmlMural(m.unidade_origem)}</strong>`);
+                if (m.unidade_destino) contextoPartes.push(`Destino: <strong>${_escHtmlMural(m.unidade_destino)}</strong>`);
+                if (m.data_referencia_br) contextoPartes.push(`${_escHtmlMural(m.data_referencia_br)}${m.turno ? ` (${_escHtmlMural(m.turno)})` : ""}`);
+
+                const contextoHtml = contextoPartes.length
+                    ? `<div style="display:flex; flex-wrap:wrap; gap:10px; font-size:0.77rem; color:#334155; background:#f8fafc; border:1px solid #e2e8f0; border-radius:10px; padding:7px 10px; margin-top:8px;">${contextoPartes.join(" • ")}</div>`
+                    : "";
+
+                const statusAplicadaHtml = m.status_acao === "APLICADA"
+                    ? `<div style="font-size:0.76rem; font-weight:700; color:#047857; margin-top:8px;">✓ Conduta aplicada${m.aplicada_por_nome ? ` por ${_escHtmlMural(m.aplicada_por_nome)}` : ""}${m.aplicada_em ? ` em ${_escHtmlMural(m.aplicada_em)}` : ""}</div>`
+                    : "";
+
+                const comentariosHtml = (m.comentarios || []).map(c => `
+                    <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:10px; padding:7px 10px; font-size:0.8rem;">
+                        <div style="display:flex; justify-content:space-between; gap:8px; margin-bottom:2px;">
+                            <strong style="color:#0f172a; font-size:0.76rem;">${_escHtmlMural(c.autor_nome)}</strong>
+                            <span style="color:#64748b; font-size:0.71rem;">${_escHtmlMural(c.criado_em)}</span>
+                        </div>
+                        <div style="color:#334155; line-height:1.4;">${_escHtmlMural(c.texto)}</div>
+                    </div>
+                `).join("");
+
+                const formComentarioHtml = _podeEnviarMural()
+                    ? `
+                        <form onsubmit="enviarComentarioMural(event, ${m.id})" style="display:flex; gap:8px; margin-top:8px;">
+                            <input type="text" id="input-coment-mural-${m.id}" class="input-control" style="flex:1; min-height:36px; font-size:0.81rem;" placeholder="Escreva uma resposta rápida...">
+                            <button type="submit" class="btn btn-outline btn-sm">Enviar</button>
+                        </form>
+                    `
+                    : "";
+
+                return `
+                    <article style="background:#ffffff; border:1.5px solid ${borderColor}; border-left-width:${isNaoLida ? "5px" : "1.5px"}; border-radius:16px; padding:16px 18px;">
+                        <div style="display:flex; align-items:flex-start; justify-content:space-between; flex-wrap:wrap; gap:8px; margin-bottom:6px;">
+                            <div>
+                                <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                                    <strong style="font-size:0.96rem; color:#0f172a;">${_escHtmlMural(m.titulo)}</strong>
+                                    ${tipoBadge}
+                                    ${isNaoLida ? '<span style="font-size:0.68rem; font-weight:800; color:#1d4ed8; background:#dbeafe; padding:2px 7px; border-radius:999px;">NOVA</span>' : ""}
+                                </div>
+                                <div style="font-size:0.76rem; color:#64748b; margin-top:2px;">
+                                    Por <strong>${_escHtmlMural(m.autor_nome)}</strong> • Para: <strong>${_escHtmlMural(m.perfil_destino_nome)}</strong> • ${_escHtmlMural(m.criado_em)}
+                                </div>
+                            </div>
+
+                            <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                                ${m.pode_aplicar_conduta ? `<button type="button" class="btn btn-success btn-sm" onclick="aplicarCondutaMural(${m.id}, '${_escHtmlMural(m.titulo)}')">Aplicar Conduta</button>` : ""}
+                                ${isNaoLida ? `<button type="button" class="btn btn-outline btn-sm" onclick="marcarMensagemMuralLida(${m.id})">Marcar como lida</button>` : ""}
+                            </div>
+                        </div>
+
+                        <div style="font-size:0.86rem; color:#1e293b; line-height:1.5; white-space:pre-line;">${_escHtmlMural(m.conteudo)}</div>
+                        ${contextoHtml}
+                        ${statusAplicadaHtml}
+
+                        <div style="margin-top:12px; padding-top:10px; border-top:1px solid #f1f5f9; display:flex; flex-direction:column; gap:6px;">
+                            ${comentariosHtml}
+                            ${formComentarioHtml}
+                        </div>
+                    </article>
+                `;
+            }).join("");
+        } finally {
+            if (!silencioso && btn) {
+                btn.disabled = false;
+                btn.innerText = "Atualizar";
+            }
+        }
+    }
+
+    async function marcarMensagemMuralLida(msgId) {
+        const res = await fetch(`/api/mural/mensagens/${msgId}/ler`, { method: "POST" });
+        const d = await res.json();
+        if (d.sucesso) {
+            carregarMuralMensagens(true);
+        } else {
+            mostrarToast(d.mensagem || "Erro ao marcar como lida.", true);
+        }
+    }
+
+    async function enviarComentarioMural(e, msgId) {
+        e.preventDefault();
+        const inp = document.getElementById(`input-coment-mural-${msgId}`);
+        const texto = (inp?.value || "").trim();
+        if (!texto) return;
+
+        const res = await fetch(`/api/mural/mensagens/${msgId}/comentar`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ texto }),
+        });
+        const d = await res.json();
+        mostrarToast(d.mensagem, !d.sucesso);
+        if (d.sucesso) {
+            if (inp) inp.value = "";
+            carregarMuralMensagens(true);
+        }
+    }
+
+    function aplicarCondutaMural(msgId, titulo) {
+        abrirModalConfirmacao({
+            titulo: "Aplicar Conduta",
+            mensagem: `Deseja executar a ação descrita em <strong>${titulo}</strong> agora?`,
+            textoBotao: "Sim, Aplicar Conduta",
+            onConfirm: async () => {
+                const res = await fetch(`/api/mural/mensagens/${msgId}/aplicar-conduta`, { method: "POST" });
+                const d = await res.json();
+                mostrarToast(d.mensagem, !d.sucesso);
+                if (d.sucesso) {
+                    carregarMuralMensagens();
+                }
+            }
+        });
+    }
+
+    async function abrirModalNovaMensagemMural() {
+        document.getElementById("mural-nova-titulo").value = "";
+        document.getElementById("mural-nova-conteudo").value = "";
+        document.getElementById("mural-nova-tipo").value = "AVISO_PERFIL";
+        aoMudarTipoNovaMsgMural();
+
+        if (!_destinatariosMuralCache.length) {
+            try {
+                const res = await fetch("/api/mural/destinatarios", { cache: "no-store" });
+                const d = await res.json();
+                if (d.sucesso) _destinatariosMuralCache = d.destinatarios || [];
+            } catch (_) {}
+        }
+
+        const sel = document.getElementById("mural-nova-pessoa");
+        if (sel) {
+            sel.innerHTML = '<option value="">Todos / CC Vinculado</option>' +
+                _destinatariosMuralCache.map(u => {
+                    const val = u.perfil_id ? `${u.perfil_id}` : "";
+                    return `<option value="${val}" data-usuario-id="${u.usuario_id}">${_escHtmlMural(u.label)}</option>`;
+                }).join("");
+        }
+
+        document.getElementById("modal-nova-msg-mural").style.display = "flex";
+    }
+
+    function fecharModalNovaMensagemMural() {
+        document.getElementById("modal-nova-msg-mural").style.display = "none";
+    }
+
+    function aoMudarTipoNovaMsgMural() {
+        const tipo = document.getElementById("mural-nova-tipo")?.value;
+        const box = document.getElementById("mural-box-acao-conduta");
+        if (box) box.style.display = tipo === "CONDUTA_DECLARADA" ? "block" : "none";
+    }
+
+    async function salvarNovaMensagemMural(e) {
+        e.preventDefault();
+        const tipo = document.getElementById("mural-nova-tipo").value;
+        const selPessoa = document.getElementById("mural-nova-pessoa");
+        const optSel = selPessoa?.options?.[selPessoa.selectedIndex];
+        const perfil_destino_id = selPessoa?.value || null;
+        const destinatario_nome = optSel && selPessoa?.value ? optSel.text : "";
+        const titulo = document.getElementById("mural-nova-titulo").value.trim();
+        const conteudoBase = document.getElementById("mural-nova-conteudo").value.trim();
+        const conteudo = destinatario_nome
+            ? `Para: ${destinatario_nome}\n\n${conteudoBase}`
+            : conteudoBase;
+
+        const payload = { tipo, perfil_destino_id, titulo, conteudo };
+
+        if (tipo === "CONDUTA_DECLARADA") {
+            const unOrig = document.getElementById("mural-nova-un-origem").value.trim();
+            const unDest = document.getElementById("mural-nova-un-destino").value.trim();
+            const qtd = parseInt(document.getElementById("mural-nova-qtd").value || "0", 10);
+            const dataRef = document.getElementById("mural-nova-data").value || "";
+            const turno = document.getElementById("mural-nova-turno").value || "DIURNO";
+
+            payload.unidade_origem = unOrig || null;
+            payload.unidade_destino = unDest || null;
+            payload.data_referencia = dataRef || null;
+            payload.turno = turno;
+
+            if (unOrig && unDest && qtd > 0) {
+                payload.payload_acao = {
+                    acao: "EMPRESTIMO",
+                    quantidade: qtd,
+                    unidade_origem: unOrig,
+                    unidade_destino: unDest,
+                };
+            }
+        }
+
+        const btn = document.getElementById("btn-salvar-msg-mural");
+        btn.disabled = true;
+        btn.innerText = "Publicando...";
+        try {
+            const res = await fetch("/api/mural/mensagens", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(payload),
+            });
+            const d = await res.json();
+            mostrarToast(d.mensagem, !d.sucesso);
+            if (d.sucesso) {
+                fecharModalNovaMensagemMural();
+                carregarMuralMensagens();
+            }
+        } finally {
+            btn.disabled = false;
+            btn.innerText = "Publicar no Mural";
+        }
+    }
+
+    document.addEventListener("DOMContentLoaded", () => {
+        if (_timerPollingMural) clearInterval(_timerPollingMural);
+        _timerPollingMural = setInterval(() => {
+            const aba = document.getElementById("aba-mural-mensagens");
+            if (aba && aba.classList.contains("active")) {
+                carregarMuralMensagens(true);
+            }
+        }, 15000);
+    });
+</script>

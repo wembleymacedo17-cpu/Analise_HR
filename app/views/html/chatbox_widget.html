@@ -1,0 +1,781 @@
+<style>
+    .chat-fab-btn {
+        position: fixed;
+        right: 22px;
+        bottom: 22px;
+        width: 56px;
+        height: 56px;
+        border-radius: 50%;
+        border: none;
+        background: linear-gradient(135deg, #1e3a8a 0%, #2563eb 100%);
+        color: #ffffff;
+        box-shadow: 0 10px 26px rgba(30, 58, 138, 0.38);
+        cursor: pointer;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        z-index: 9500;
+        transition: transform 0.16s ease, box-shadow 0.16s ease;
+    }
+    .chat-fab-btn:hover { transform: translateY(-2px) scale(1.04); }
+    .chat-fab-btn:active { transform: scale(0.96); }
+    .chat-fab-badge {
+        position: absolute;
+        top: -3px;
+        right: -3px;
+        min-width: 21px;
+        height: 21px;
+        padding: 0 6px;
+        border-radius: 999px;
+        background: #ef4444;
+        color: #ffffff;
+        font-size: 0.7rem;
+        font-weight: 800;
+        display: none;
+        align-items: center;
+        justify-content: center;
+        border: 2px solid #ffffff;
+        font-variant-numeric: tabular-nums;
+    }
+
+    .chatbox-panel {
+        position: fixed;
+        right: 22px;
+        bottom: 88px;
+        width: 372px;
+        max-width: calc(100vw - 24px);
+        height: 540px;
+        max-height: calc(100dvh - 112px);
+        background: #ffffff;
+        border: 1px solid #cbd5e1;
+        border-radius: 18px;
+        box-shadow: 0 22px 48px rgba(15, 23, 42, 0.24);
+        display: none;
+        flex-direction: column;
+        overflow: hidden;
+        z-index: 9500;
+    }
+    .chatbox-panel.open { display: flex; }
+
+    .chatbox-header {
+        background: #0f172a;
+        color: #ffffff;
+        padding: 12px 14px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        flex-shrink: 0;
+    }
+    .chatbox-header-left {
+        display: flex;
+        align-items: center;
+        gap: 9px;
+        min-width: 0;
+        flex: 1;
+    }
+    .chatbox-header-title {
+        font-size: 0.9rem;
+        font-weight: 800;
+        line-height: 1.2;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+    .chatbox-header-sub {
+        font-size: 0.7rem;
+        color: #cbd5e1;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        margin-top: 1px;
+    }
+    .chatbox-header-actions {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        flex-shrink: 0;
+    }
+    .chatbox-contatos-btn {
+        border: 1px solid rgba(255, 255, 255, 0.22);
+        background: rgba(255, 255, 255, 0.12);
+        color: #ffffff;
+        height: 30px;
+        padding: 0 10px;
+        border-radius: 999px;
+        cursor: pointer;
+        font-size: 0.72rem;
+        font-weight: 700;
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        transition: background 0.15s ease;
+    }
+    .chatbox-contatos-btn:hover { background: rgba(255, 255, 255, 0.24); }
+    .chatbox-icon-btn {
+        border: none;
+        background: rgba(255, 255, 255, 0.14);
+        color: #ffffff;
+        width: 30px;
+        height: 30px;
+        border-radius: 9px;
+        cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+        transition: background 0.15s ease;
+    }
+    .chatbox-icon-btn:hover { background: rgba(255, 255, 255, 0.25); }
+
+    .chatbox-search-bar {
+        padding: 9px 12px;
+        background: #f8fafc;
+        border-bottom: 1px solid #e2e8f0;
+        flex-shrink: 0;
+    }
+    .chatbox-search-input {
+        width: 100%;
+        height: 36px;
+        padding: 0 12px;
+        border: 1px solid #cbd5e1;
+        border-radius: 999px;
+        background: #ffffff;
+        font-size: 0.81rem;
+        color: #0f172a;
+        outline: none;
+        box-sizing: border-box;
+    }
+    .chatbox-search-input:focus {
+        border-color: #2563eb;
+        box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.14);
+    }
+
+    .chatbox-body {
+        flex: 1;
+        overflow-y: auto;
+        background: #f8fafc;
+        padding: 8px;
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+    }
+    .chatbox-body.is-conversa {
+        background: #f1f5f9;
+        padding: 12px 10px;
+        gap: 8px;
+    }
+
+    .chatbox-avatar-circle {
+        width: 40px;
+        height: 40px;
+        border-radius: 50%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        color: #ffffff;
+        font-weight: 800;
+        font-size: 0.8rem;
+        flex-shrink: 0;
+        user-select: none;
+    }
+
+    .chatbox-user-item {
+        width: 100%;
+        border: 1px solid transparent;
+        background: #ffffff;
+        border-radius: 12px;
+        padding: 9px 10px;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        text-align: left;
+        cursor: pointer;
+        transition: background 0.14s ease, border-color 0.14s ease;
+    }
+    .chatbox-user-item:hover { background: #eff6ff; border-color: #bfdbfe; }
+    .chatbox-user-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .chatbox-user-name { font-size: 0.83rem; font-weight: 800; color: #0f172a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .chatbox-user-hora { font-size: 0.68rem; color: #64748b; font-weight: 600; flex-shrink: 0; font-variant-numeric: tabular-nums; }
+    .chatbox-user-bottom { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 2px; }
+    .chatbox-user-meta { font-size: 0.74rem; color: #64748b; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 1; }
+    .chatbox-user-meta.is-unread { color: #0f172a; font-weight: 700; }
+    .chatbox-unread-pill {
+        min-width: 19px;
+        height: 19px;
+        padding: 0 5px;
+        border-radius: 999px;
+        background: #2563eb;
+        color: #ffffff;
+        font-size: 0.67rem;
+        font-weight: 800;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+    }
+
+    .chatbox-bubble {
+        max-width: 82%;
+        padding: 8px 12px;
+        border-radius: 14px;
+        font-size: 0.82rem;
+        line-height: 1.42;
+        word-break: break-word;
+        box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06);
+    }
+    .chatbox-bubble.minha {
+        align-self: flex-end;
+        background: #1d4ed8;
+        color: #ffffff;
+        border-bottom-right-radius: 4px;
+    }
+    .chatbox-bubble.minha.is-pending { opacity: 0.78; }
+    .chatbox-bubble.minha.is-error {
+        background: #b91c1c;
+        cursor: pointer;
+    }
+    .chatbox-bubble.deles {
+        align-self: flex-start;
+        background: #ffffff;
+        color: #0f172a;
+        border: 1px solid #e2e8f0;
+        border-bottom-left-radius: 4px;
+    }
+
+    .chatbox-card-notificacao {
+        align-self: flex-start;
+        width: 92%;
+        background: #ffffff;
+        border: 1.5px solid #93c5fd;
+        border-left: 4px solid #2563eb;
+        border-radius: 12px;
+        padding: 10px 12px;
+        font-size: 0.8rem;
+        color: #0f172a;
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+    }
+    .chatbox-card-notificacao.aplicada { border-color: #86efac; border-left-color: #16a34a; background: #f0fdf4; }
+    .chatbox-card-title { font-weight: 800; color: #1e3a8a; font-size: 0.8rem; }
+    .chatbox-card-notificacao.aplicada .chatbox-card-title { color: #065f46; }
+    .chatbox-card-desc { color: #334155; line-height: 1.4; }
+    .chatbox-bubble-time { display: block; font-size: 0.65rem; opacity: 0.78; margin-top: 3px; text-align: right; font-variant-numeric: tabular-nums; }
+
+    .chatbox-footer {
+        padding: 9px 10px;
+        border-top: 1px solid #e2e8f0;
+        background: #ffffff;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        flex-shrink: 0;
+    }
+    .chatbox-msg-input {
+        flex: 1;
+        height: 38px;
+        padding: 0 13px;
+        border: 1px solid #cbd5e1;
+        border-radius: 999px;
+        background: #f8fafc;
+        font-size: 0.82rem;
+        color: #0f172a;
+        outline: none;
+    }
+    .chatbox-msg-input:focus { border-color: #2563eb; background: #ffffff; }
+    .chatbox-send-btn {
+        width: 38px;
+        height: 38px;
+        border-radius: 50%;
+        border: none;
+        background: #1d4ed8;
+        color: #ffffff;
+        cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+    }
+    .chatbox-send-btn:hover { background: #1e40af; }
+
+    .chatbox-empty {
+        text-align: center;
+        padding: 32px 18px;
+        color: #64748b;
+        font-size: 0.8rem;
+        line-height: 1.5;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 10px;
+    }
+
+    #banner-notificacao-he-respondida,
+    #badge-nav-prog-pai,
+    #badge-nav-prog-consultar,
+    #badge-btn-consultar-inline {
+        display: none !important;
+    }
+</style>
+
+<button type="button" id="chat-fab-btn" class="chat-fab-btn" onclick="toggleChatboxWidget()" title="Abrir Chat e Avisos" aria-label="Abrir Chat e Avisos">
+    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"></path>
+    </svg>
+    <span id="chat-fab-badge" class="chat-fab-badge">0</span>
+</button>
+
+<div id="chatbox-panel" class="chatbox-panel" role="dialog" aria-label="Chat e Avisos">
+    <div class="chatbox-header">
+        <div class="chatbox-header-left">
+            <button type="button" id="chatbox-btn-voltar" class="chatbox-icon-btn" style="display:none;" onclick="voltarTelaChatbox()" title="Voltar" aria-label="Voltar">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"></polyline></svg>
+            </button>
+            <div id="chatbox-header-avatar" class="chatbox-avatar-circle" style="display:none; width:34px; height:34px; font-size:0.74rem;">--</div>
+            <div style="min-width:0;">
+                <div class="chatbox-header-title" id="chatbox-header-title">Conversas</div>
+                <div class="chatbox-header-sub" id="chatbox-header-sub">Mensagens e avisos</div>
+            </div>
+        </div>
+        <div class="chatbox-header-actions">
+            <button type="button" id="chatbox-btn-contatos" class="chatbox-contatos-btn" onclick="abrirContatosChatbox()" title="Ver todos os contatos">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M23 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path></svg>
+                <span>Contatos</span>
+            </button>
+            <button type="button" class="chatbox-icon-btn" onclick="toggleChatboxWidget(false)" title="Fechar" aria-label="Fechar">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+            </button>
+        </div>
+    </div>
+
+    <div id="chatbox-search-bar" class="chatbox-search-bar">
+        <input
+            type="text"
+            id="chatbox-busca-input"
+            class="chatbox-search-input"
+            placeholder="Buscar conversa..."
+            oninput="renderizarTelaListaChatbox()"
+            autocomplete="off"
+        >
+    </div>
+
+    <div id="chatbox-body" class="chatbox-body"></div>
+
+    <form id="chatbox-footer" class="chatbox-footer" style="display:none;" onsubmit="enviarMensagemChatbox(event)">
+        <input
+            type="text"
+            id="chatbox-msg-input"
+            class="chatbox-msg-input"
+            placeholder="Digite uma mensagem..."
+            autocomplete="off"
+        >
+        <button type="submit" class="chatbox-send-btn" title="Enviar mensagem" aria-label="Enviar">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
+                <line x1="22" y1="2" x2="11" y2="13"></line>
+                <polygon points="22 2 15 22 11 13 2 9 22 2"></polygon>
+            </svg>
+        </button>
+    </form>
+</div>
+
+<script>
+    const PREFIXO_CARD_CHAT = "__CARD_JSON__:";
+    const CORES_AVATAR_CHAT = ["#1d4ed8", "#059669", "#7c3aed", "#d97706", "#0891b2", "#be123c", "#334155"];
+
+    // Telas: 'CONVERSAS' | 'CONTATOS' | 'CHAT'
+    let _chatTelaAtual = "CONVERSAS";
+    let _chatboxAberto = false;
+    let _chatboxConversasCache = [];
+    let _chatboxPessoaAtiva = null;
+    let _chatboxTimerPolling = null;
+    let _chatboxHashConversas = "";
+    let _chatboxHashMensagens = "";
+    let _chatboxReqConversas = false;
+    let _chatboxReqMensagens = false;
+    let _chatMensagensPendentes = []; // Fila local para envio otimista e reenvio
+
+    function _escChat(t) {
+        return String(t ?? "")
+            .replace(/&/g, "&amp;")
+            .replace(/</g, "&lt;")
+            .replace(/>/g, "&gt;")
+            .replace(/"/g, "&quot;")
+            .replace(/'/g, "&#39;");
+    }
+
+    function _normChat(t) {
+        return String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+    }
+
+    function _iniciaisAvatar(nome) {
+        const p = String(nome || "U").trim().split(/\s+/).filter(Boolean);
+        return (p.length >= 2 ? p[0][0] + p[1][0] : (p[0] || "U").slice(0, 2)).toUpperCase();
+    }
+
+    function _corAvatar(id) {
+        return CORES_AVATAR_CHAT[Math.abs(Number(id || 0)) % CORES_AVATAR_CHAT.length];
+    }
+
+    function _atualizarBadgeFabChat(qtd) {
+        const badge = document.getElementById("chat-fab-badge");
+        if (!badge) return;
+        const n = Number(qtd || 0);
+        if (n > 0) {
+            badge.innerText = n > 99 ? "99+" : String(n);
+            badge.style.display = "inline-flex";
+        } else {
+            badge.style.display = "none";
+        }
+    }
+
+    function _agendarPollingChat() {
+        if (_chatboxTimerPolling) clearTimeout(_chatboxTimerPolling);
+        const intervaloMs = _chatboxAberto ? 4000 : 15000;
+        _chatboxTimerPolling = setTimeout(async () => {
+            if (!document.hidden) {
+                if (_chatboxAberto && _chatTelaAtual === "CHAT" && _chatboxPessoaAtiva) {
+                    await carregarMensagensChatbox(_chatboxPessoaAtiva.usuario_id, true);
+                } else {
+                    await carregarConversasChatbox(true);
+                }
+            }
+            _agendarPollingChat();
+        }, intervaloMs);
+    }
+
+    function toggleChatboxWidget(forcarEstado = null) {
+        const panel = document.getElementById("chatbox-panel");
+        if (!panel) return;
+        _chatboxAberto = forcarEstado !== null ? Boolean(forcarEstado) : !_chatboxAberto;
+        panel.classList.toggle("open", _chatboxAberto);
+
+        if (_chatboxAberto) {
+            if (_chatTelaAtual === "CHAT" && _chatboxPessoaAtiva) {
+                carregarMensagensChatbox(_chatboxPessoaAtiva.usuario_id, true);
+            } else {
+                renderizarTelaListaChatbox();
+                carregarConversasChatbox(true);
+            }
+        }
+        _agendarPollingChat();
+    }
+
+    function abrirContatosChatbox() {
+        _chatTelaAtual = "CONTATOS";
+        _chatboxPessoaAtiva = null;
+        document.getElementById("chatbox-btn-voltar").style.display = "inline-flex";
+        document.getElementById("chatbox-btn-contatos").style.display = "none";
+        document.getElementById("chatbox-header-avatar").style.display = "none";
+        document.getElementById("chatbox-search-bar").style.display = "block";
+        document.getElementById("chatbox-footer").style.display = "none";
+        document.getElementById("chatbox-header-title").innerText = "Contatos";
+        document.getElementById("chatbox-header-sub").innerText = "Escolha alguém para conversar";
+        const inp = document.getElementById("chatbox-busca-input");
+        if (inp) { inp.value = ""; inp.placeholder = "Buscar contato por nome, crachá ou perfil..."; }
+        renderizarTelaListaChatbox();
+        if (!_chatboxConversasCache.length) carregarConversasChatbox(false);
+    }
+
+    function voltarTelaChatbox() {
+        _chatTelaAtual = "CONVERSAS";
+        _chatboxPessoaAtiva = null;
+        _chatboxHashMensagens = "";
+        document.getElementById("chatbox-btn-voltar").style.display = "none";
+        document.getElementById("chatbox-btn-contatos").style.display = "inline-flex";
+        document.getElementById("chatbox-header-avatar").style.display = "none";
+        document.getElementById("chatbox-search-bar").style.display = "block";
+        document.getElementById("chatbox-footer").style.display = "none";
+        document.getElementById("chatbox-header-title").innerText = "Conversas";
+        document.getElementById("chatbox-header-sub").innerText = "Mensagens e avisos";
+        const inp = document.getElementById("chatbox-busca-input");
+        if (inp) { inp.value = ""; inp.placeholder = "Buscar conversa..."; }
+        renderizarTelaListaChatbox();
+        carregarConversasChatbox(true);
+    }
+
+    async function carregarConversasChatbox(silencioso = true) {
+        if (_chatboxReqConversas) return;
+        _chatboxReqConversas = true;
+
+        const body = document.getElementById("chatbox-body");
+        if (!silencioso && _chatboxAberto && _chatTelaAtual !== "CHAT" && body) {
+            body.innerHTML = '<div class="chatbox-empty">Carregando...</div>';
+        }
+
+        try {
+            const res = await fetch("/api/chat/conversas", { cache: "no-store" });
+            if (!res.ok) return;
+            const d = await res.json();
+            if (!d.sucesso) return;
+
+            const lista = d.conversas || [];
+            const novoHash = JSON.stringify({ t: d.total_nao_lidas || 0, l: lista });
+            _atualizarBadgeFabChat(d.total_nao_lidas || 0);
+
+            if (novoHash === _chatboxHashConversas && _chatboxConversasCache.length) return;
+            _chatboxHashConversas = novoHash;
+            _chatboxConversasCache = lista;
+
+            if (_chatboxAberto && _chatTelaAtual !== "CHAT") {
+                renderizarTelaListaChatbox();
+            }
+        } catch (_) {
+        } finally {
+            _chatboxReqConversas = false;
+        }
+    }
+
+    function renderizarTelaListaChatbox() {
+        const body = document.getElementById("chatbox-body");
+        if (!body || _chatTelaAtual === "CHAT") return;
+
+        body.classList.remove("is-conversa");
+        const termo = _normChat(document.getElementById("chatbox-busca-input")?.value || "");
+
+        // Na tela inicial (CONVERSAS), mostra APENAS conversas que já aconteceram ou têm não lidas
+        const base = _chatTelaAtual === "CONTATOS"
+            ? _chatboxConversasCache
+            : _chatboxConversasCache.filter(c => Boolean(c.ultima_msg) || Number(c.nao_lidas || 0) > 0);
+
+        const lista = termo
+            ? base.filter(c => _normChat(`${c.nome} ${c.cracha} ${c.perfil_nome}`).includes(termo))
+            : base;
+
+        if (!lista.length) {
+            if (_chatTelaAtual === "CONVERSAS" && !termo) {
+                body.innerHTML = `
+                    <div class="chatbox-empty">
+                        <span>Nenhuma conversa iniciada ainda.</span>
+                        <button type="button" class="btn btn-primary btn-sm" onclick="abrirContatosChatbox()">Iniciar conversa (Contatos)</button>
+                    </div>
+                `;
+            } else {
+                body.innerHTML = `<div class="chatbox-empty">Nenhum resultado encontrado.</div>`;
+            }
+            return;
+        }
+
+        body.innerHTML = lista.map(c => {
+            const temNaoLida = Number(c.nao_lidas || 0) > 0;
+            const previa = _chatTelaAtual === "CONTATOS"
+                ? `${c.cracha} • ${c.perfil_nome}`
+                : (c.ultima_msg ? `${c.ultima_minha ? "Você: " : ""}${c.ultima_msg}` : `${c.cracha} • ${c.perfil_nome}`);
+
+            return `
+                <button type="button" class="chatbox-user-item" onclick="abrirConversaChatbox(${c.usuario_id})">
+                    <div class="chatbox-avatar-circle" style="background:${_corAvatar(c.usuario_id)};">${_escChat(_iniciaisAvatar(c.nome))}</div>
+                    <div style="min-width:0; flex:1;">
+                        <div class="chatbox-user-top">
+                            <span class="chatbox-user-name">${_escChat(c.nome)}</span>
+                            ${(_chatTelaAtual === "CONVERSAS" && c.ultima_hora) ? `<span class="chatbox-user-hora">${_escChat(c.ultima_hora)}</span>` : ""}
+                        </div>
+                        <div class="chatbox-user-bottom">
+                            <span class="chatbox-user-meta ${temNaoLida ? "is-unread" : ""}">${_escChat(previa)}</span>
+                            ${temNaoLida ? `<span class="chatbox-unread-pill">${c.nao_lidas > 99 ? "99+" : c.nao_lidas}</span>` : ""}
+                        </div>
+                    </div>
+                </button>
+            `;
+        }).join("");
+    }
+
+    function abrirConversaChatbox(usuarioId) {
+        const p = _chatboxConversasCache.find(c => c.usuario_id === usuarioId);
+        if (!p) return;
+
+        _chatTelaAtual = "CHAT";
+        _chatboxPessoaAtiva = p;
+        _chatboxHashMensagens = "";
+
+        document.getElementById("chatbox-btn-voltar").style.display = "inline-flex";
+        document.getElementById("chatbox-btn-contatos").style.display = "none";
+        document.getElementById("chatbox-search-bar").style.display = "none";
+        document.getElementById("chatbox-footer").style.display = "flex";
+
+        const av = document.getElementById("chatbox-header-avatar");
+        av.style.display = "flex";
+        av.style.background = _corAvatar(p.usuario_id);
+        av.innerText = _iniciaisAvatar(p.nome);
+
+        document.getElementById("chatbox-header-title").innerText = p.nome;
+        document.getElementById("chatbox-header-sub").innerText = `${p.cracha} • ${p.perfil_nome}`;
+
+        const body = document.getElementById("chatbox-body");
+        if (body) {
+            body.classList.add("is-conversa");
+            body.innerHTML = '<div class="chatbox-empty">Carregando mensagens...</div>';
+        }
+
+        carregarMensagensChatbox(p.usuario_id, false);
+        setTimeout(() => document.getElementById("chatbox-msg-input")?.focus(), 50);
+    }
+
+    function _renderizarListaMensagensHtml(msgs) {
+        const pendentesDesta = _chatMensagensPendentes.filter(
+            pm => _chatboxPessoaAtiva && pm.destinatario_id === _chatboxPessoaAtiva.usuario_id
+        );
+
+        if (!msgs.length && !pendentesDesta.length) {
+            return '<div class="chatbox-empty">Nenhuma mensagem ainda.<br>Envie uma mensagem para começar.</div>';
+        }
+
+        const htmlConfirmadas = msgs.map(m => {
+            const txt = m.texto || "";
+            if (txt.startsWith(PREFIXO_CARD_CHAT)) {
+                try {
+                    const card = JSON.parse(txt.slice(PREFIXO_CARD_CHAT.length));
+                    const isAplicada = card.status_conduta === "APLICADA";
+                    const btnConduta = card.acao_conduta && !isAplicada
+                        ? `<button type="button" class="btn btn-success btn-sm" onclick="aplicarCondutaNoChat(${m.id})">Aplicar Conduta</button>`
+                        : (isAplicada ? `<span style="font-size:0.74rem; font-weight:800; color:#047857;">✓ Conduta Aplicada</span>` : "");
+                    const btnLink = card.link_aba
+                        ? `<button type="button" class="btn btn-primary btn-sm" onclick="navegarPeloLinkChat('${_escChat(card.link_aba)}')">${_escChat(card.link_texto || "Abrir")}</button>`
+                        : "";
+                    return `
+                        <div class="chatbox-card-notificacao ${isAplicada ? "aplicada" : ""}">
+                            <div class="chatbox-card-title">${_escChat(card.titulo || "Aviso")}</div>
+                            <div class="chatbox-card-desc">${_escChat(card.descricao || "")}</div>
+                            ${(btnConduta || btnLink) ? `<div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:2px;">${btnConduta}${btnLink}</div>` : ""}
+                            <span class="chatbox-bubble-time">${_escChat(m.hora || "")}</span>
+                        </div>
+                    `;
+                } catch (_) {}
+            }
+            return `
+                <div class="chatbox-bubble ${m.minha ? "minha" : "deles"}">
+                    <div>${_escChat(txt)}</div>
+                    <span class="chatbox-bubble-time">${_escChat(m.hora || "")}</span>
+                </div>
+            `;
+        }).join("");
+
+        const htmlPendentes = pendentesDesta.map(pm => {
+            const erro = pm.status === "ERRO";
+            return `
+                <div class="chatbox-bubble minha ${erro ? "is-error" : "is-pending"}" ${erro ? `onclick="reenviarMensagemPendente('${pm.tmp_id}')"` : ""}>
+                    <div>${_escChat(pm.texto)}</div>
+                    <span class="chatbox-bubble-time">${erro ? "⚠ Falhou • Toque para reenviar" : "⏳ enviando..."}</span>
+                </div>
+            `;
+        }).join("");
+
+        return htmlConfirmadas + htmlPendentes;
+    }
+
+    async function carregarMensagensChatbox(outroUsuarioId, silencioso = true) {
+        if (_chatboxReqMensagens) return;
+        _chatboxReqMensagens = true;
+        const body = document.getElementById("chatbox-body");
+        if (!body) { _chatboxReqMensagens = false; return; }
+
+        try {
+            const res = await fetch(`/api/chat/mensagens/${outroUsuarioId}`, { cache: "no-store" });
+            if (!res.ok) return;
+            const d = await res.json();
+            if (!d.sucesso || !_chatboxPessoaAtiva || _chatboxPessoaAtiva.usuario_id !== outroUsuarioId) return;
+
+            const msgs = d.mensagens || [];
+            const novoHash = JSON.stringify({ m: msgs, p: _chatMensagensPendentes.map(x => `${x.tmp_id}:${x.status}`) });
+            if (silencioso && novoHash === _chatboxHashMensagens) return;
+
+            const estavaNoFundo = body.scrollHeight - body.scrollTop - body.clientHeight < 70;
+            _chatboxHashMensagens = novoHash;
+            body.innerHTML = _renderizarListaMensagensHtml(msgs);
+            if (!silencioso || estavaNoFundo) body.scrollTop = body.scrollHeight;
+        } catch (_) {
+        } finally {
+            _chatboxReqMensagens = false;
+        }
+    }
+
+    async function _despacharMensagemPendente(pm) {
+        pm.status = "ENVIANDO";
+        if (_chatboxPessoaAtiva && _chatboxPessoaAtiva.usuario_id === pm.destinatario_id) {
+            _chatboxHashMensagens = "";
+            carregarMensagensChatbox(pm.destinatario_id, true);
+        }
+
+        try {
+            const res = await fetch("/api/chat/mensagens", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ destinatario_id: pm.destinatario_id, texto: pm.texto }),
+            });
+            const d = await res.json();
+            if (res.ok && d.sucesso) {
+                _chatMensagensPendentes = _chatMensagensPendentes.filter(x => x.tmp_id !== pm.tmp_id);
+                _chatboxHashMensagens = "";
+                carregarMensagensChatbox(pm.destinatario_id, true);
+                carregarConversasChatbox(true);
+            } else {
+                pm.status = "ERRO";
+                _chatboxHashMensagens = "";
+                carregarMensagensChatbox(pm.destinatario_id, true);
+            }
+        } catch (_) {
+            pm.status = "ERRO";
+            _chatboxHashMensagens = "";
+            if (_chatboxPessoaAtiva && _chatboxPessoaAtiva.usuario_id === pm.destinatario_id) {
+                carregarMensagensChatbox(pm.destinatario_id, true);
+            }
+        }
+    }
+
+    function reenviarMensagemPendente(tmpId) {
+        const pm = _chatMensagensPendentes.find(x => x.tmp_id === tmpId);
+        if (pm) _despacharMensagemPendente(pm);
+    }
+
+    function enviarMensagemChatbox(e) {
+        e.preventDefault();
+        if (!_chatboxPessoaAtiva) return;
+        const inp = document.getElementById("chatbox-msg-input");
+        const texto = (inp?.value || "").trim();
+        if (!texto) return;
+
+        inp.value = "";
+        const pm = {
+            tmp_id: `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+            destinatario_id: _chatboxPessoaAtiva.usuario_id,
+            texto,
+            status: "ENVIANDO",
+        };
+        _chatMensagensPendentes.push(pm);
+        _despacharMensagemPendente(pm);
+    }
+
+    function navegarPeloLinkChat(linkAba) {
+        toggleChatboxWidget(false);
+        if (linkAba === "CONSULTAR_PROG") {
+            const btnSub = document.getElementById("btn-sub-consultar-relatorios");
+            if (typeof abrirConsultarRelatoriosProgramacao === "function") abrirConsultarRelatoriosProgramacao(btnSub);
+        } else if (linkAba === "MAPA") {
+            const btnMapa = document.querySelector('[data-tab="aba-mapa-assistencial"]');
+            if (btnMapa) btnMapa.click();
+        }
+    }
+
+    async function aplicarCondutaNoChat(chatMsgId) {
+        try {
+            const res = await fetch(`/api/chat/mensagens/${chatMsgId}/aplicar-conduta`, { method: "POST" });
+            const d = await res.json();
+            if (typeof mostrarToast === "function") mostrarToast(d.mensagem, !d.sucesso);
+            if (d.sucesso && _chatboxPessoaAtiva) {
+                _chatboxHashMensagens = "";
+                carregarMensagensChatbox(_chatboxPessoaAtiva.usuario_id, true);
+            }
+        } catch (_) {
+            if (typeof mostrarToast === "function") mostrarToast("Erro ao aplicar conduta.", true);
+        }
+    }
+
+    window.addEventListener("online", () => {
+        _chatMensagensPendentes.filter(p => p.status === "ERRO").forEach(p => _despacharMensagemPendente(p));
+    });
+
+    document.addEventListener("DOMContentLoaded", () => {
+        carregarConversasChatbox(true);
+        _agendarPollingChat();
+    });
+</script>

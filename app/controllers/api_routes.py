@@ -2,7 +2,7 @@ import hashlib
 import secrets
 from datetime import datetime, timedelta, timezone
 from flask import Blueprint, jsonify, request, session
-from sqlalchemy import func, or_
+from sqlalchemy import func, or_, and_
 from sqlalchemy.orm import joinedload, selectinload, aliased
 from werkzeug.security import check_password_hash, generate_password_hash
 import json
@@ -30,7 +30,9 @@ from app.models.models import (
     CensoInternacaoUnidade, ProgramacaoAssistencial, RemanejamentoAssistencial, LeitoFisicoUnidade,
     CoordenadorSupervisor, MapaAssistencialUnidadeConfig, OcorrenciaCondutaAssistencial,
     CondutaAssistencialCatalogo, AgrupamentoAssistencialUnidade, SolicitacaoHoraExtra,
-    PerfilAcesso, PerfilPermissao
+    PerfilAcesso, PerfilPermissao,MuralMensagem,
+    MuralMensagemLeitura,
+    MuralMensagemComentario,ChatMensagem
 )
 # ---------------------------------------------------------------------------------------------------------------------
 from app.services.etl_estrutura import ETLEstruturaSenior
@@ -5041,29 +5043,45 @@ def responder_solicitacao_hora_extra_root(sol_id):
 
         if item_numero is not None and not encontrou_alvo:
             db.rollback()
-            return jsonify({'sucesso': False, 'mensagem': f'Solicitação HE {item_numero} não encontrada.'}), 404
+            return jsonify({'sucesso': False, 'mensagem': f'Item {item_numero} não encontrado na solicitação.'}), 404
+
+        sol.justificativas_json = json.dumps(itens, ensure_ascii=False)
+        sol.motivo_resposta = parecer_completo or sol.motivo_resposta
+        sol.respondido_por_id = int(id_user)
+        sol.respondido_em = agora_utc
+        sol.atualizado_em = agora_utc
+
+        qtd_pend_rest = sum(1 for i in itens if i['status'] == 'PENDENTE')
+        qtd_aprov_total = sum(1 for i in itens if i['status'] == 'APROVADA')
+        qtd_rec_total = sum(1 for i in itens if i['status'] == 'RECUSADA')
+
+        if qtd_pend_rest > 0:
+            sol.status = 'PENDENTE'
+        elif qtd_aprov_total > 0 and qtd_rec_total == 0:
+            sol.status = 'APROVADA'
+        elif qtd_rec_total > 0 and qtd_aprov_total == 0:
+            sol.status = 'RECUSADA'
+        else:
+            sol.status = 'APROVADA'
 
         if decisao == 'RECUSADA' and conduta_recusa == 'REMANEJAMENTO_SETORES' and qtd_recusada_agora > 0:
             prog_destino = (
                 db.query(ProgramacaoAssistencial)
                 .filter(ProgramacaoAssistencial.id == sol.programacao_id)
-                .with_for_update()
                 .first()
             )
-            if not prog_destino:
-                prog_destino = (
-                    db.query(ProgramacaoAssistencial)
-                    .filter(
-                        ProgramacaoAssistencial.nome_unidade == sol.nome_unidade,
-                        ProgramacaoAssistencial.data_programacao == sol.data_programacao,
-                        ProgramacaoAssistencial.turno == sol.turno,
-                    )
-                    .with_for_update()
-                    .first()
-                )
-
             if prog_destino:
-                just_rem = f"Recusa HE ({sol.nome_unidade}) • Remanejado de: {unidade_origem_rem}"
+                prog_cedente = _obter_ou_criar_rascunho_contraparte(
+                    db=db,
+                    nome_unidade=unidade_origem_rem,
+                    data_prog=sol.data_programacao,
+                    turno=sol.turno,
+                    gestor_id_fallback=int(id_user),
+                )
+                just_rem = f"Recusa HE #{sol.id} • Remanejamento determinado por {autor_nome}"
+                if motivo:
+                    just_rem = f"{just_rem}: {motivo}"
+
                 db.add(RemanejamentoAssistencial(
                     programacao_id=prog_destino.id,
                     origem_programacao_id=None,
@@ -5072,45 +5090,38 @@ def responder_solicitacao_hora_extra_root(sol_id):
                     unidade_contraparte=unidade_origem_rem,
                     justificativa=just_rem,
                 ))
-                db.flush()
-
-                prog_cedente = _obter_ou_criar_rascunho_contraparte(
-                    db=db,
-                    nome_unidade_contra=unidade_origem_rem,
-                    data_prog=prog_destino.data_programacao,
-                    turno=prog_destino.turno,
-                    usuario_id=int(id_user),
-                    agora_utc=agora_utc,
-                )
                 db.add(RemanejamentoAssistencial(
                     programacao_id=prog_cedente.id,
                     origem_programacao_id=prog_destino.id,
                     tipo='EMPRESTIMO',
                     quantidade=qtd_recusada_agora,
-                    unidade_contraparte=prog_destino.nome_unidade,
+                    unidade_contraparte=sol.nome_unidade,
                     justificativa=just_rem,
                 ))
                 db.flush()
-
                 _recalcular_saldos_programacao(db, prog_destino)
                 _recalcular_saldos_programacao(db, prog_cedente)
 
-        sol.justificativas_json = json.dumps(itens, ensure_ascii=False)
+        # ---> NOTIFICAÇÃO AUTOMÁTICA NO CHATBOX <---
+        alvo_txt = f"Solicitação {item_numero}" if item_numero is not None else "Todas as solicitações pendentes"
+        data_br_sol = sol.data_programacao.strftime('%d/%m/%Y') if sol.data_programacao else '--'
+        desc_chat = f"{alvo_txt} ({sol.nome_unidade} • {data_br_sol} {sol.turno}) foi {decisao} por {autor_nome}."
+        if parecer_completo:
+            desc_chat += f" {parecer_completo}"
 
-        if any(it['status'] == 'PENDENTE' for it in itens):
-            sol.status = 'PENDENTE'
-        elif all(it['status'] == 'RECUSADA' for it in itens):
-            sol.status = 'RECUSADA'
-        else:
-            sol.status = 'APROVADA'
-
-        sol.motivo_resposta = parecer_completo or None
-        sol.respondido_por_id = int(id_user)
-        sol.respondido_em = agora_utc
-        sol.atualizado_em = agora_utc
+        if sol.solicitante_usuario_id:
+            enviar_notificacao_chat_sistema(
+                db=db,
+                remetente_id=int(id_user),
+                destinatario_id=int(sol.solicitante_usuario_id),
+                titulo=f"HE {decisao} • {sol.nome_unidade}",
+                descricao=desc_chat,
+                link_aba="CONSULTAR_PROG",
+                link_texto="Ver em Consultar Relatórios",
+            )
 
         db.commit()
-        alvo_txt = f"Solicitação HE {item_numero.zfill(2)}" if item_numero is not None else "Todas as solicitações pendentes"
+
         extra_rem = (
             f" Debitado -{qtd_recusada_agora} colab. de {unidade_origem_rem} e creditado em {sol.nome_unidade}."
             if (decisao == 'RECUSADA' and conduta_recusa == 'REMANEJAMENTO_SETORES' and qtd_recusada_agora > 0)
@@ -5175,7 +5186,30 @@ def listar_aprovadores_hora_extra():
             for r in rows
         ],
     }), 200        
-    
+
+PREFIXO_CARD_CHAT = "__CARD_JSON__:"
+
+
+def _buscar_usuarios_gestores_da_unidade(db, nome_unidade: str) -> list[int]:
+    """Localiza os usuario_id vinculados ao Centro de Custo/Unidade para entregar notificações no Chat."""
+    if not nome_unidade:
+        return []
+    alvo = _normalizar_texto_setor(nome_unidade)
+    rows = (
+        db.query(UsuarioCentroCusto.usuario_id, CentroCusto.nome, CentroCusto.codigo_cc)
+        .join(CentroCusto, UsuarioCentroCusto.centro_custo_id == CentroCusto.id)
+        .join(Usuario, UsuarioCentroCusto.usuario_id == Usuario.id)
+        .filter(Usuario.ativo.is_(True))
+        .all()
+    )
+    uids = set()
+    for uid, cc_nome, cc_cod in rows:
+        nome_norm = _normalizar_texto_setor(cc_nome or '')
+        cod_norm = _normalizar_texto_setor(cc_cod or '')
+        if nome_norm == alvo or (cod_norm and cod_norm == alvo) or (alvo and alvo in nome_norm) or (nome_norm and nome_norm in alvo):
+            uids.add(int(uid))
+    return sorted(uids) 
+
 @api_bp.route('/root/mapa-assistencial/ocorrencia-conduta', methods=['POST'])
 @requer_permissao('mapa_registrar_ocorrencia')
 def salvar_ocorrencia_conduta_mapa():
@@ -5217,8 +5251,7 @@ def salvar_ocorrencia_conduta_mapa():
         if categoria == 'ASSISTENCIAL':
             relato = str(data.get('relato_assistencial') or '').strip()
             if len(relato) < 3:
-                db.rollback()
-                return jsonify({'sucesso': False, 'mensagem': 'Descreva a ocorrência assistencial do Centro de Custo.'}), 400
+                return jsonify({'sucesso': False, 'mensagem': 'Descreva a ocorrência assistencial antes de salvar.'}), 400
 
             db.execute(text("""
                 INSERT INTO ocorrencias_condutas_assistenciais (
@@ -5242,15 +5275,28 @@ def salvar_ocorrencia_conduta_mapa():
                 'registrado_por_id': int(id_user),
                 'agora': agora_utc,
             })
-            db.commit()
 
+            # ---> NOTIFICAÇÃO AUTOMÁTICA NO CHATBOX <---
+            destinatarios = _buscar_usuarios_gestores_da_unidade(db, nome_unidade)
+            for dest_uid in destinatarios:
+                enviar_notificacao_chat_sistema(
+                    db=db,
+                    remetente_id=int(id_user),
+                    destinatario_id=dest_uid,
+                    titulo=f"Ocorrência Assistencial • {nome_unidade}",
+                    descricao=f"{autor_nome} registrou em {data_prog.strftime('%d/%m/%Y')} ({turno}): {relato}",
+                    link_aba="MAPA",
+                    link_texto="Ver no Mapa Assistencial",
+                )
+
+            db.commit()
             return jsonify({
                 'sucesso': True,
                 'mensagem': 'Ocorrência assistencial registrada com sucesso!',
                 'registro': {
                     'categoria_ocorrencia': 'ASSISTENCIAL',
                     'relato_assistencial': relato,
-                    'resumo_completo': f"Ocorrência Assistencial: {relato}",
+                    'resumo_completo': relato,
                     'registrado_por': autor_nome,
                     'atualizado_em': dt_fmt,
                 },
@@ -5261,141 +5307,124 @@ def salvar_ocorrencia_conduta_mapa():
         conduta_tipo = str(data.get('conduta_tipo') or '').strip().upper()
         setores_origem = data.get('setores_origem') or []
         outros_texto = str(data.get('outros_texto') or '').strip()
-        modo_cancelamento = str(data.get('modo_cancelamento_emprestimo') or 'TOTAL').strip().upper()
-        try:
-            qtd_cancelar_req = max(0, int(data.get('qtd_cancelamento_emprestimo') or 0))
-        except (TypeError, ValueError):
-            qtd_cancelar_req = 0
 
         if not ocorr_ausencia and not ocorr_canc_emp:
-            db.rollback()
             return jsonify({'sucesso': False, 'mensagem': 'Marque pelo menos uma ocorrência.'}), 400
+        if not conduta_tipo:
+            return jsonify({'sucesso': False, 'mensagem': 'Selecione uma conduta.'}), 400
 
-        catalogo_map = {c.codigo: c for c in _garantir_e_listar_condutas_ativas(db)}
-        conduta_obj = catalogo_map.get(conduta_tipo)
+        conduta_obj = (
+            db.query(CondutaAssistencialCatalogo)
+            .filter(CondutaAssistencialCatalogo.codigo == conduta_tipo)
+            .first()
+        )
         if not conduta_obj:
-            db.rollback()
-            return jsonify({'sucesso': False, 'mensagem': 'Selecione uma conduta válida.'}), 400
+            return jsonify({'sucesso': False, 'mensagem': 'Conduta não encontrada no catálogo.'}), 400
 
         conduta_label = conduta_obj.nome
         conduta_detalhe = None
+        setores_limpos = []
 
         if conduta_obj.tipo_complemento == 'SETORES_ORIGEM':
-            setores_limpos = [str(s).strip() for s in setores_origem if str(s).strip()]
+            if isinstance(setores_origem, list):
+                setores_limpos = [str(s).strip() for s in setores_origem if str(s).strip()]
             if not setores_limpos:
-                db.rollback()
                 return jsonify({'sucesso': False, 'mensagem': 'Selecione pelo menos um setor de origem.'}), 400
-            conduta_detalhe = f"Origem: {', '.join(setores_limpos)}"
+            conduta_detalhe = ', '.join(setores_limpos)
         elif conduta_obj.tipo_complemento == 'TEXTO_LIVRE':
             if len(outros_texto) < 3:
-                db.rollback()
                 return jsonify({'sucesso': False, 'mensagem': 'Descreva a conduta aplicada.'}), 400
             conduta_detalhe = outros_texto
 
-        eh_cancelamento_emp = ocorr_canc_emp or ('CANCELAMENTO' in conduta_tipo and 'EMPRESTIMO' in conduta_tipo)
+        eh_cancelamento_emp = bool(
+            ocorr_canc_emp or ('CANCELAMENTO' in conduta_obj.codigo and 'EMPRESTIMO' in conduta_obj.codigo)
+        )
         qtd_remanejamentos_cancelados = 0
         unidades_estornadas = []
 
         if eh_cancelamento_emp:
-            prog_alvo = (
+            modo_canc = str(data.get('modo_cancelamento_emprestimo') or 'TOTAL').strip().upper()
+            try:
+                qtd_canc_sol = max(1, int(data.get('qtd_cancelamento_emprestimo') or 1))
+            except (TypeError, ValueError):
+                qtd_canc_sol = 1
+
+            prog_unidade = (
                 db.query(ProgramacaoAssistencial)
                 .filter(
                     ProgramacaoAssistencial.nome_unidade == nome_unidade,
                     ProgramacaoAssistencial.data_programacao == data_prog,
                     ProgramacaoAssistencial.turno == turno,
                 )
-                .with_for_update()
                 .first()
             )
+            if prog_unidade:
+                rems_ativos = (
+                    db.query(RemanejamentoAssistencial)
+                    .filter(RemanejamentoAssistencial.programacao_id == prog_unidade.id)
+                    .order_by(RemanejamentoAssistencial.id.desc())
+                    .all()
+                )
+                restante = qtd_canc_sol if modo_canc == 'PARCIAL' else 999999
+                progs_recalcular = {prog_unidade.id}
 
-            if not prog_alvo:
-                db.rollback()
-                return jsonify({
-                    'sucesso': False,
-                    'mensagem': f'Nenhum empréstimo ou recebimento ativo encontrado para {nome_unidade} em {data_prog.strftime("%d/%m/%Y")} ({turno}).'
-                }), 400
-
-            rems_unidade = (
-                db.query(RemanejamentoAssistencial)
-                .filter(RemanejamentoAssistencial.programacao_id == prog_alvo.id)
-                .order_by(RemanejamentoAssistencial.id.asc())
-                .all()
-            )
-
-            if not rems_unidade:
-                db.rollback()
-                return jsonify({
-                    'sucesso': False,
-                    'mensagem': f'Não há empréstimos ou recebimentos ativos para cancelar em {nome_unidade} neste turno.'
-                }), 400
-
-            total_disponivel = sum(int(r.quantidade or 0) for r in rems_unidade)
-            if modo_cancelamento == 'PARCIAL':
-                if qtd_cancelar_req < 1 or qtd_cancelar_req > total_disponivel:
-                    db.rollback()
-                    return jsonify({
-                        'sucesso': False,
-                        'mensagem': f'Informe uma quantidade entre 1 e {total_disponivel} para cancelar parcialmente.'
-                    }), 400
-                meta_estorno = qtd_cancelar_req
-            else:
-                meta_estorno = total_disponivel
-
-            progs_afetadas_ids = {prog_alvo.id}
-            contrapartes_nomes = set()
-            restante_para_estornar = meta_estorno
-
-            for rem in rems_unidade:
-                if restante_para_estornar <= 0:
-                    break
-                qtd_atual = int(rem.quantidade or 0)
-                if qtd_atual <= 0:
-                    continue
-
-                consumo = min(qtd_atual, restante_para_estornar)
-                qtd_remanejamentos_cancelados += consumo
-                restante_para_estornar -= consumo
-
-                if rem.unidade_contraparte:
-                    contrapartes_nomes.add(rem.unidade_contraparte)
-                    unidades_estornadas.append(f"{rem.unidade_contraparte} ({consumo} colab.)")
-
-                espelhos_vinculados = db.query(RemanejamentoAssistencial).filter(
-                    or_(
-                        RemanejamentoAssistencial.origem_programacao_id == rem.programacao_id,
-                        (
-                            (RemanejamentoAssistencial.unidade_contraparte == nome_unidade)
-                            & (RemanejamentoAssistencial.programacao_id != rem.programacao_id)
-                        ),
-                    )
-                ).all()
-
-                for esp in espelhos_vinculados:
-                    prog_esp = db.query(ProgramacaoAssistencial).filter(
-                        ProgramacaoAssistencial.id == esp.programacao_id,
-                        ProgramacaoAssistencial.data_programacao == data_prog,
-                        ProgramacaoAssistencial.turno == turno,
-                    ).first()
-                    if not prog_esp:
+                for rem in rems_ativos:
+                    if restante <= 0:
+                        break
+                    qtd_rem = int(rem.quantidade or 0)
+                    if qtd_rem <= 0:
                         continue
-                    progs_afetadas_ids.add(prog_esp.id)
-                    esp_qtd = int(esp.quantidade or 0)
-                    if esp_qtd <= consumo:
-                        db.delete(esp)
+                    tirar = min(qtd_rem, restante)
+                    restante -= tirar
+                    qtd_remanejamentos_cancelados += tirar
+                    contraparte = rem.unidade_contraparte
+                    if contraparte and contraparte not in unidades_estornadas:
+                        unidades_estornadas.append(contraparte)
+
+                    tipo_espelho = 'RECEBIMENTO' if rem.tipo == 'EMPRESTIMO' else 'EMPRESTIMO'
+                    if tirar >= qtd_rem:
+                        db.delete(rem)
                     else:
-                        esp.quantidade = esp_qtd - consumo
+                        rem.quantidade = qtd_rem - tirar
 
-                if qtd_atual <= consumo:
-                    db.delete(rem)
-                else:
-                    rem.quantidade = qtd_atual - consumo
+                    prog_contra = (
+                        db.query(ProgramacaoAssistencial)
+                        .filter(
+                            ProgramacaoAssistencial.nome_unidade == contraparte,
+                            ProgramacaoAssistencial.data_programacao == data_prog,
+                            ProgramacaoAssistencial.turno == turno,
+                        )
+                        .first()
+                    )
+                    if prog_contra:
+                        progs_recalcular.add(prog_contra.id)
+                        rems_contra = (
+                            db.query(RemanejamentoAssistencial)
+                            .filter(
+                                RemanejamentoAssistencial.programacao_id == prog_contra.id,
+                                RemanejamentoAssistencial.unidade_contraparte == nome_unidade,
+                                RemanejamentoAssistencial.tipo == tipo_espelho,
+                            )
+                            .order_by(RemanejamentoAssistencial.id.desc())
+                            .all()
+                        )
+                        falta_contra = tirar
+                        for rc in rems_contra:
+                            if falta_contra <= 0:
+                                break
+                            qrc = int(rc.quantidade or 0)
+                            if qrc <= falta_contra:
+                                falta_contra -= qrc
+                                db.delete(rc)
+                            else:
+                                rc.quantidade = qrc - falta_contra
+                                falta_contra = 0
 
-            db.flush()
-
-            for pid in progs_afetadas_ids:
-                p_rec = db.query(ProgramacaoAssistencial).filter(ProgramacaoAssistencial.id == pid).first()
-                if p_rec:
-                    _recalcular_saldos_programacao(db, p_rec)
+                db.flush()
+                for pid in progs_recalcular:
+                    p_rec = db.query(ProgramacaoAssistencial).filter(ProgramacaoAssistencial.id == pid).first()
+                    if p_rec:
+                        _recalcular_saldos_programacao(db, p_rec)
 
             detalhe_estorno = f"Estorno de {qtd_remanejamentos_cancelados} colab. com {', '.join(unidades_estornadas)}"
             conduta_detalhe = f"{conduta_detalhe} • {detalhe_estorno}" if conduta_detalhe else detalhe_estorno
@@ -5426,6 +5455,36 @@ def salvar_ocorrencia_conduta_mapa():
             'registrado_por_id': int(id_user),
             'agora': agora_utc,
         })
+
+        # ---> NOTIFICAÇÃO AUTOMÁTICA NO CHATBOX (COM BOTÃO APLICAR CONDUTA) <---
+        resumo_texto = f"{conduta_label} ({conduta_detalhe})" if conduta_detalhe else conduta_label
+        acao_conduta = None
+        if setores_limpos:
+            acao_conduta = {
+                'tipo': 'REMANEJAMENTO_SETORES',
+                'quantidade': 1,
+                'unidade_origem': setores_limpos[0],
+                'unidade_destino': nome_unidade,
+                'data_programacao': data_prog.isoformat(),
+                'turno': turno,
+            }
+
+        destinatarios = set(_buscar_usuarios_gestores_da_unidade(db, nome_unidade))
+        for setor_orig in setores_limpos:
+            destinatarios.update(_buscar_usuarios_gestores_da_unidade(db, setor_orig))
+
+        for dest_uid in sorted(destinatarios):
+            enviar_notificacao_chat_sistema(
+                db=db,
+                remetente_id=int(id_user),
+                destinatario_id=dest_uid,
+                titulo=f"Conduta Declarada • {nome_unidade}",
+                descricao=f"{autor_nome} declarou em conduta ({data_prog.strftime('%d/%m/%Y')} • {turno}): {resumo_texto}",
+                link_aba="MAPA",
+                link_texto="Ver no Mapa Assistencial",
+                acao_conduta=acao_conduta,
+            )
+
         db.commit()
 
         ocorrencias_lista = []
@@ -5434,7 +5493,6 @@ def salvar_ocorrencia_conduta_mapa():
         if ocorr_canc_emp:
             ocorrencias_lista.append('Cancelamento de empréstimo')
 
-        resumo_texto = f"{conduta_label} ({conduta_detalhe})" if conduta_detalhe else conduta_label
         msg_sucesso = (
             f"Cancelamento registrado ({qtd_remanejamentos_cancelados} colab. estornado(s)) e ocorrência salva!"
             if eh_cancelamento_emp
@@ -5810,3 +5868,790 @@ def listar_equipe_mapeada_programacao():
         })
 
     return jsonify({'sucesso': True, 'equipes': equipe_itens}), 200
+
+
+
+
+
+def _obter_nomes_ccs_usuario(db, usuario_id: int) -> set[str]:
+    """Retorna nomes/códigos normalizados de CCs vinculados ao usuário."""
+    rows = (
+        db.query(CentroCusto.codigo_cc, CentroCusto.nome)
+        .join(UsuarioCentroCusto, UsuarioCentroCusto.centro_custo_id == CentroCusto.id)
+        .filter(UsuarioCentroCusto.usuario_id == int(usuario_id))
+        .all()
+    )
+    out = set()
+    for cod, nome in rows:
+        if cod:
+            out.add(str(cod).strip().upper())
+        if nome:
+            out.add(str(nome).strip().upper())
+    return out
+
+
+@api_bp.route('/mural/mensagens', methods=['GET'])
+@requer_permissao('mural_mensagens_ver')
+def listar_mural_mensagens():
+    db = get_db()
+    uid = int(session.get('usuario_id'))
+    filtro_tipo = str(request.args.get('tipo') or 'TODAS').strip().upper()
+    filtro_nao_lidas = str(request.args.get('nao_lidas') or '').strip().lower() in ('1', 'true', 'sim')
+
+    user = db.query(Usuario).filter(Usuario.id == uid).first()
+    perfil_id_usuario = user.perfil_id if user else None
+    escopo_global = usuario_tem_escopo_global()
+    ccs_usuario = _obter_nomes_ccs_usuario(db, uid) if not escopo_global else set()
+
+    try:
+        query = db.query(MuralMensagem).order_by(MuralMensagem.criado_em.desc())
+        if filtro_tipo in ('EMPRESTIMO_RECEBIDO', 'CONDUTA_DECLARADA', 'AVISO_PERFIL'):
+            query = query.filter(MuralMensagem.tipo == filtro_tipo)
+
+        mensagens = query.limit(150).all()
+
+        # IDs já lidos pelo usuário logado
+        lidas_ids = {
+            r.mensagem_id
+            for r in db.query(MuralMensagemLeitura.mensagem_id)
+            .filter(MuralMensagemLeitura.usuario_id == uid)
+            .all()
+        }
+
+        # Carrega perfis e autores para evitar N+1
+        perfis_map = {p.id: p.nome for p in db.query(PerfilAcesso.id, PerfilAcesso.nome).all()}
+
+        resultado = []
+        nao_lidas_count = 0
+
+        for m in mensagens:
+            # Filtro de visibilidade por perfil_destino_id / CC / autor / escopo global
+            if not escopo_global:
+                eh_autor = (m.autor_usuario_id == uid)
+                eh_perfil_destino = (m.perfil_destino_id is not None and m.perfil_destino_id == perfil_id_usuario)
+                eh_geral = (m.perfil_destino_id is None and not m.unidade_destino)
+                dest_norm = str(m.unidade_destino or '').strip().upper()
+                orig_norm = str(m.unidade_origem or '').strip().upper()
+                eh_cc_usuario = bool(dest_norm and dest_norm in ccs_usuario) or bool(orig_norm and orig_norm in ccs_usuario)
+
+                if not (eh_autor or eh_perfil_destino or eh_geral or eh_cc_usuario):
+                    continue
+
+            lida = m.id in lidas_ids
+            if not lida:
+                nao_lidas_count += 1
+            if filtro_nao_lidas and lida:
+                continue
+
+            autor_nome = 'Sistema'
+            if m.autor and m.autor.colaborador:
+                autor_nome = m.autor.colaborador.nome
+            elif m.autor:
+                autor_nome = m.autor.role or 'Usuário'
+
+            aplicada_por_nome = None
+            if m.aplicada_por and m.aplicada_por.colaborador:
+                aplicada_por_nome = m.aplicada_por.colaborador.nome
+
+            try:
+                payload_acao = json.loads(m.payload_acao_json) if m.payload_acao_json else None
+            except Exception:
+                payload_acao = None
+
+            comentarios = [
+                {
+                    'id': c.id,
+                    'usuario_id': c.usuario_id,
+                    'autor_nome': (c.usuario.colaborador.nome if (c.usuario and c.usuario.colaborador) else 'Usuário'),
+                    'texto': c.texto,
+                    'criado_em': c.criado_em.strftime('%d/%m/%Y %H:%M') if c.criado_em else '--',
+                }
+                for c in sorted(m.comentarios, key=lambda x: x.criado_em or datetime.min)
+            ]
+
+            resultado.append({
+                'id': m.id,
+                'tipo': m.tipo,
+                'titulo': m.titulo,
+                'conteudo': m.conteudo,
+                'autor_usuario_id': m.autor_usuario_id,
+                'autor_nome': autor_nome,
+                'perfil_destino_id': m.perfil_destino_id,
+                'perfil_destino_nome': perfis_map.get(m.perfil_destino_id) if m.perfil_destino_id else 'Todos / CC Vinculado',
+                'unidade_origem': m.unidade_origem or '',
+                'unidade_destino': m.unidade_destino or '',
+                'data_referencia': m.data_referencia.strftime('%Y-%m-%d') if m.data_referencia else '',
+                'data_referencia_br': m.data_referencia.strftime('%d/%m/%Y') if m.data_referencia else '',
+                'turno': m.turno or '',
+                'payload_acao': payload_acao,
+                'status_acao': m.status_acao,
+                'aplicada_por_nome': aplicada_por_nome,
+                'aplicada_em': m.aplicada_em.strftime('%d/%m/%Y %H:%M') if m.aplicada_em else None,
+                'criado_em': m.criado_em.strftime('%d/%m/%Y %H:%M') if m.criado_em else '--',
+                'lida': lida,
+                'comentarios': comentarios,
+                'pode_aplicar_conduta': bool(
+                    m.tipo == 'CONDUTA_DECLARADA'
+                    and m.status_acao == 'PENDENTE'
+                    and tem_permissao('mural_conduta_aplicar')
+                ),
+            })
+
+        return jsonify({
+            'sucesso': True,
+            'mensagens': resultado,
+            'nao_lidas': nao_lidas_count,
+        }), 200
+    except Exception as e:
+        return jsonify({'sucesso': False, 'mensagem': f'Erro ao listar mural: {str(e)}'}), 500
+
+
+@api_bp.route('/mural/mensagens', methods=['POST'])
+@requer_permissao('mural_mensagens_enviar')
+def criar_mural_mensagem():
+    db = get_db()
+    uid = int(session.get('usuario_id'))
+    data = request.get_json(silent=True) or {}
+
+    tipo = str(data.get('tipo') or 'AVISO_PERFIL').strip().upper()
+    if tipo not in ('EMPRESTIMO_RECEBIDO', 'CONDUTA_DECLARADA', 'AVISO_PERFIL'):
+        tipo = 'AVISO_PERFIL'
+
+    titulo = str(data.get('titulo') or '').strip()
+    conteudo = str(data.get('conteudo') or '').strip()
+    if not titulo or not conteudo:
+        return jsonify({'sucesso': False, 'mensagem': 'Informe título e conteúdo da mensagem.'}), 400
+
+    perfil_destino_id = data.get('perfil_destino_id')
+    try:
+        perfil_destino_id = int(perfil_destino_id) if perfil_destino_id else None
+    except (TypeError, ValueError):
+        perfil_destino_id = None
+
+    data_ref = None
+    data_ref_str = str(data.get('data_referencia') or '').strip()
+    if data_ref_str:
+        try:
+            data_ref = datetime.strptime(data_ref_str, '%Y-%m-%d').date()
+        except ValueError:
+            data_ref = None
+
+    payload_acao = data.get('payload_acao')
+    payload_json = json.dumps(payload_acao, ensure_ascii=False) if isinstance(payload_acao, dict) else None
+
+    try:
+        nova = MuralMensagem(
+            tipo=tipo,
+            titulo=titulo[:180],
+            conteudo=conteudo,
+            autor_usuario_id=uid,
+            perfil_destino_id=perfil_destino_id,
+            unidade_origem=(str(data.get('unidade_origem') or '').strip() or None),
+            unidade_destino=(str(data.get('unidade_destino') or '').strip() or None),
+            data_referencia=data_ref,
+            turno=(str(data.get('turno') or '').strip().upper() or None),
+            payload_acao_json=payload_json,
+            status_acao='PENDENTE',
+        )
+        db.add(nova)
+        db.commit()
+        return jsonify({'sucesso': True, 'mensagem': 'Mensagem publicada no mural.', 'id': nova.id}), 201
+    except Exception as e:
+        db.rollback()
+        return jsonify({'sucesso': False, 'mensagem': f'Erro ao publicar mensagem: {str(e)}'}), 500
+
+
+@api_bp.route('/mural/mensagens/<int:msg_id>/ler', methods=['POST'])
+@requer_permissao('mural_mensagens_ver')
+def marcar_mural_mensagem_lida(msg_id: int):
+    db = get_db()
+    uid = int(session.get('usuario_id'))
+    try:
+        existente = (
+            db.query(MuralMensagemLeitura)
+            .filter(
+                MuralMensagemLeitura.mensagem_id == msg_id,
+                MuralMensagemLeitura.usuario_id == uid,
+            )
+            .first()
+        )
+        if not existente:
+            db.add(MuralMensagemLeitura(mensagem_id=msg_id, usuario_id=uid))
+            db.commit()
+        return jsonify({'sucesso': True, 'mensagem': 'Mensagem marcada como lida.'}), 200
+    except Exception as e:
+        db.rollback()
+        return jsonify({'sucesso': False, 'mensagem': f'Erro ao marcar como lida: {str(e)}'}), 500
+
+
+@api_bp.route('/mural/mensagens/<int:msg_id>/comentar', methods=['POST'])
+@requer_permissao('mural_mensagens_enviar')
+def comentar_mural_mensagem(msg_id: int):
+    db = get_db()
+    uid = int(session.get('usuario_id'))
+    data = request.get_json(silent=True) or {}
+    texto = str(data.get('texto') or '').strip()
+
+    if not texto:
+        return jsonify({'sucesso': False, 'mensagem': 'Digite uma resposta antes de enviar.'}), 400
+
+    msg = db.query(MuralMensagem).filter(MuralMensagem.id == msg_id).first()
+    if not msg:
+        return jsonify({'sucesso': False, 'mensagem': 'Mensagem não encontrada.'}), 404
+
+    try:
+        c = MuralMensagemComentario(
+            mensagem_id=msg_id,
+            usuario_id=uid,
+            texto=texto,
+        )
+        db.add(c)
+        db.commit()
+        return jsonify({'sucesso': True, 'mensagem': 'Resposta registrada.', 'id': c.id}), 201
+    except Exception as e:
+        db.rollback()
+        return jsonify({'sucesso': False, 'mensagem': f'Erro ao comentar: {str(e)}'}), 500
+
+
+@api_bp.route('/mural/mensagens/<int:msg_id>/aplicar-conduta', methods=['POST'])
+@requer_permissao('mural_conduta_aplicar')
+def aplicar_conduta_mural(msg_id: int):
+    """
+    Executa a ação descrita no card de CONDUTA_DECLARADA:
+    - Se payload_acao tiver acao='EMPRESTIMO' ou 'RECEBIMENTO' com quantidade, unidade_origem/destino,
+      cria os registros espelhados (partida dobrada) em ProgramacaoAssistencial / RemanejamentoAssistencial.
+    - Marca o card como APLICADA e grava auditoria (aplicada_por_id, aplicada_em).
+    """
+    db = get_db()
+    uid = int(session.get('usuario_id'))
+    msg = db.query(MuralMensagem).filter(MuralMensagem.id == msg_id).first()
+    if not msg:
+        return jsonify({'sucesso': False, 'mensagem': 'Mensagem não encontrada.'}), 404
+    if msg.status_acao == 'APLICADA':
+        return jsonify({'sucesso': False, 'mensagem': 'Esta conduta já foi aplicada.'}), 400
+
+    try:
+        payload = json.loads(msg.payload_acao_json) if msg.payload_acao_json else {}
+    except Exception:
+        payload = {}
+
+    try:
+        acao = str(payload.get('acao') or '').strip().upper()
+        qtd = int(payload.get('quantidade') or 0)
+        un_origem = str(payload.get('unidade_origem') or msg.unidade_origem or '').strip()
+        un_destino = str(payload.get('unidade_destino') or msg.unidade_destino or '').strip()
+        data_ref = msg.data_referencia or datetime.now().date()
+        turno = (msg.turno or 'DIURNO').upper()
+
+        if acao in ('EMPRESTIMO', 'RECEBIMENTO') and qtd > 0 and un_origem and un_destino:
+            # Garante programação base nas duas pontas para aplicar partida dobrada
+            prog_orig = (
+                db.query(ProgramacaoAssistencial)
+                .filter(
+                    ProgramacaoAssistencial.nome_unidade == un_origem,
+                    ProgramacaoAssistencial.data_programacao == data_ref,
+                    ProgramacaoAssistencial.turno == turno,
+                )
+                .first()
+            )
+            if not prog_orig:
+                prog_orig = ProgramacaoAssistencial(
+                    nome_unidade=un_origem,
+                    gestor_id=uid,
+                    data_programacao=data_ref,
+                    turno=turno,
+                    qtd_colaboradores_programados=0,
+                    leitos_fisicos=0,
+                    qtd_colaboradores_efetivos=0,
+                    observacao=f'[Rascunho automático via Conduta do Mural #{msg.id}]',
+                )
+                db.add(prog_orig)
+                db.flush()
+
+            prog_dest = (
+                db.query(ProgramacaoAssistencial)
+                .filter(
+                    ProgramacaoAssistencial.nome_unidade == un_destino,
+                    ProgramacaoAssistencial.data_programacao == data_ref,
+                    ProgramacaoAssistencial.turno == turno,
+                )
+                .first()
+            )
+            if not prog_dest:
+                prog_dest = ProgramacaoAssistencial(
+                    nome_unidade=un_destino,
+                    gestor_id=uid,
+                    data_programacao=data_ref,
+                    turno=turno,
+                    qtd_colaboradores_programados=0,
+                    leitos_fisicos=0,
+                    qtd_colaboradores_efetivos=0,
+                    observacao=f'[Rascunho automático via Conduta do Mural #{msg.id}]',
+                )
+                db.add(prog_dest)
+                db.flush()
+
+            db.add(RemanejamentoAssistencial(
+                programacao_id=prog_orig.id,
+                origem_programacao_id=prog_dest.id,
+                tipo='EMPRESTIMO',
+                quantidade=qtd,
+                unidade_contraparte=un_destino,
+                justificativa=f'Conduta aplicada via Mural #{msg.id}: {msg.titulo}',
+            ))
+            db.add(RemanejamentoAssistencial(
+                programacao_id=prog_dest.id,
+                origem_programacao_id=prog_orig.id,
+                tipo='RECEBIMENTO',
+                quantidade=qtd,
+                unidade_contraparte=un_origem,
+                justificativa=f'Conduta aplicada via Mural #{msg.id}: {msg.titulo}',
+            ))
+
+            prog_orig.qtd_emprestados = int(prog_orig.qtd_emprestados or 0) + qtd
+            prog_orig.qtd_colaboradores_efetivos = max(
+                0,
+                int(prog_orig.qtd_colaboradores_programados or 0)
+                - int(prog_orig.qtd_emprestados or 0)
+                + int(prog_orig.qtd_recebidos or 0),
+            )
+
+            prog_dest.qtd_recebidos = int(prog_dest.qtd_recebidos or 0) + qtd
+            prog_dest.qtd_colaboradores_efetivos = max(
+                0,
+                int(prog_dest.qtd_colaboradores_programados or 0)
+                - int(prog_dest.qtd_emprestados or 0)
+                + int(prog_dest.qtd_recebidos or 0),
+            )
+
+        msg.status_acao = 'APLICADA'
+        msg.aplicada_por_id = uid
+        msg.aplicada_em = datetime.utcnow()
+
+        # Marca como lida para quem aplicou
+        ja_lida = (
+            db.query(MuralMensagemLeitura)
+            .filter(MuralMensagemLeitura.mensagem_id == msg.id, MuralMensagemLeitura.usuario_id == uid)
+            .first()
+        )
+        if not ja_lida:
+            db.add(MuralMensagemLeitura(mensagem_id=msg.id, usuario_id=uid))
+
+        db.commit()
+        return jsonify({
+            'sucesso': True,
+            'mensagem': 'Conduta aplicada com sucesso!',
+            'status_acao': 'APLICADA',
+        }), 200
+    except Exception as e:
+        db.rollback()
+        return jsonify({'sucesso': False, 'mensagem': f'Erro ao aplicar conduta: {str(e)}'}), 500
+    
+
+
+@api_bp.route('/mural/destinatarios', methods=['GET'])
+@requer_permissao('mural_mensagens_ver', 'mural_mensagens_enviar')
+def listar_destinatarios_mural():
+    db = get_db()
+    rows = (
+        db.query(
+            Usuario.id,
+            Usuario.perfil_id,
+            Usuario.role,
+            Colaborador.cracha,
+            Colaborador.nome,
+            PerfilAcesso.nome.label('perfil_nome'),
+        )
+        .join(Colaborador, Usuario.colaborador_id == Colaborador.id)
+        .outerjoin(PerfilAcesso, Usuario.perfil_id == PerfilAcesso.id)
+        .filter(
+            Usuario.ativo.is_(True),
+            Colaborador.ativo.is_(True),
+        )
+        .order_by(Colaborador.nome.asc())
+        .all()
+    )
+
+    return jsonify({
+        'sucesso': True,
+        'destinatarios': [
+            {
+                'usuario_id': r.id,
+                'perfil_id': r.perfil_id,
+                'cracha': r.cracha,
+                'nome': r.nome,
+                'perfil_nome': r.perfil_nome or (r.role or 'GESTOR'),
+                'label': f"{r.nome} ({r.cracha}) • {r.perfil_nome or r.role or 'GESTOR'}",
+            }
+            for r in rows
+        ],
+    }), 200    
+
+
+
+
+
+
+PREFIXO_CARD_CHAT = "__CARD_JSON__:"
+
+
+def enviar_notificacao_chat_sistema(
+    db,
+    remetente_id: int,
+    destinatario_id: int,
+    titulo: str,
+    descricao: str,
+    link_aba: str = "",
+    link_texto: str = "",
+    acao_conduta: dict | None = None,
+):
+    """Envia um aviso estruturado (ou conduta aplicável) direto no Chatbox do usuário."""
+    if not destinatario_id or destinatario_id == remetente_id:
+        return None
+    payload = {
+        "titulo": titulo,
+        "descricao": descricao,
+        "link_aba": link_aba,
+        "link_texto": link_texto,
+        "acao_conduta": acao_conduta,
+        "status_conduta": "PENDENTE" if acao_conduta else None,
+    }
+    nova = ChatMensagem(
+        remetente_id=int(remetente_id),
+        destinatario_id=int(destinatario_id),
+        texto=PREFIXO_CARD_CHAT + json.dumps(payload, ensure_ascii=False),
+        lida=False,
+    )
+    db.add(nova)
+    return nova
+
+
+@api_bp.route('/chat/conversas', methods=['GET'])
+@requer_permissao('mural_mensagens_ver')
+def listar_conversas_chat():
+    """
+    Lista otimizada para o Chat estilo WhatsApp:
+    - Busca apenas a última mensagem e a contagem de não lidas por usuário direto no SQL.
+    - Aceita ?apenas_ativas=1 para retornar somente conversas que já aconteceram.
+    """
+    db = get_db()
+    uid = int(session.get('usuario_id'))
+    apenas_ativas = str(request.args.get('apenas_ativas') or '').strip().lower() in ('1', 'true', 'sim')
+
+    usuarios = (
+        db.query(
+            Usuario.id,
+            Colaborador.cracha,
+            Colaborador.nome,
+            PerfilAcesso.nome.label('perfil_nome'),
+            Usuario.role,
+        )
+        .join(Colaborador, Usuario.colaborador_id == Colaborador.id)
+        .outerjoin(PerfilAcesso, Usuario.perfil_id == PerfilAcesso.id)
+        .filter(
+            Usuario.ativo.is_(True),
+            Colaborador.ativo.is_(True),
+            Usuario.id != uid,
+        )
+        .order_by(Colaborador.nome.asc())
+        .all()
+    )
+
+    # Última mensagem por conversa (PostgreSQL DISTINCT ON)
+    ultimas_rows = db.execute(text("""
+        SELECT DISTINCT ON (outro_id)
+            outro_id,
+            texto,
+            criado_em,
+            (remetente_id = :uid) AS minha
+        FROM (
+            SELECT
+                CASE WHEN remetente_id = :uid THEN destinatario_id ELSE remetente_id END AS outro_id,
+                remetente_id,
+                texto,
+                criado_em
+            FROM chat_mensagens
+            WHERE remetente_id = :uid OR destinatario_id = :uid
+        ) sub
+        ORDER BY outro_id, criado_em DESC
+    """), {'uid': uid}).fetchall()
+
+    ultima_por_pessoa = {}
+    for row in ultimas_rows:
+        preview = row.texto or ''
+        if preview.startswith(PREFIXO_CARD_CHAT):
+            try:
+                c_obj = json.loads(preview[len(PREFIXO_CARD_CHAT):])
+                preview = f"🔔 {c_obj.get('titulo', 'Notificação')}"
+            except Exception:
+                preview = "🔔 Nova notificação"
+        hora_fmt = ''
+        if row.criado_em:
+            dt_br = row.criado_em - timedelta(hours=3)
+            hora_fmt = dt_br.strftime('%H:%M')
+        ultima_por_pessoa[int(row.outro_id)] = {
+            'texto': preview,
+            'criado_em': hora_fmt,
+            'ts': row.criado_em.isoformat() if row.criado_em else '',
+            'minha': bool(row.minha),
+        }
+
+    # Contagem de não lidas por remetente direto no SQL
+    nao_lidas_rows = db.execute(text("""
+        SELECT remetente_id, COUNT(*) AS qtd
+        FROM chat_mensagens
+        WHERE destinatario_id = :uid AND lida = FALSE
+        GROUP BY remetente_id
+    """), {'uid': uid}).fetchall()
+
+    nao_lidas_por_pessoa = {int(r.remetente_id): int(r.qtd) for r in nao_lidas_rows}
+    total_nao_lidas = sum(nao_lidas_por_pessoa.values())
+
+    conversas = []
+    for u in usuarios:
+        ult = ultima_por_pessoa.get(u.id)
+        qtd_nl = nao_lidas_por_pessoa.get(u.id, 0)
+        if apenas_ativas and not ult and qtd_nl == 0:
+            continue
+        conversas.append({
+            'usuario_id': u.id,
+            'nome': u.nome,
+            'cracha': u.cracha,
+            'perfil_nome': u.perfil_nome or (u.role or 'GESTOR'),
+            'nao_lidas': qtd_nl,
+            'ultima_msg': ult['texto'] if ult else '',
+            'ultima_hora': ult['criado_em'] if ult else '',
+            'ultima_ts': ult['ts'] if ult else '',
+            'ultima_minha': ult['minha'] if ult else False,
+        })
+
+    # Ordena: não lidas primeiro, depois mais recentes, depois ordem alfabética
+    conversas.sort(key=lambda c: (-c['nao_lidas'], '' if c['ultima_ts'] else 'z', c['ultima_ts'] and -1 or 0, c['nome'].lower()))
+
+    return jsonify({
+        'sucesso': True,
+        'conversas': conversas,
+        'total_nao_lidas': total_nao_lidas,
+    }), 200
+
+
+@api_bp.route('/chat/mensagens/<int:chat_msg_id>/aplicar-conduta', methods=['POST'])
+@requer_permissao('mural_mensagens_ver')
+def aplicar_conduta_via_chat(chat_msg_id: int):
+    """Executa automaticamente a conduta recebida em um card do Chat (ex.: partida dobrada de empréstimo/recebimento)."""
+    db = get_db()
+    uid = int(session.get('usuario_id'))
+
+    m = db.query(ChatMensagem).filter(ChatMensagem.id == chat_msg_id).first()
+    if not m or not (m.texto or '').startswith(PREFIXO_CARD_CHAT):
+        return jsonify({'sucesso': False, 'mensagem': 'Card de conduta não encontrado.'}), 404
+
+    try:
+        card = json.loads(m.texto[len(PREFIXO_CARD_CHAT):])
+    except Exception:
+        return jsonify({'sucesso': False, 'mensagem': 'Dados da conduta inválidos.'}), 400
+
+    if card.get('status_conduta') == 'APLICADA':
+        return jsonify({'sucesso': False, 'mensagem': 'Esta conduta já foi aplicada.'}), 400
+
+    acao_info = card.get('acao_conduta') or {}
+    tipo_acao = str(acao_info.get('tipo') or '').upper()
+    qtd = int(acao_info.get('quantidade') or 0)
+    un_origem = str(acao_info.get('unidade_origem') or '').strip()
+    un_destino = str(acao_info.get('unidade_destino') or '').strip()
+    data_str = str(acao_info.get('data_programacao') or '').strip()
+    turno = str(acao_info.get('turno') or 'DIURNO').upper()
+
+    try:
+        data_ref = datetime.strptime(data_str, '%Y-%m-%d').date() if data_str else datetime.now().date()
+    except ValueError:
+        data_ref = datetime.now().date()
+
+    try:
+        if tipo_acao in ('EMPRESTIMO', 'RECEBIMENTO', 'REMANEJAMENTO_SETORES') and qtd > 0 and un_origem and un_destino:
+            def _obter_ou_criar_prog(nome_un):
+                p = (
+                    db.query(ProgramacaoAssistencial)
+                    .filter(
+                        ProgramacaoAssistencial.nome_unidade == nome_un,
+                        ProgramacaoAssistencial.data_programacao == data_ref,
+                        ProgramacaoAssistencial.turno == turno,
+                    )
+                    .first()
+                )
+                if not p:
+                    p = ProgramacaoAssistencial(
+                        nome_unidade=nome_un,
+                        gestor_id=uid,
+                        data_programacao=data_ref,
+                        turno=turno,
+                        qtd_colaboradores_programados=0,
+                        leitos_fisicos=0,
+                        qtd_colaboradores_efetivos=0,
+                        observacao=f'[Rascunho automático via Conduta no Chat #{m.id}]',
+                    )
+                    db.add(p)
+                    db.flush()
+                return p
+
+            prog_orig = _obter_ou_criar_prog(un_origem)
+            prog_dest = _obter_ou_criar_prog(un_destino)
+
+            db.add(RemanejamentoAssistencial(
+                programacao_id=prog_orig.id,
+                origem_programacao_id=prog_dest.id,
+                tipo='EMPRESTIMO',
+                quantidade=qtd,
+                unidade_contraparte=un_destino,
+                justificativa=f'Conduta aplicada via Chat #{m.id}',
+            ))
+            db.add(RemanejamentoAssistencial(
+                programacao_id=prog_dest.id,
+                origem_programacao_id=prog_orig.id,
+                tipo='RECEBIMENTO',
+                quantidade=qtd,
+                unidade_contraparte=un_origem,
+                justificativa=f'Conduta aplicada via Chat #{m.id}',
+            ))
+
+            prog_orig.qtd_emprestados = int(prog_orig.qtd_emprestados or 0) + qtd
+            prog_orig.qtd_colaboradores_efetivos = max(
+                0,
+                int(prog_orig.qtd_colaboradores_programados or 0)
+                - int(prog_orig.qtd_emprestados or 0)
+                + int(prog_orig.qtd_recebidos or 0),
+            )
+            prog_dest.qtd_recebidos = int(prog_dest.qtd_recebidos or 0) + qtd
+            prog_dest.qtd_colaboradores_efetivos = max(
+                0,
+                int(prog_dest.qtd_colaboradores_programados or 0)
+                - int(prog_dest.qtd_emprestados or 0)
+                + int(prog_dest.qtd_recebidos or 0),
+            )
+
+        card['status_conduta'] = 'APLICADA'
+        m.texto = PREFIXO_CARD_CHAT + json.dumps(card, ensure_ascii=False)
+        db.commit()
+        return jsonify({'sucesso': True, 'mensagem': 'Conduta aplicada automaticamente com sucesso!'}), 200
+    except Exception as e:
+        db.rollback()
+        return jsonify({'sucesso': False, 'mensagem': f'Erro ao aplicar conduta: {str(e)}'}), 500
+
+
+@api_bp.route('/chat/mensagens/<int:outro_usuario_id>', methods=['GET'])
+@requer_permissao('mural_mensagens_ver')
+def listar_mensagens_chat(outro_usuario_id: int):
+    """Retorna as últimas 80 mensagens da conversa e marca recebidas como lidas em um único UPDATE."""
+    db = get_db()
+    uid = int(session.get('usuario_id'))
+
+    # UPDATE direto no banco (evita iterar objetos em Python)
+    atualizou = (
+        db.query(ChatMensagem)
+        .filter(
+            ChatMensagem.remetente_id == outro_usuario_id,
+            ChatMensagem.destinatario_id == uid,
+            ChatMensagem.lida.is_(False),
+        )
+        .update({'lida': True}, synchronize_session=False)
+    )
+    if atualizou:
+        db.commit()
+
+    msgs_desc = (
+        db.query(ChatMensagem)
+        .filter(
+            or_(
+                and_(ChatMensagem.remetente_id == uid, ChatMensagem.destinatario_id == outro_usuario_id),
+                and_(ChatMensagem.remetente_id == outro_usuario_id, ChatMensagem.destinatario_id == uid),
+            )
+        )
+        .order_by(ChatMensagem.criado_em.desc())
+        .limit(80)
+        .all()
+    )
+    msgs = list(reversed(msgs_desc))
+
+    return jsonify({
+        'sucesso': True,
+        'mensagens': [
+            {
+                'id': m.id,
+                'remetente_id': m.remetente_id,
+                'minha': (m.remetente_id == uid),
+                'texto': m.texto,
+                'lida': bool(m.lida),
+                'hora': (m.criado_em - timedelta(hours=3)).strftime('%d/%m %H:%M') if m.criado_em else '',
+            }
+            for m in msgs
+        ],
+    }), 200
+
+
+@api_bp.route('/chat/mensagens', methods=['POST'])
+@requer_permissao('mural_mensagens_ver')
+def enviar_mensagem_chat():
+    """Envia mensagem com proteção anti-duplicidade para reenvios automáticos de rede."""
+    db = get_db()
+    uid = int(session.get('usuario_id'))
+    data = request.get_json(silent=True) or {}
+
+    try:
+        destinatario_id = int(data.get('destinatario_id') or 0)
+    except (TypeError, ValueError):
+        destinatario_id = 0
+
+    texto = str(data.get('texto') or '').strip()
+
+    if destinatario_id <= 0 or destinatario_id == uid:
+        return jsonify({'sucesso': False, 'mensagem': 'Destinatário inválido.'}), 400
+    if not texto:
+        return jsonify({'sucesso': False, 'mensagem': 'Digite uma mensagem.'}), 400
+
+    # Proteção anti-duplicidade em janela de 8 segundos (caso o front reenvie após timeout)
+    janela_dup = datetime.now(timezone.utc) - timedelta(seconds=8)
+    existente = (
+        db.query(ChatMensagem)
+        .filter(
+            ChatMensagem.remetente_id == uid,
+            ChatMensagem.destinatario_id == destinatario_id,
+            ChatMensagem.texto == texto,
+            ChatMensagem.criado_em >= janela_dup,
+        )
+        .order_by(ChatMensagem.criado_em.desc())
+        .first()
+    )
+    if existente:
+        return jsonify({
+            'sucesso': True,
+            'duplicada_ignorada': True,
+            'mensagem': {
+                'id': existente.id,
+                'remetente_id': uid,
+                'minha': True,
+                'texto': existente.texto,
+                'lida': bool(existente.lida),
+                'hora': (existente.criado_em - timedelta(hours=3)).strftime('%d/%m %H:%M') if existente.criado_em else '',
+            },
+        }), 200
+
+    nova = ChatMensagem(
+        remetente_id=uid,
+        destinatario_id=destinatario_id,
+        texto=texto,
+        lida=False,
+    )
+    db.add(nova)
+    db.commit()
+
+    return jsonify({
+        'sucesso': True,
+        'mensagem': {
+            'id': nova.id,
+            'remetente_id': uid,
+            'minha': True,
+            'texto': nova.texto,
+            'lida': False,
+            'hora': (nova.criado_em - timedelta(hours=3)).strftime('%d/%m %H:%M') if nova.criado_em else '',
+        },
+    }), 201
