@@ -587,9 +587,14 @@ class MuralMensagem(Base):
     __tablename__ = 'mural_mensagens'
 
     id = Column(Integer, primary_key=True, autoincrement=True)
-    tipo = Column(String(40), nullable=False, default='AVISO_PERFIL')  # EMPRESTIMO_RECEBIDO | CONDUTA_DECLARADA | AVISO_PERFIL
+    tipo = Column(String(40), nullable=False, default='AVISO_PERFIL')
     titulo = Column(String(180), nullable=False)
     conteudo = Column(Text, nullable=False)
+
+    alerta_global = Column(Boolean, nullable=False, default=False, server_default=text('false'), index=True)
+    severidade = Column(String(20), nullable=False, default='INFO', server_default='INFO')
+    tipo_midia = Column(String(20), nullable=True)
+    midia_url = Column(Text, nullable=True)
 
     autor_usuario_id = Column(Integer, ForeignKey('usuarios.id'), nullable=True)
     perfil_destino_id = Column(Integer, ForeignKey('perfis_acesso.id'), nullable=True)
@@ -599,8 +604,8 @@ class MuralMensagem(Base):
     data_referencia = Column(Date, nullable=True)
     turno = Column(String(30), nullable=True)
 
-    payload_acao_json = Column(Text, nullable=True)  # JSON com dados para "Aplicar Conduta" (ex.: qtd, cc_origem, cc_destino)
-    status_acao = Column(String(30), nullable=False, default='PENDENTE')  # PENDENTE | APLICADA | RECUSADA
+    payload_acao_json = Column(Text, nullable=True)
+    status_acao = Column(String(30), nullable=False, default='PENDENTE')
     aplicada_por_id = Column(Integer, ForeignKey('usuarios.id'), nullable=True)
     aplicada_em = Column(DateTime, nullable=True)
     criado_em = Column(DateTime, nullable=False, default=datetime.utcnow)
@@ -638,6 +643,20 @@ class MuralMensagemComentario(Base):
 
     mensagem = relationship('MuralMensagem', back_populates='comentarios')
     usuario = relationship('Usuario')
+
+class MuralMensagemReacao(Base):
+    __tablename__ = 'mural_mensagens_reacoes'
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    mensagem_id = Column(Integer, ForeignKey('mural_mensagens.id', ondelete='CASCADE'), nullable=False, index=True)
+    usuario_id = Column(Integer, ForeignKey('usuarios.id', ondelete='CASCADE'), nullable=False, index=True)
+    tipo = Column(String(20), nullable=False, default='CURTIR')
+    criado_em = Column(DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc))
+
+    __table_args__ = (
+        UniqueConstraint('mensagem_id', 'usuario_id', 'tipo', name='uq_mural_reacao_msg_user_tipo'),
+    )
+
 
 class ChatMensagem(Base):
     __tablename__ = 'chat_mensagens'

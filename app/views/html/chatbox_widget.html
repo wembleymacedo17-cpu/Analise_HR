@@ -158,7 +158,7 @@
         padding: 8px;
         display: flex;
         flex-direction: column;
-        gap: 8px;
+        gap: 6px;
     }
     .chatbox-body.is-conversa {
         background: #f1f5f9;
@@ -180,50 +180,28 @@
         user-select: none;
     }
 
-    .chatbox-conversa-card-wrap {
+    .chatbox-conversa-row {
+        position: relative;
+        display: flex;
+        align-items: center;
         background: #ffffff;
         border: 1px solid #e2e8f0;
         border-radius: 12px;
         overflow: hidden;
-        transition: border-color 0.14s ease, box-shadow 0.14s ease;
+        transition: border-color 0.14s ease, background 0.14s ease;
     }
-    .chatbox-conversa-card-wrap:hover {
+    .chatbox-conversa-row:hover {
         border-color: #bfdbfe;
-        box-shadow: 0 2px 8px rgba(15, 23, 42, 0.06);
+        background: #eff6ff;
     }
-    .chatbox-conversa-top-bar {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        padding: 4px 8px;
-        background: #f8fafc;
-        border-bottom: 1px solid #f1f5f9;
-        font-size: 0.67rem;
-        color: #64748b;
-        font-weight: 700;
+    .chatbox-conversa-row:hover .chatbox-row-del-btn,
+    .chatbox-conversa-row:focus-within .chatbox-row-del-btn {
+        opacity: 1;
+        pointer-events: auto;
     }
-    .chatbox-del-conversa-btn {
-        border: none;
-        background: transparent;
-        color: #dc2626;
-        font-size: 0.68rem;
-        font-weight: 800;
-        padding: 2px 7px;
-        border-radius: 6px;
-        cursor: pointer;
-        min-height: 24px;
-        display: inline-flex;
-        align-items: center;
-        gap: 4px;
-        transition: background 0.14s ease, color 0.14s ease;
-    }
-    .chatbox-del-conversa-btn:hover {
-        background: #fee2e2;
-        color: #991b1b;
-    }
-
     .chatbox-user-item {
-        width: 100%;
+        flex: 1;
+        min-width: 0;
         border: none;
         background: transparent;
         padding: 9px 10px;
@@ -232,9 +210,35 @@
         gap: 10px;
         text-align: left;
         cursor: pointer;
-        transition: background 0.14s ease;
     }
-    .chatbox-user-item:hover { background: #eff6ff; }
+    .chatbox-row-del-btn {
+        border: none;
+        background: transparent;
+        color: #94a3b8;
+        width: 34px;
+        height: 34px;
+        margin-right: 4px;
+        border-radius: 8px;
+        cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+        opacity: 0;
+        pointer-events: none;
+        transition: opacity 0.15s ease, color 0.15s ease, background 0.15s ease;
+    }
+    .chatbox-row-del-btn:hover {
+        color: #dc2626;
+        background: #fee2e2;
+    }
+    @media (max-width: 768px) {
+        .chatbox-row-del-btn {
+            opacity: 0.85;
+            pointer-events: auto;
+        }
+    }
+
     .chatbox-user-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
     .chatbox-user-name { font-size: 0.83rem; font-weight: 800; color: #0f172a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .chatbox-user-hora { font-size: 0.68rem; color: #64748b; font-weight: 600; flex-shrink: 0; font-variant-numeric: tabular-nums; }
@@ -256,8 +260,44 @@
         flex-shrink: 0;
     }
 
+    .chatbox-msg-wrap {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        max-width: 92%;
+    }
+    .chatbox-msg-wrap.minha {
+        align-self: flex-end;
+        flex-direction: row-reverse;
+    }
+    .chatbox-msg-wrap.deles {
+        align-self: flex-start;
+    }
+    .chatbox-msg-wrap:hover .chatbox-reply-btn,
+    .chatbox-msg-wrap:focus-within .chatbox-reply-btn {
+        opacity: 1;
+    }
+    .chatbox-reply-btn {
+        border: none;
+        background: #e2e8f0;
+        color: #334155;
+        width: 26px;
+        height: 26px;
+        border-radius: 50%;
+        cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+        opacity: 0;
+        transition: opacity 0.14s ease, background 0.14s ease;
+    }
+    .chatbox-reply-btn:hover {
+        background: #cbd5e1;
+        color: #0f172a;
+    }
+
     .chatbox-bubble {
-        max-width: 82%;
         padding: 8px 12px;
         border-radius: 14px;
         font-size: 0.82rem;
@@ -266,7 +306,6 @@
         box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06);
     }
     .chatbox-bubble.minha {
-        align-self: flex-end;
         background: #1d4ed8;
         color: #ffffff;
         border-bottom-right-radius: 4px;
@@ -274,11 +313,31 @@
     .chatbox-bubble.minha.is-pending { opacity: 0.78; }
     .chatbox-bubble.minha.is-error { background: #b91c1c; cursor: pointer; }
     .chatbox-bubble.deles {
-        align-self: flex-start;
         background: #ffffff;
         color: #0f172a;
         border: 1px solid #e2e8f0;
         border-bottom-left-radius: 4px;
+    }
+
+    .chatbox-quote-box {
+        border-left: 3px solid #60a5fa;
+        background: rgba(255, 255, 255, 0.16);
+        border-radius: 6px;
+        padding: 4px 8px;
+        margin-bottom: 5px;
+        font-size: 0.73rem;
+        line-height: 1.3;
+    }
+    .chatbox-bubble.deles .chatbox-quote-box {
+        border-left-color: #2563eb;
+        background: #f1f5f9;
+        color: #334155;
+    }
+    .chatbox-quote-author {
+        font-weight: 800;
+        font-size: 0.69rem;
+        margin-bottom: 1px;
+        opacity: 0.92;
     }
 
     .chatbox-card-notificacao {
@@ -307,6 +366,39 @@
     .chatbox-card-notificacao.aplicada .chatbox-card-title { color: #065f46; }
     .chatbox-card-desc { color: #334155; line-height: 1.4; }
     .chatbox-bubble-time { display: block; font-size: 0.65rem; opacity: 0.78; margin-top: 3px; text-align: right; font-variant-numeric: tabular-nums; }
+
+    .chatbox-reply-preview {
+        display: none;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        padding: 7px 11px;
+        background: #eff6ff;
+        border-top: 1px solid #bfdbfe;
+        border-left: 4px solid #2563eb;
+        font-size: 0.75rem;
+        color: #1e293b;
+        flex-shrink: 0;
+    }
+    .chatbox-reply-preview.open { display: flex; }
+    .chatbox-reply-preview-text {
+        min-width: 0;
+        flex: 1;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+    .chatbox-reply-cancel {
+        border: none;
+        background: transparent;
+        color: #475569;
+        cursor: pointer;
+        font-size: 0.9rem;
+        font-weight: 800;
+        padding: 2px 6px;
+        border-radius: 6px;
+    }
+    .chatbox-reply-cancel:hover { background: #dbeafe; color: #0f172a; }
 
     .chatbox-footer {
         padding: 9px 10px;
@@ -409,6 +501,14 @@
 
     <div id="chatbox-body" class="chatbox-body"></div>
 
+    <div id="chatbox-reply-preview" class="chatbox-reply-preview">
+        <div class="chatbox-reply-preview-text">
+            <strong id="chatbox-reply-author" style="color:#1e3a8a;">--</strong><br>
+            <span id="chatbox-reply-snippet" style="color:#475569;">--</span>
+        </div>
+        <button type="button" class="chatbox-reply-cancel" onclick="cancelarRespostaChat()" title="Cancelar resposta">✕</button>
+    </div>
+
     <form id="chatbox-footer" class="chatbox-footer" style="display:none;" onsubmit="enviarMensagemChatbox(event)">
         <input
             type="text"
@@ -428,9 +528,9 @@
 
 <script>
     const PREFIXO_CARD_CHAT = "__CARD_JSON__:";
+    const PREFIXO_REPLY_CHAT = "__REPLY__:";
     const CORES_AVATAR_CHAT = ["#1d4ed8", "#059669", "#7c3aed", "#d97706", "#0891b2", "#be123c", "#334155"];
 
-    // Telas: 'CONVERSAS' | 'CONTATOS' | 'GRUPOS' | 'CHAT' | 'CHAT_GRUPO'
     let _chatTelaAtual = "CONVERSAS";
     let _chatboxAberto = false;
     let _chatboxConversasCache = [];
@@ -443,6 +543,7 @@
     let _chatboxReqConversas = false;
     let _chatboxReqMensagens = false;
     let _chatMensagensPendentes = [];
+    let _chatRespostaAtiva = null;
 
     function _escChat(t) {
         return String(t ?? "")
@@ -470,20 +571,29 @@
         return `<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M23 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path></svg>`;
     }
 
-    function _podeEnviarChatIndividual() {
-        if (window.IS_SUPERADMIN_USUARIO) return true;
-        if (window.PERMISSOES_USUARIO instanceof Set) {
-            return window.PERMISSOES_USUARIO.has("mural_mensagens_enviar");
+    function _iconeLixeiraSvg() {
+        return `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"></path><path d="M10 11v6"></path><path d="M14 11v6"></path><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"></path></svg>`;
+    }
+
+    function _iconeResponderSvg() {
+        return `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 17 4 12 9 7"></polyline><path d="M20 18v-2a4 4 0 0 0-4-4H4"></path></svg>`;
+    }
+
+    function _temPermChat(codigo) {
+        if (typeof temPermissaoUI === "function") return temPermissaoUI(codigo);
+        if (typeof IS_SUPERADMIN_USUARIO !== "undefined" && IS_SUPERADMIN_USUARIO) return true;
+        if (typeof PERMISSOES_USUARIO !== "undefined" && PERMISSOES_USUARIO instanceof Set) {
+            return PERMISSOES_USUARIO.has(codigo);
         }
-        return true;
+        return false;
+    }
+
+    function _podeEnviarChatIndividual() {
+        return _temPermChat("mural_mensagens_enviar");
     }
 
     function _podeEnviarChatGrupo() {
-        if (window.IS_SUPERADMIN_USUARIO) return true;
-        if (window.PERMISSOES_USUARIO instanceof Set) {
-            return window.PERMISSOES_USUARIO.has("chat_grupo_enviar");
-        }
-        return false;
+        return _temPermChat("chat_grupo_enviar");
     }
 
     function _sincronizarBotoesPermissaoChat() {
@@ -496,6 +606,40 @@
         if (footer && (_chatTelaAtual === "CHAT" || _chatTelaAtual === "CHAT_GRUPO")) {
             footer.style.display = _podeEnviarChatIndividual() ? "flex" : "none";
         }
+    }
+
+    function _extrairReply(textoBruto) {
+        const s = String(textoBruto || "");
+        if (!s.startsWith(PREFIXO_REPLY_CHAT)) return { reply: null, texto: s };
+        const sepIdx = s.indexOf("|");
+        if (sepIdx === -1) return { reply: null, texto: s };
+        try {
+            const jsonStr = s.slice(PREFIXO_REPLY_CHAT.length, sepIdx);
+            const obj = JSON.parse(jsonStr);
+            return { reply: obj, texto: s.slice(sepIdx + 1) };
+        } catch (_) {
+            return { reply: null, texto: s };
+        }
+    }
+
+    function selecionarRespostaChat(msgId, autor, textoResumo) {
+        _chatRespostaAtiva = {
+            id: msgId,
+            autor: String(autor || "Mensagem").slice(0, 40),
+            texto: String(textoResumo || "").replace(/\s+/g, " ").trim().slice(0, 110),
+        };
+        const box = document.getElementById("chatbox-reply-preview");
+        const elAut = document.getElementById("chatbox-reply-author");
+        const elSnip = document.getElementById("chatbox-reply-snippet");
+        if (elAut) elAut.innerText = _chatRespostaAtiva.autor;
+        if (elSnip) elSnip.innerText = _chatRespostaAtiva.texto;
+        if (box) box.classList.add("open");
+        document.getElementById("chatbox-msg-input")?.focus();
+    }
+
+    function cancelarRespostaChat() {
+        _chatRespostaAtiva = null;
+        document.getElementById("chatbox-reply-preview")?.classList.remove("open");
     }
 
     function _atualizarBadgeFabChat(qtd) {
@@ -556,6 +700,7 @@
     }
 
     function abrirContatosChatbox() {
+        cancelarRespostaChat();
         _chatTelaAtual = "CONTATOS";
         _chatboxPessoaAtiva = null;
         _chatboxGrupoAtivo = null;
@@ -577,6 +722,7 @@
             if (typeof mostrarToast === "function") mostrarToast("Seu perfil não tem permissão para enviar mensagens em grupo.", true);
             return;
         }
+        cancelarRespostaChat();
         _chatTelaAtual = "GRUPOS";
         _chatboxPessoaAtiva = null;
         _chatboxGrupoAtivo = null;
@@ -626,26 +772,29 @@
         }
 
         body.innerHTML = lista.map(g => `
-            <button type="button" class="chatbox-user-item" onclick="abrirEnvioGrupoChatbox(${g.perfil_id})">
-                <div class="chatbox-avatar-circle" style="background:${_corAvatar(g.perfil_id + 3)};">
-                    ${_escChat(_iniciaisAvatar(g.nome))}
-                </div>
-                <div style="min-width:0; flex:1;">
-                    <div class="chatbox-user-top">
-                        <span class="chatbox-user-name">${_escChat(g.nome)}</span>
-                        <span class="chatbox-unread-pill" style="background:#0f172a;">${g.qtd_membros}</span>
+            <div class="chatbox-conversa-row">
+                <button type="button" class="chatbox-user-item" onclick="abrirEnvioGrupoChatbox(${g.perfil_id})">
+                    <div class="chatbox-avatar-circle" style="background:${_corAvatar(g.perfil_id + 3)};">
+                        ${_escChat(_iniciaisAvatar(g.nome))}
                     </div>
-                    <div class="chatbox-user-bottom">
-                        <span class="chatbox-user-meta">${g.qtd_membros === 1 ? "1 destinatário ativo" : `${g.qtd_membros} destinatários ativos`}</span>
+                    <div style="min-width:0; flex:1;">
+                        <div class="chatbox-user-top">
+                            <span class="chatbox-user-name">${_escChat(g.nome)}</span>
+                            <span class="chatbox-unread-pill" style="background:#0f172a;">${g.qtd_membros}</span>
+                        </div>
+                        <div class="chatbox-user-bottom">
+                            <span class="chatbox-user-meta">${g.qtd_membros === 1 ? "1 destinatário ativo" : `${g.qtd_membros} destinatários ativos`}</span>
+                        </div>
                     </div>
-                </div>
-            </button>
+                </button>
+            </div>
         `).join("");
     }
 
     function abrirEnvioGrupoChatbox(perfilId) {
         const g = _chatboxGruposCache.find(x => x.perfil_id === perfilId);
         if (!g) return;
+        cancelarRespostaChat();
         _chatTelaAtual = "CHAT_GRUPO";
         _chatboxGrupoAtivo = g;
         _chatboxPessoaAtiva = null;
@@ -672,6 +821,7 @@
     }
 
     function voltarTelaChatbox() {
+        cancelarRespostaChat();
         _chatTelaAtual = "CONVERSAS";
         _chatboxPessoaAtiva = null;
         _chatboxGrupoAtivo = null;
@@ -722,10 +872,23 @@
         }
     }
 
-    async function excluirConversaChat(usuarioId, nomePessoa, evento) {
+    function solicitarExclusaoConversaChat(usuarioId, nomePessoa, evento) {
         if (evento) evento.stopPropagation();
         if (!usuarioId) return;
 
+        if (typeof abrirModalConfirmacao === "function") {
+            abrirModalConfirmacao({
+                titulo: "Excluir conversa",
+                mensagem: `Deseja apagar toda a conversa com <strong>${_escChat(nomePessoa)}</strong>?`,
+                textoBotao: "Excluir",
+                onConfirm: () => excluirConversaChat(usuarioId, nomePessoa),
+            });
+            return;
+        }
+        excluirConversaChat(usuarioId, nomePessoa);
+    }
+
+    async function excluirConversaChat(usuarioId, nomePessoa) {
         const body = document.getElementById("chatbox-body");
         const elCard = body?.querySelector(`[data-chat-conversa-id="${usuarioId}"]`);
         const backupCardHtml = elCard ? elCard.outerHTML : "";
@@ -801,31 +964,21 @@
         body.innerHTML = lista.map(c => {
             const temNaoLida = Number(c.nao_lidas || 0) > 0;
             const ehGrupoMsg = ehTelaConversas && /Grupo:\s*/i.test(String(c.ultima_msg || ""));
+            const rawPrev = _extrairReply(c.ultima_msg || "").texto;
             const previa = ehTelaConversas
-                ? (c.ultima_msg ? `${c.ultima_minha ? "Você: " : ""}${c.ultima_msg}` : `${c.cracha} • ${c.perfil_nome}`)
+                ? (rawPrev ? `${c.ultima_minha ? "Você: " : ""}${rawPrev}` : `${c.cracha} • ${c.perfil_nome}`)
                 : `${c.cracha} • ${c.perfil_nome}`;
 
             const avatarHtml = ehGrupoMsg
                 ? `<div class="chatbox-avatar-circle" style="background:#0f172a;" title="Mensagem de Grupo">${_iconeGrupoSvg()}</div>`
                 : `<div class="chatbox-avatar-circle" style="background:${_corAvatar(c.usuario_id)};">${_escChat(_iniciaisAvatar(c.nome))}</div>`;
 
-            const barraSuperiorCard = ehTelaConversas
-                ? `
-                    <div class="chatbox-conversa-top-bar">
-                        <span>${_escChat(c.perfil_nome || "Conversa")}</span>
-                        <button
-                            type="button"
-                            class="chatbox-del-conversa-btn"
-                            onclick="excluirConversaChat(${c.usuario_id}, '${_escChat(c.nome)}', event)"
-                            title="Excluir conversa toda"
-                        >✕ Excluir conversa</button>
-                    </div>
-                `
+            const btnExcluirHtml = ehTelaConversas
+                ? `<button type="button" class="chatbox-row-del-btn" onclick="solicitarExclusaoConversaChat(${c.usuario_id}, '${_escChat(c.nome)}', event)" title="Excluir conversa">${_iconeLixeiraSvg()}</button>`
                 : "";
 
             return `
-                <div class="chatbox-conversa-card-wrap" data-chat-conversa-id="${c.usuario_id}">
-                    ${barraSuperiorCard}
+                <div class="chatbox-conversa-row" data-chat-conversa-id="${c.usuario_id}">
                     <button type="button" class="chatbox-user-item" onclick="abrirConversaChatbox(${c.usuario_id})">
                         ${avatarHtml}
                         <div style="min-width:0; flex:1;">
@@ -839,6 +992,7 @@
                             </div>
                         </div>
                     </button>
+                    ${btnExcluirHtml}
                 </div>
             `;
         }).join("");
@@ -848,6 +1002,7 @@
         const p = _chatboxConversasCache.find(c => c.usuario_id === usuarioId);
         if (!p) return;
 
+        cancelarRespostaChat();
         if (Number(p.nao_lidas || 0) > 0) {
             p.nao_lidas = 0;
             _chatboxHashConversas = "";
@@ -892,10 +1047,10 @@
         }
 
         const htmlConfirmadas = msgs.map(m => {
-            const txt = m.texto || "";
-            if (txt.startsWith(PREFIXO_CARD_CHAT)) {
+            const rawTxt = m.texto || "";
+            if (rawTxt.startsWith(PREFIXO_CARD_CHAT)) {
                 try {
-                    const card = JSON.parse(txt.slice(PREFIXO_CARD_CHAT.length));
+                    const card = JSON.parse(rawTxt.slice(PREFIXO_CARD_CHAT.length));
                     const isAplicada = card.status_conduta === "APLICADA";
 
                     if (m.minha) {
@@ -932,20 +1087,53 @@
                     `;
                 } catch (_) {}
             }
+
+            const { reply, texto } = _extrairReply(rawTxt);
+            const quoteHtml = reply
+                ? `
+                    <div class="chatbox-quote-box">
+                        <div class="chatbox-quote-author">${_escChat(reply.autor || "Mensagem")}</div>
+                        <div>${_escChat(reply.texto || "")}</div>
+                    </div>
+                `
+                : "";
+
+            const autorLabel = m.minha ? "Você" : (_chatboxPessoaAtiva?.nome || "Contato");
+            const autorEsc = _escChat(autorLabel).replace(/'/g, "\\'");
+            const txtEsc = _escChat(texto).replace(/'/g, "\\'").replace(/\n/g, " ");
+
             return `
-                <div class="chatbox-bubble ${m.minha ? "minha" : "deles"}" data-chat-msg-id="${m.id}">
-                    <div>${_escChat(txt)}</div>
-                    <span class="chatbox-bubble-time">${_escChat(m.hora || "")}</span>
+                <div class="chatbox-msg-wrap ${m.minha ? "minha" : "deles"}" data-chat-msg-id="${m.id}">
+                    <div class="chatbox-bubble ${m.minha ? "minha" : "deles"}">
+                        ${quoteHtml}
+                        <div>${_escChat(texto)}</div>
+                        <span class="chatbox-bubble-time">${_escChat(m.hora || "")}</span>
+                    </div>
+                    <button type="button" class="chatbox-reply-btn" onclick="selecionarRespostaChat(${m.id}, '${autorEsc}', '${txtEsc}')" title="Responder mensagem">
+                        ${_iconeResponderSvg()}
+                    </button>
                 </div>
             `;
         }).join("");
 
         const htmlPendentes = pendentesDesta.map(pm => {
+            const { reply, texto } = _extrairReply(pm.texto);
+            const quoteHtml = reply
+                ? `
+                    <div class="chatbox-quote-box">
+                        <div class="chatbox-quote-author">${_escChat(reply.autor || "Mensagem")}</div>
+                        <div>${_escChat(reply.texto || "")}</div>
+                    </div>
+                `
+                : "";
             const erro = pm.status === "ERRO";
             return `
-                <div class="chatbox-bubble minha ${erro ? "is-error" : "is-pending"}" ${erro ? `onclick="reenviarMensagemPendente('${pm.tmp_id}')"` : ""}>
-                    <div>${_escChat(pm.texto)}</div>
-                    <span class="chatbox-bubble-time">${erro ? "⚠ Falhou • Toque para reenviar" : "⏳ enviando..."}</span>
+                <div class="chatbox-msg-wrap minha">
+                    <div class="chatbox-bubble minha ${erro ? "is-error" : "is-pending"}" ${erro ? `onclick="reenviarMensagemPendente('${pm.tmp_id}')"` : ""}>
+                        ${quoteHtml}
+                        <div>${_escChat(texto)}</div>
+                        <span class="chatbox-bubble-time">${erro ? "⚠ Falhou • Toque para reenviar" : "⏳ enviando..."}</span>
+                    </div>
                 </div>
             `;
         }).join("");
@@ -1024,8 +1212,8 @@
             return;
         }
         const inp = document.getElementById("chatbox-msg-input");
-        const texto = (inp?.value || "").trim();
-        if (!texto) return;
+        const textoDigitado = (inp?.value || "").trim();
+        if (!textoDigitado) return;
 
         if (_chatTelaAtual === "CHAT_GRUPO" && _chatboxGrupoAtivo) {
             inp.value = "";
@@ -1033,8 +1221,8 @@
             const vazio = body?.querySelector(".chatbox-empty");
             if (vazio) vazio.remove();
             const tmp = document.createElement("div");
-            tmp.className = "chatbox-bubble minha is-pending";
-            tmp.innerHTML = `<div>${_escChat(texto)}</div><span class="chatbox-bubble-time">⏳ enviando para ${_escChat(_chatboxGrupoAtivo.nome)}...</span>`;
+            tmp.className = "chatbox-msg-wrap minha";
+            tmp.innerHTML = `<div class="chatbox-bubble minha is-pending"><div>${_escChat(textoDigitado)}</div><span class="chatbox-bubble-time">⏳ enviando para ${_escChat(_chatboxGrupoAtivo.nome)}...</span></div>`;
             body?.appendChild(tmp);
             if (body) body.scrollTop = body.scrollHeight;
 
@@ -1042,34 +1230,47 @@
                 const res = await fetch(`/api/chat/grupos/${_chatboxGrupoAtivo.perfil_id}/enviar`, {
                     method: "POST",
                     headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({ texto }),
+                    body: JSON.stringify({ texto: textoDigitado }),
                 });
                 const d = await res.json();
                 if (res.ok && d.sucesso) {
-                    tmp.classList.remove("is-pending");
-                    tmp.querySelector(".chatbox-bubble-time").innerText = `✓ Enviada para ${d.enviados} usuário(s)`;
+                    const b = tmp.querySelector(".chatbox-bubble");
+                    b?.classList.remove("is-pending");
+                    const t = tmp.querySelector(".chatbox-bubble-time");
+                    if (t) t.innerText = `✓ Enviada para ${d.enviados} usuário(s)`;
                     if (typeof mostrarToast === "function") mostrarToast(d.mensagem);
                     carregarConversasChatbox(true);
                 } else {
-                    tmp.classList.remove("is-pending");
-                    tmp.classList.add("is-error");
-                    tmp.querySelector(".chatbox-bubble-time").innerText = "⚠ Erro ao enviar";
+                    const b = tmp.querySelector(".chatbox-bubble");
+                    b?.classList.remove("is-pending");
+                    b?.classList.add("is-error");
+                    const t = tmp.querySelector(".chatbox-bubble-time");
+                    if (t) t.innerText = "⚠ Erro ao enviar";
                     if (typeof mostrarToast === "function") mostrarToast(d.mensagem || "Erro ao enviar para o grupo.", true);
                 }
             } catch (_) {
-                tmp.classList.remove("is-pending");
-                tmp.classList.add("is-error");
-                tmp.querySelector(".chatbox-bubble-time").innerText = "⚠ Falha de conexão";
+                const b = tmp.querySelector(".chatbox-bubble");
+                b?.classList.remove("is-pending");
+                b?.classList.add("is-error");
+                const t = tmp.querySelector(".chatbox-bubble-time");
+                if (t) t.innerText = "⚠ Falha de conexão";
             }
             return;
         }
 
         if (!_chatboxPessoaAtiva) return;
         inp.value = "";
+
+        const textoFinal = _chatRespostaAtiva
+            ? `${PREFIXO_REPLY_CHAT}${JSON.stringify(_chatRespostaAtiva)}|${textoDigitado}`
+            : textoDigitado;
+
+        cancelarRespostaChat();
+
         const pm = {
             tmp_id: `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
             destinatario_id: _chatboxPessoaAtiva.usuario_id,
-            texto,
+            texto: textoFinal,
             status: "ENVIANDO",
         };
         _chatMensagensPendentes.push(pm);

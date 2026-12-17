@@ -1,41 +1,278 @@
+<style>
+    .feed-shell {
+        max-width: 860px;
+        margin: 0 auto;
+        display: flex;
+        flex-direction: column;
+        gap: 16px;
+    }
+    .feed-hero-bar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 12px;
+        padding-bottom: 16px;
+        border-bottom: 1px solid #e2e8f0;
+    }
+    .feed-filter-strip {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 10px;
+        background: #f8fafc;
+        border: 1px solid #e2e8f0;
+        border-radius: 14px;
+        padding: 10px 14px;
+    }
+    .feed-card {
+        background: #ffffff;
+        border: 1px solid #dbe4f0;
+        border-radius: 18px;
+        padding: 18px 20px;
+        display: flex;
+        flex-direction: column;
+        gap: 13px;
+        box-shadow: 0 4px 16px rgba(15, 23, 42, 0.04);
+        transition: transform 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease;
+    }
+    .feed-card:hover {
+        transform: translateY(-1px);
+        box-shadow: 0 10px 24px rgba(15, 23, 42, 0.07);
+        border-color: #cbd5e1;
+    }
+    .feed-card.is-nao-lida {
+        box-shadow: 0 6px 20px rgba(37, 99, 235, 0.09);
+    }
+    .feed-card.is-global-INFO {
+        background: linear-gradient(135deg, #eff6ff 0%, #ffffff 28%);
+        border-color: #93c5fd;
+        border-left: 5px solid #2563eb;
+    }
+    .feed-card.is-global-AVISO {
+        background: linear-gradient(135deg, #fffbeb 0%, #ffffff 28%);
+        border-color: #fcd34d;
+        border-left: 5px solid #d97706;
+    }
+    .feed-card.is-global-CRITICO {
+        background: linear-gradient(135deg, #fef2f2 0%, #ffffff 28%);
+        border-color: #fca5a5;
+        border-left: 5px solid #dc2626;
+    }
+    .feed-author-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        flex-wrap: wrap;
+    }
+    .feed-author-left {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        min-width: 0;
+    }
+    .feed-avatar {
+        width: 44px;
+        height: 44px;
+        border-radius: 50%;
+        color: #ffffff;
+        font-weight: 800;
+        font-size: 0.88rem;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+        box-shadow: 0 4px 10px rgba(15, 23, 42, 0.14);
+        user-select: none;
+    }
+    .feed-author-name {
+        font-size: 0.9rem;
+        font-weight: 800;
+        color: #0f172a;
+        line-height: 1.25;
+    }
+    .feed-author-meta {
+        font-size: 0.75rem;
+        color: #64748b;
+        margin-top: 2px;
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        flex-wrap: wrap;
+    }
+    .feed-dest-pill {
+        background: #f1f5f9;
+        color: #334155;
+        border: 1px solid #cbd5e1;
+        border-radius: 999px;
+        padding: 1px 8px;
+        font-size: 0.7rem;
+        font-weight: 700;
+    }
+    .feed-post-title {
+        font-size: 1.04rem;
+        font-weight: 800;
+        color: #0f172a;
+        line-height: 1.35;
+        margin: 0;
+    }
+    .feed-post-body {
+        font-size: 0.9rem;
+        color: #1e293b;
+        line-height: 1.6;
+        white-space: pre-line;
+    }
+    .feed-media-wrap {
+        border-radius: 14px;
+        overflow: hidden;
+        border: 1px solid #cbd5e1;
+        background: linear-gradient(180deg, #1e293b 0%, #0f172a 100%);
+        max-width: 100%;
+    }
+    .feed-media-wrap img {
+        display: block;
+        width: 100%;
+        max-height: 440px;
+        object-fit: contain;
+        cursor: zoom-in;
+    }
+    .feed-media-wrap video {
+        display: block;
+        width: 100%;
+        max-height: 420px;
+        background: #0f172a;
+    }
+    .feed-reactions-row {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        flex-wrap: wrap;
+        padding-top: 10px;
+        border-top: 1px solid #eef2f6;
+    }
+    .feed-react-btn {
+        border: 1px solid #cbd5e1;
+        background: #f8fafc;
+        color: #334155;
+        border-radius: 999px;
+        min-height: 36px;
+        padding: 5px 13px;
+        font-size: 0.78rem;
+        font-weight: 700;
+        cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        transition: all 0.14s ease;
+    }
+    .feed-react-btn:hover {
+        background: #eff6ff;
+        border-color: #93c5fd;
+        color: #1e3a8a;
+        transform: translateY(-1px);
+    }
+    .feed-react-btn.active {
+        background: #2563eb;
+        border-color: #2563eb;
+        color: #ffffff;
+    }
+    .feed-react-btn.active-ciente {
+        background: #059669;
+        border-color: #059669;
+        color: #ffffff;
+    }
+    .feed-react-btn.active-atencao {
+        background: #d97706;
+        border-color: #d97706;
+        color: #ffffff;
+    }
+    .feed-comments-box {
+        background: #f8fafc;
+        border: 1px solid #e2e8f0;
+        border-radius: 14px;
+        padding: 12px;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+    }
+    .feed-comment-item {
+        background: #ffffff;
+        border: 1px solid #e2e8f0;
+        border-radius: 11px;
+        padding: 8px 11px;
+        font-size: 0.8rem;
+    }
+    .feed-upload-box {
+        border: 1.5px dashed #93c5fd;
+        background: #f8fafc;
+        border-radius: 12px;
+        padding: 12px 14px;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+    }
+    .feed-lightbox {
+        position: fixed;
+        inset: 0;
+        background: rgba(15, 23, 42, 0.92);
+        z-index: 99999;
+        display: none;
+        align-items: center;
+        justify-content: center;
+        padding: 20px;
+    }
+    .feed-lightbox.open {
+        display: flex;
+    }
+    .feed-lightbox img {
+        max-width: 96vw;
+        max-height: 92vh;
+        border-radius: 12px;
+        box-shadow: 0 20px 50px rgba(0, 0, 0, 0.5);
+    }
+</style>
+
 <section id="aba-mural-mensagens" class="tab-content">
     <div class="panel">
-        <div class="panel-header" style="border-bottom: 1px solid #e2e8f0; padding-bottom: 16px; margin-bottom: 18px; flex-wrap: wrap; gap: 12px;">
-            <div>
-                <h2 class="panel-title" style="margin-bottom: 4px;">Caixa de Mensagens &amp; Condutas</h2>
-                <div style="font-size: 0.82rem; color: #64748b;">
-                    Feed operacional de empréstimos, condutas declaradas e avisos direcionados
+        <div class="feed-shell">
+            <div class="feed-hero-bar">
+                <div>
+                    <h2 class="panel-title" style="margin-bottom: 4px;">Feed</h2>
+                    <div style="font-size: 0.82rem; color: #64748b;">
+                        Comunicados, alertas globais, imagens, vídeos e interação entre equipes
+                    </div>
+                </div>
+
+                <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+                    {% if tem_perm('mural_mensagens_enviar') %}
+                    <button type="button" class="btn btn-primary" style="min-height:40px;" onclick="abrirModalNovaMensagemMural()">
+                        + Nova Publicação
+                    </button>
+                    {% endif %}
+                    <button type="button" id="btn-mural-atualizar" class="btn btn-outline" style="min-height:40px;" onclick="carregarMuralMensagens()">
+                        Atualizar
+                    </button>
                 </div>
             </div>
 
-            <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
-                {% if tem_perm('mural_mensagens_enviar') %}
-                <button type="button" class="btn btn-primary" onclick="abrirModalNovaMensagemMural()">
-                    + Nova Mensagem
-                </button>
-                {% endif %}
-                <button type="button" id="btn-mural-atualizar" class="btn btn-outline" onclick="carregarMuralMensagens()">
-                    Atualizar
-                </button>
-            </div>
-        </div>
+            <div class="feed-filter-strip">
+                <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                    <button type="button" class="btn btn-sm btn-primary mural-filtro-btn" data-tipo="TODAS" onclick="definirFiltroTipoMural('TODAS', this)">Todas</button>
+                    <button type="button" class="btn btn-sm btn-outline mural-filtro-btn" data-tipo="ALERTA_GLOBAL" onclick="definirFiltroTipoMural('ALERTA_GLOBAL', this)">Alertas Globais</button>
+                    <button type="button" class="btn btn-sm btn-outline mural-filtro-btn" data-tipo="AVISO_PERFIL" onclick="definirFiltroTipoMural('AVISO_PERFIL', this)">Comunicados</button>
+                </div>
 
-        <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px; margin-bottom:16px;">
-            <div style="display:flex; gap:6px; flex-wrap:wrap;">
-                <button type="button" class="btn btn-sm btn-primary mural-filtro-btn" data-tipo="TODAS" onclick="definirFiltroTipoMural('TODAS', this)">Todas</button>
-                <button type="button" class="btn btn-sm btn-outline mural-filtro-btn" data-tipo="EMPRESTIMO_RECEBIDO" onclick="definirFiltroTipoMural('EMPRESTIMO_RECEBIDO', this)">Empréstimos</button>
-                <button type="button" class="btn btn-sm btn-outline mural-filtro-btn" data-tipo="CONDUTA_DECLARADA" onclick="definirFiltroTipoMural('CONDUTA_DECLARADA', this)">Condutas</button>
-                <button type="button" class="btn btn-sm btn-outline mural-filtro-btn" data-tipo="AVISO_PERFIL" onclick="definirFiltroTipoMural('AVISO_PERFIL', this)">Avisos</button>
+                <label style="display:inline-flex; align-items:center; gap:7px; font-size:0.82rem; font-weight:700; color:#334155; cursor:pointer; background:#ffffff; border:1px solid #cbd5e1; border-radius:999px; padding:6px 12px;">
+                    <input type="checkbox" id="chk-mural-nao-lidas" onchange="carregarMuralMensagens()" style="width:15px; height:15px; accent-color:#1d4ed8;">
+                    <span>Apenas não lidas (<strong id="mural-contador-nao-lidas">0</strong>)</span>
+                </label>
             </div>
 
-            <label style="display:inline-flex; align-items:center; gap:7px; font-size:0.82rem; font-weight:700; color:#334155; cursor:pointer; background:#f8fafc; border:1px solid #cbd5e1; border-radius:999px; padding:6px 12px;">
-                <input type="checkbox" id="chk-mural-nao-lidas" onchange="carregarMuralMensagens()" style="width:15px; height:15px; accent-color:#1d4ed8;">
-                <span>Apenas não lidas (<strong id="mural-contador-nao-lidas">0</strong>)</span>
-            </label>
-        </div>
-
-        <div id="feed-mural-mensagens" style="display:flex; flex-direction:column; gap:14px;">
-            <div style="text-align:center; padding:32px; color:#64748b;">Carregando mensagens...</div>
+            <div id="feed-mural-mensagens" style="display:flex; flex-direction:column; gap:16px;">
+                <div style="text-align:center; padding:32px; color:#64748b;">Carregando feed...</div>
+            </div>
         </div>
     </div>
 </section>
@@ -44,25 +281,36 @@
     <div class="modal-card modal-md" onclick="event.stopPropagation()">
         <div class="modal-header">
             <div>
-                <h3>Nova Mensagem no Mural</h3>
-                <div class="modal-info">Direcione um aviso ou conduta para uma pessoa específica</div>
+                <h3>Nova Publicação no Feed</h3>
+                <div class="modal-info">Compartilhe um comunicado ou dispare um alerta global com imagem ou vídeo</div>
             </div>
             <button type="button" class="btn btn-secondary btn-sm" onclick="fecharModalNovaMensagemMural()">Fechar</button>
         </div>
 
-        <form onsubmit="salvarNovaMensagemMural(event)" class="modal-body-scroll" style="display:flex; flex-direction:column; gap:12px;">
+        <form onsubmit="salvarNovaMensagemMural(event)" class="modal-body-scroll" style="display:flex; flex-direction:column; gap:14px;">
+            <div style="background:#f8fafc; border:1px solid #cbd5e1; border-radius:12px; padding:12px 14px; display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px;">
+                <div>
+                    <div style="font-size:0.84rem; font-weight:800; color:#0f172a;">Alerta Global (Fixado no topo)</div>
+                    <div style="font-size:0.74rem; color:#64748b;">Visível para todos os usuários do sistema</div>
+                </div>
+                <label style="display:inline-flex; align-items:center; gap:8px; font-size:0.82rem; font-weight:800; color:#b91c1c; cursor:pointer; background:#fef2f2; padding:7px 12px; border-radius:999px; border:1px solid #fca5a5;">
+                    <input type="checkbox" id="mural-nova-global" onchange="aoMudarAlertaGlobalMural()" style="width:16px; height:16px; accent-color:#dc2626;">
+                    <span>Publicar como Global</span>
+                </label>
+            </div>
+
             <div style="display:grid; grid-template-columns: 1fr 1fr; gap:10px;">
                 <div class="field-group" style="margin:0;">
-                    <label for="mural-nova-tipo">Tipo *</label>
-                    <select id="mural-nova-tipo" class="select-control" onchange="aoMudarTipoNovaMsgMural()">
-                        <option value="AVISO_PERFIL">Aviso Direcionado</option>
-                        <option value="CONDUTA_DECLARADA">Conduta Declarada</option>
-                        <option value="EMPRESTIMO_RECEBIDO">Empréstimo Recebido</option>
+                    <label for="mural-nova-severidade">Prioridade / Destaque</label>
+                    <select id="mural-nova-severidade" class="select-control">
+                        <option value="INFO">Informativo (Azul)</option>
+                        <option value="AVISO">Aviso (Amarelo)</option>
+                        <option value="CRITICO">Crítico / Urgente (Vermelho)</option>
                     </select>
                 </div>
 
-                <div class="field-group" style="margin:0;">
-                    <label for="mural-nova-pessoa">Direcionar para Pessoa</label>
+                <div class="field-group" style="margin:0;" id="mural-wrap-destinatario">
+                    <label for="mural-nova-pessoa">Direcionar para Perfil / Pessoa</label>
                     <select id="mural-nova-pessoa" class="select-control">
                         <option value="">Todos / CC Vinculado</option>
                     </select>
@@ -71,59 +319,42 @@
 
             <div class="field-group" style="margin:0;">
                 <label for="mural-nova-titulo">Título *</label>
-                <input type="text" id="mural-nova-titulo" class="input-control" placeholder="Ex.: Empréstimo de colaborador necessário" required maxlength="180">
+                <input type="text" id="mural-nova-titulo" class="input-control" placeholder="Ex.: Comunicado importante para a equipe" required maxlength="180">
             </div>
 
             <div class="field-group" style="margin:0;">
-                <label for="mural-nova-conteudo">Mensagem / Orientação *</label>
-                <textarea id="mural-nova-conteudo" class="textarea-control" style="min-height:90px;" placeholder="Descreva a orientação ou aviso..." required></textarea>
+                <label for="mural-nova-conteudo">Mensagem *</label>
+                <textarea id="mural-nova-conteudo" class="textarea-control" style="min-height:100px;" placeholder="Escreva os detalhes da publicação..." required></textarea>
             </div>
 
-            <div id="mural-box-acao-conduta" style="display:none; background:#f8fafc; border:1px solid #cbd5e1; border-radius:12px; padding:12px;">
-                <div style="font-size:0.78rem; font-weight:800; color:#1e3a8a; margin-bottom:8px;">
-                    Ação automática do botão "Aplicar Conduta" (opcional)
+            <div class="feed-upload-box">
+                <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px;">
+                    <span style="font-size:0.8rem; font-weight:800; color:#1e3a8a;">Anexar Imagem ou Vídeo (opcional)</span>
+                    <button type="button" id="btn-limpar-midia-mural" class="btn btn-secondary btn-sm" style="display:none;" onclick="limparMidiaSelecionadaMural()">Remover mídia</button>
                 </div>
-                <div style="display:grid; grid-template-columns: 1fr 1fr; gap:8px; margin-bottom:8px;">
-                    <div class="field-group" style="margin:0;">
-                        <label for="mural-nova-un-origem">Unidade Origem (Cedente)</label>
-                        <input type="text" id="mural-nova-un-origem" class="input-control" placeholder="Ex.: HB-3º ENF BL A">
-                    </div>
-                    <div class="field-group" style="margin:0;">
-                        <label for="mural-nova-un-destino">Unidade Destino (Recebe)</label>
-                        <input type="text" id="mural-nova-un-destino" class="input-control" placeholder="Ex.: HB-7º UTI GERAL I">
-                    </div>
-                </div>
-                <div style="display:grid; grid-template-columns: 1fr 1fr 1fr; gap:8px;">
-                    <div class="field-group" style="margin:0;">
-                        <label for="mural-nova-qtd">Qtd. Colab.</label>
-                        <input type="number" id="mural-nova-qtd" class="input-control" min="0" value="1">
-                    </div>
-                    <div class="field-group" style="margin:0;">
-                        <label for="mural-nova-data">Data Ref.</label>
-                        <input type="date" id="mural-nova-data" class="input-control">
-                    </div>
-                    <div class="field-group" style="margin:0;">
-                        <label for="mural-nova-turno">Turno</label>
-                        <select id="mural-nova-turno" class="select-control">
-                            <option value="DIURNO">DIURNO</option>
-                            <option value="NOTURNO">NOTURNO</option>
-                        </select>
-                    </div>
-                </div>
+                <input type="file" id="mural-nova-arquivo" accept="image/*,video/*" class="input-control" style="padding:8px;" onchange="aoSelecionarArquivoMural(this)">
+                <div id="mural-preview-midia" style="display:none; margin-top:4px;"></div>
+                <div id="mural-status-upload" style="font-size:0.75rem; color:#475569;"></div>
             </div>
 
             <div class="modal-actions">
                 <button type="button" class="btn btn-secondary" onclick="fecharModalNovaMensagemMural()">Cancelar</button>
-                <button type="submit" id="btn-salvar-msg-mural" class="btn btn-success">Publicar no Mural</button>
+                <button type="submit" id="btn-salvar-msg-mural" class="btn btn-success">Publicar no Feed</button>
             </div>
         </form>
     </div>
+</div>
+
+<div id="feed-lightbox-overlay" class="feed-lightbox" onclick="fecharLightboxFeed()">
+    <img id="feed-lightbox-img" src="" alt="Visualização ampliada" onclick="event.stopPropagation()">
 </div>
 
 <script>
     let _filtroTipoMuralAtivo = "TODAS";
     let _destinatariosMuralCache = [];
     let _timerPollingMural = null;
+    let _midiaUploadCache = { tipo_midia: "", midia_url: "", preview_local: "" };
+    const _CORES_AVATAR_FEED = ["#1d4ed8", "#059669", "#7c3aed", "#d97706", "#0891b2", "#be123c"];
 
     function _escHtmlMural(texto) {
         return String(texto ?? "")
@@ -134,10 +365,20 @@
             .replace(/'/g, "&#39;");
     }
 
+    function _iniciaisFeed(nome) {
+        const p = String(nome || "U").trim().split(/\s+/).filter(Boolean);
+        return (p.length >= 2 ? p[0][0] + p[1][0] : (p[0] || "U").slice(0, 2)).toUpperCase();
+    }
+
+    function _corAvatarFeed(idOrName) {
+        const str = String(idOrName || "0");
+        let soma = 0;
+        for (let i = 0; i < str.length; i++) soma += str.charCodeAt(i);
+        return _CORES_AVATAR_FEED[Math.abs(soma) % _CORES_AVATAR_FEED.length];
+    }
+
     function _podeEnviarMural() {
-        return Array.isArray(window.PERMISSOES_USUARIO)
-            ? window.PERMISSOES_USUARIO.includes("mural_mensagens_enviar")
-            : (typeof temPermissaoUI === "function" ? temPermissaoUI("mural_mensagens_enviar") : true);
+        return typeof temPermissaoUI === "function" ? temPermissaoUI("mural_mensagens_enviar") : true;
     }
 
     function _atualizarBadgesMural(qtd) {
@@ -157,12 +398,47 @@
         });
     }
 
+    function abrirLightboxFeed(url) {
+        const ov = document.getElementById("feed-lightbox-overlay");
+        const img = document.getElementById("feed-lightbox-img");
+        if (!ov || !img || !url) return;
+        img.src = url;
+        ov.classList.add("open");
+    }
+
+    function fecharLightboxFeed() {
+        const ov = document.getElementById("feed-lightbox-overlay");
+        const img = document.getElementById("feed-lightbox-img");
+        if (ov) ov.classList.remove("open");
+        if (img) img.src = "";
+    }
+
     function definirFiltroTipoMural(tipo, btnEl) {
         _filtroTipoMuralAtivo = tipo;
         document.querySelectorAll(".mural-filtro-btn").forEach(b => {
             b.className = b === btnEl ? "btn btn-sm btn-primary mural-filtro-btn" : "btn btn-sm btn-outline mural-filtro-btn";
         });
         carregarMuralMensagens();
+    }
+
+    function _renderizarMidiaCardFeed(m) {
+        if (!m.midia_url) return "";
+        const urlEsc = _escHtmlMural(m.midia_url);
+        if ((m.tipo_midia || "").toUpperCase() === "VIDEO") {
+            return `
+                <div class="feed-media-wrap">
+                    <video src="${urlEsc}" controls preload="metadata"></video>
+                </div>
+            `;
+        }
+        return `
+            <div class="feed-media-wrap">
+                <img src="${urlEsc}" alt="${_escHtmlMural(m.titulo)}" loading="lazy" onclick="abrirLightboxFeed('${urlEsc}')" onerror="this.style.display='none'; if(this.nextElementSibling) this.nextElementSibling.style.display='block';">
+                <div style="display:none; padding:12px 14px; color:#fca5a5; font-size:0.78rem; font-weight:700;">
+                    Não foi possível carregar a imagem (${urlEsc}). Verifique se o arquivo existe na pasta estática do servidor.
+                </div>
+            </div>
+        `;
     }
 
     async function carregarMuralMensagens(silencioso = false) {
@@ -180,7 +456,7 @@
             const res = await fetch(url, { cache: "no-store" });
             if (!res.ok) {
                 if (!silencioso && container) {
-                    container.innerHTML = `<div style="text-align:center; padding:24px; color:#dc2626;">Erro HTTP ${res.status} ao carregar mural.</div>`;
+                    container.innerHTML = `<div style="text-align:center; padding:24px; color:#dc2626;">Erro HTTP ${res.status} ao carregar feed.</div>`;
                 }
                 return;
             }
@@ -197,82 +473,99 @@
 
             const lista = d.mensagens || [];
             if (!lista.length) {
-                container.innerHTML = '<div style="text-align:center; padding:36px; color:#64748b; background:#f8fafc; border:1px dashed #cbd5e1; border-radius:14px;">Nenhuma mensagem encontrada para este filtro.</div>';
+                container.innerHTML = '<div style="text-align:center; padding:36px; color:#64748b; background:#f8fafc; border:1px dashed #cbd5e1; border-radius:14px;">Nenhuma publicação encontrada para este filtro.</div>';
                 return;
             }
 
             container.innerHTML = lista.map(m => {
                 const isNaoLida = !m.lida;
-                let tipoBadge = '<span class="status-pill pill-gestor-badge">Aviso</span>';
-                let borderColor = "#e2e8f0";
-                if (m.tipo === "EMPRESTIMO_RECEBIDO") {
-                    tipoBadge = '<span class="status-pill pill-utilizado">Empréstimo Recebido</span>';
-                    borderColor = "#93c5fd";
-                } else if (m.tipo === "CONDUTA_DECLARADA") {
-                    tipoBadge = m.status_acao === "APLICADA"
-                        ? '<span class="status-pill pill-analisada">Conduta Aplicada</span>'
-                        : '<span class="status-pill pill-pendente">Conduta Declarada</span>';
-                    borderColor = m.status_acao === "APLICADA" ? "#86efac" : "#fcd34d";
+                const ehGlobal = Boolean(m.alerta_global);
+                const sev = ["INFO", "AVISO", "CRITICO"].includes((m.severidade || "").toUpperCase())
+                    ? (m.severidade || "INFO").toUpperCase()
+                    : "INFO";
+
+                const cardClasses = ["feed-card"];
+                if (isNaoLida) cardClasses.push("is-nao-lida");
+                if (ehGlobal) cardClasses.push(`is-global-${sev}`);
+
+                let badgePrincipal = '<span class="status-pill pill-gestor-badge">Comunicado</span>';
+                if (ehGlobal) {
+                    if (sev === "CRITICO") badgePrincipal = '<span class="status-pill pill-pendente" style="background:#fee2e2; color:#991b1b;">Alerta Global • Urgente</span>';
+                    else if (sev === "AVISO") badgePrincipal = '<span class="status-pill pill-pendente">Alerta Global • Aviso</span>';
+                    else badgePrincipal = '<span class="status-pill pill-utilizado">Alerta Global</span>';
                 }
 
-                const contextoPartes = [];
-                if (m.unidade_origem) contextoPartes.push(`Origem: <strong>${_escHtmlMural(m.unidade_origem)}</strong>`);
-                if (m.unidade_destino) contextoPartes.push(`Destino: <strong>${_escHtmlMural(m.unidade_destino)}</strong>`);
-                if (m.data_referencia_br) contextoPartes.push(`${_escHtmlMural(m.data_referencia_br)}${m.turno ? ` (${_escHtmlMural(m.turno)})` : ""}`);
-
-                const contextoHtml = contextoPartes.length
-                    ? `<div style="display:flex; flex-wrap:wrap; gap:10px; font-size:0.77rem; color:#334155; background:#f8fafc; border:1px solid #e2e8f0; border-radius:10px; padding:7px 10px; margin-top:8px;">${contextoPartes.join(" • ")}</div>`
-                    : "";
-
-                const statusAplicadaHtml = m.status_acao === "APLICADA"
-                    ? `<div style="font-size:0.76rem; font-weight:700; color:#047857; margin-top:8px;">✓ Conduta aplicada${m.aplicada_por_nome ? ` por ${_escHtmlMural(m.aplicada_por_nome)}` : ""}${m.aplicada_em ? ` em ${_escHtmlMural(m.aplicada_em)}` : ""}</div>`
-                    : "";
+                const reac = m.reacoes || { CURTIR: 0, CIENTE: 0, ATENCAO: 0 };
+                const minhas = new Set(m.minhas_reacoes || []);
+                const avatarBg = _corAvatarFeed(m.autor_usuario_id || m.autor_nome);
+                const iniciais = _iniciaisFeed(m.autor_nome);
 
                 const comentariosHtml = (m.comentarios || []).map(c => `
-                    <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:10px; padding:7px 10px; font-size:0.8rem;">
+                    <div class="feed-comment-item">
                         <div style="display:flex; justify-content:space-between; gap:8px; margin-bottom:2px;">
                             <strong style="color:#0f172a; font-size:0.76rem;">${_escHtmlMural(c.autor_nome)}</strong>
                             <span style="color:#64748b; font-size:0.71rem;">${_escHtmlMural(c.criado_em)}</span>
                         </div>
-                        <div style="color:#334155; line-height:1.4;">${_escHtmlMural(c.texto)}</div>
+                        <div style="color:#334155; line-height:1.45;">${_escHtmlMural(c.texto)}</div>
                     </div>
                 `).join("");
 
                 const formComentarioHtml = _podeEnviarMural()
                     ? `
-                        <form onsubmit="enviarComentarioMural(event, ${m.id})" style="display:flex; gap:8px; margin-top:8px;">
-                            <input type="text" id="input-coment-mural-${m.id}" class="input-control" style="flex:1; min-height:36px; font-size:0.81rem;" placeholder="Escreva uma resposta rápida...">
-                            <button type="submit" class="btn btn-outline btn-sm">Enviar</button>
+                        <form onsubmit="enviarComentarioMural(event, ${m.id})" style="display:flex; gap:8px; margin-top:4px;">
+                            <input type="text" id="input-coment-mural-${m.id}" class="input-control" style="flex:1; min-height:38px; font-size:0.81rem; background:#ffffff;" placeholder="Escreva um comentário...">
+                            <button type="submit" class="btn btn-primary btn-sm" style="min-height:38px;">Comentar</button>
                         </form>
                     `
                     : "";
 
                 return `
-                    <article style="background:#ffffff; border:1.5px solid ${borderColor}; border-left-width:${isNaoLida ? "5px" : "1.5px"}; border-radius:16px; padding:16px 18px;">
-                        <div style="display:flex; align-items:flex-start; justify-content:space-between; flex-wrap:wrap; gap:8px; margin-bottom:6px;">
-                            <div>
-                                <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-                                    <strong style="font-size:0.96rem; color:#0f172a;">${_escHtmlMural(m.titulo)}</strong>
-                                    ${tipoBadge}
-                                    ${isNaoLida ? '<span style="font-size:0.68rem; font-weight:800; color:#1d4ed8; background:#dbeafe; padding:2px 7px; border-radius:999px;">NOVA</span>' : ""}
-                                </div>
-                                <div style="font-size:0.76rem; color:#64748b; margin-top:2px;">
-                                    Por <strong>${_escHtmlMural(m.autor_nome)}</strong> • Para: <strong>${_escHtmlMural(m.perfil_destino_nome)}</strong> • ${_escHtmlMural(m.criado_em)}
+                    <article class="${cardClasses.join(" ")}" data-feed-id="${m.id}">
+                        <div class="feed-author-row">
+                            <div class="feed-author-left">
+                                <div class="feed-avatar" style="background:${avatarBg};">${_escHtmlMural(iniciais)}</div>
+                                <div>
+                                    <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                                        <span class="feed-author-name">${_escHtmlMural(m.autor_nome)}</span>
+                                        ${badgePrincipal}
+                                        ${isNaoLida ? '<span style="font-size:0.68rem; font-weight:800; color:#1d4ed8; background:#dbeafe; padding:2px 8px; border-radius:999px;">NOVO</span>' : ""}
+                                    </div>
+                                    <div class="feed-author-meta">
+                                        <span>${_escHtmlMural(m.criado_em)}</span>
+                                        <span>•</span>
+                                        <span class="feed-dest-pill">Para: ${_escHtmlMural(m.perfil_destino_nome)}</span>
+                                    </div>
                                 </div>
                             </div>
 
-                            <div style="display:flex; gap:6px; flex-wrap:wrap;">
-                                ${m.pode_aplicar_conduta ? `<button type="button" class="btn btn-success btn-sm" onclick="aplicarCondutaMural(${m.id}, '${_escHtmlMural(m.titulo)}')">Aplicar Conduta</button>` : ""}
-                                ${isNaoLida ? `<button type="button" class="btn btn-outline btn-sm" onclick="marcarMensagemMuralLida(${m.id})">Marcar como lida</button>` : ""}
-                            </div>
+                            ${isNaoLida ? `<button type="button" class="btn btn-outline btn-sm" style="min-height:34px;" onclick="marcarMensagemMuralLida(${m.id})">Marcar como lida</button>` : ""}
                         </div>
 
-                        <div style="font-size:0.86rem; color:#1e293b; line-height:1.5; white-space:pre-line;">${_escHtmlMural(m.conteudo)}</div>
-                        ${contextoHtml}
-                        ${statusAplicadaHtml}
+                        <h3 class="feed-post-title">${_escHtmlMural(m.titulo)}</h3>
+                        <div class="feed-post-body">${_escHtmlMural(m.conteudo)}</div>
 
-                        <div style="margin-top:12px; padding-top:10px; border-top:1px solid #f1f5f9; display:flex; flex-direction:column; gap:6px;">
-                            ${comentariosHtml}
+                        ${_renderizarMidiaCardFeed(m)}
+
+                        <div class="feed-reactions-row">
+                            <button type="button" id="reac-btn-${m.id}-CURTIR" class="feed-react-btn ${minhas.has("CURTIR") ? "active" : ""}" onclick="reagirPublicacaoFeed(${m.id}, 'CURTIR')">
+                                <span>👍 Curtir</span>
+                                <strong id="reac-cnt-${m.id}-CURTIR">${Number(reac.CURTIR || 0)}</strong>
+                            </button>
+                            <button type="button" id="reac-btn-${m.id}-CIENTE" class="feed-react-btn ${minhas.has("CIENTE") ? "active-ciente" : ""}" onclick="reagirPublicacaoFeed(${m.id}, 'CIENTE')">
+                                <span>✓ Ciente</span>
+                                <strong id="reac-cnt-${m.id}-CIENTE">${Number(reac.CIENTE || 0)}</strong>
+                            </button>
+                            <button type="button" id="reac-btn-${m.id}-ATENCAO" class="feed-react-btn ${minhas.has("ATENCAO") ? "active-atencao" : ""}" onclick="reagirPublicacaoFeed(${m.id}, 'ATENCAO')">
+                                <span>⚠ Atenção</span>
+                                <strong id="reac-cnt-${m.id}-ATENCAO">${Number(reac.ATENCAO || 0)}</strong>
+                            </button>
+                            <span style="margin-left:auto; font-size:0.75rem; font-weight:700; color:#64748b;">
+                                ${(m.comentarios || []).length} comentário(s)
+                            </span>
+                        </div>
+
+                        <div class="feed-comments-box">
+                            ${comentariosHtml || '<div style="font-size:0.76rem; color:#64748b;">Nenhum comentário ainda. Seja o primeiro a interagir.</div>'}
                             ${formComentarioHtml}
                         </div>
                     </article>
@@ -283,6 +576,37 @@
                 btn.disabled = false;
                 btn.innerText = "Atualizar";
             }
+        }
+    }
+
+    async function reagirPublicacaoFeed(msgId, tipo) {
+        try {
+            const res = await fetch(`/api/mural/mensagens/${msgId}/reagir`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ tipo }),
+            });
+            const d = await res.json();
+            if (!res.ok || !d.sucesso) {
+                mostrarToast(d.mensagem || "Erro ao registrar reação.", true);
+                return;
+            }
+            const minhas = new Set(d.minhas_reacoes || []);
+            const r = d.reacoes || {};
+            ["CURTIR", "CIENTE", "ATENCAO"].forEach(t => {
+                const cnt = document.getElementById(`reac-cnt-${msgId}-${t}`);
+                if (cnt) cnt.innerText = String(Number(r[t] || 0));
+                const btn = document.getElementById(`reac-btn-${msgId}-${t}`);
+                if (!btn) return;
+                btn.classList.remove("active", "active-ciente", "active-atencao");
+                if (minhas.has(t)) {
+                    if (t === "CURTIR") btn.classList.add("active");
+                    else if (t === "CIENTE") btn.classList.add("active-ciente");
+                    else btn.classList.add("active-atencao");
+                }
+            });
+        } catch (_) {
+            mostrarToast("Erro de conexão ao registrar reação.", true);
         }
     }
 
@@ -315,27 +639,92 @@
         }
     }
 
-    function aplicarCondutaMural(msgId, titulo) {
-        abrirModalConfirmacao({
-            titulo: "Aplicar Conduta",
-            mensagem: `Deseja executar a ação descrita em <strong>${titulo}</strong> agora?`,
-            textoBotao: "Sim, Aplicar Conduta",
-            onConfirm: async () => {
-                const res = await fetch(`/api/mural/mensagens/${msgId}/aplicar-conduta`, { method: "POST" });
-                const d = await res.json();
-                mostrarToast(d.mensagem, !d.sucesso);
-                if (d.sucesso) {
-                    carregarMuralMensagens();
-                }
-            }
+    function aoMudarAlertaGlobalMural() {
+        const isGlobal = document.getElementById("mural-nova-global")?.checked;
+        const wrapDest = document.getElementById("mural-wrap-destinatario");
+        if (wrapDest) wrapDest.style.opacity = isGlobal ? "0.45" : "1";
+        const selDest = document.getElementById("mural-nova-pessoa");
+        if (selDest) {
+            selDest.disabled = Boolean(isGlobal);
+            if (isGlobal) selDest.value = "";
+        }
+    }
+
+    function limparMidiaSelecionadaMural() {
+        _midiaUploadCache = { tipo_midia: "", midia_url: "", preview_local: "" };
+        const inp = document.getElementById("mural-nova-arquivo");
+        if (inp) inp.value = "";
+        const prev = document.getElementById("mural-preview-midia");
+        if (prev) { prev.style.display = "none"; prev.innerHTML = ""; }
+        const btn = document.getElementById("btn-limpar-midia-mural");
+        if (btn) btn.style.display = "none";
+        const st = document.getElementById("mural-status-upload");
+        if (st) st.innerText = "";
+    }
+
+    function _lerArquivoComoDataUrl(file) {
+        return new Promise((resolve) => {
+            const reader = new FileReader();
+            reader.onload = () => resolve(String(reader.result || ""));
+            reader.onerror = () => resolve("");
+            reader.readAsDataURL(file);
         });
+    }
+
+    async function aoSelecionarArquivoMural(input) {
+        const file = input?.files?.[0];
+        if (!file) {
+            limparMidiaSelecionadaMural();
+            return;
+        }
+        const st = document.getElementById("mural-status-upload");
+        const prev = document.getElementById("mural-preview-midia");
+        const btnLimpar = document.getElementById("btn-limpar-midia-mural");
+        const btnSalvar = document.getElementById("btn-salvar-msg-mural");
+
+        const dataUrlLocal = await _lerArquivoComoDataUrl(file);
+        if (st) st.innerText = "Enviando mídia para o servidor...";
+        if (btnSalvar) btnSalvar.disabled = true;
+
+        try {
+            const fd = new FormData();
+            fd.append("arquivo", file);
+            const res = await fetch("/api/mural/upload-midia", { method: "POST", body: fd });
+            const d = await res.json();
+            if (!res.ok || !d.sucesso) {
+                mostrarToast(d.mensagem || "Falha ao enviar mídia.", true);
+                limparMidiaSelecionadaMural();
+                return;
+            }
+            _midiaUploadCache = {
+                tipo_midia: d.tipo_midia,
+                midia_url: d.midia_url,
+                preview_local: dataUrlLocal,
+            };
+            if (st) st.innerText = `✓ ${d.tipo_midia === "VIDEO" ? "Vídeo" : "Imagem"} pronto para publicação.`;
+            if (btnLimpar) btnLimpar.style.display = "inline-flex";
+            if (prev) {
+                prev.style.display = "block";
+                const srcPrev = dataUrlLocal || _escHtmlMural(d.midia_url);
+                prev.innerHTML = d.tipo_midia === "VIDEO"
+                    ? `<video src="${srcPrev}" controls style="width:100%; max-height:220px; border-radius:10px; background:#0f172a;"></video>`
+                    : `<img src="${srcPrev}" alt="Prévia" style="width:100%; max-height:220px; object-fit:contain; border-radius:10px; background:#0f172a;">`;
+            }
+        } catch (_) {
+            mostrarToast("Erro de conexão ao enviar mídia.", true);
+            limparMidiaSelecionadaMural();
+        } finally {
+            if (btnSalvar) btnSalvar.disabled = false;
+        }
     }
 
     async function abrirModalNovaMensagemMural() {
         document.getElementById("mural-nova-titulo").value = "";
         document.getElementById("mural-nova-conteudo").value = "";
-        document.getElementById("mural-nova-tipo").value = "AVISO_PERFIL";
-        aoMudarTipoNovaMsgMural();
+        document.getElementById("mural-nova-global").checked = false;
+        document.getElementById("mural-nova-severidade").value = "INFO";
+        aoMudarAlertaGlobalMural();
+        limparMidiaSelecionadaMural();
 
         if (!_destinatariosMuralCache.length) {
             try {
@@ -361,48 +750,30 @@
         document.getElementById("modal-nova-msg-mural").style.display = "none";
     }
 
-    function aoMudarTipoNovaMsgMural() {
-        const tipo = document.getElementById("mural-nova-tipo")?.value;
-        const box = document.getElementById("mural-box-acao-conduta");
-        if (box) box.style.display = tipo === "CONDUTA_DECLARADA" ? "block" : "none";
-    }
-
     async function salvarNovaMensagemMural(e) {
         e.preventDefault();
-        const tipo = document.getElementById("mural-nova-tipo").value;
+        const alerta_global = Boolean(document.getElementById("mural-nova-global")?.checked);
+        const severidade = document.getElementById("mural-nova-severidade")?.value || "INFO";
         const selPessoa = document.getElementById("mural-nova-pessoa");
         const optSel = selPessoa?.options?.[selPessoa.selectedIndex];
-        const perfil_destino_id = selPessoa?.value || null;
-        const destinatario_nome = optSel && selPessoa?.value ? optSel.text : "";
+        const perfil_destino_id = alerta_global ? null : (selPessoa?.value || null);
+        const destinatario_nome = (!alerta_global && optSel && selPessoa?.value) ? optSel.text : "";
         const titulo = document.getElementById("mural-nova-titulo").value.trim();
         const conteudoBase = document.getElementById("mural-nova-conteudo").value.trim();
         const conteudo = destinatario_nome
             ? `Para: ${destinatario_nome}\n\n${conteudoBase}`
             : conteudoBase;
 
-        const payload = { tipo, perfil_destino_id, titulo, conteudo };
-
-        if (tipo === "CONDUTA_DECLARADA") {
-            const unOrig = document.getElementById("mural-nova-un-origem").value.trim();
-            const unDest = document.getElementById("mural-nova-un-destino").value.trim();
-            const qtd = parseInt(document.getElementById("mural-nova-qtd").value || "0", 10);
-            const dataRef = document.getElementById("mural-nova-data").value || "";
-            const turno = document.getElementById("mural-nova-turno").value || "DIURNO";
-
-            payload.unidade_origem = unOrig || null;
-            payload.unidade_destino = unDest || null;
-            payload.data_referencia = dataRef || null;
-            payload.turno = turno;
-
-            if (unOrig && unDest && qtd > 0) {
-                payload.payload_acao = {
-                    acao: "EMPRESTIMO",
-                    quantidade: qtd,
-                    unidade_origem: unOrig,
-                    unidade_destino: unDest,
-                };
-            }
-        }
+        const payload = {
+            tipo: "AVISO_PERFIL",
+            perfil_destino_id,
+            titulo,
+            conteudo,
+            alerta_global,
+            severidade,
+            tipo_midia: _midiaUploadCache.tipo_midia || null,
+            midia_url: _midiaUploadCache.midia_url || null,
+        };
 
         const btn = document.getElementById("btn-salvar-msg-mural");
         btn.disabled = true;
@@ -421,7 +792,7 @@
             }
         } finally {
             btn.disabled = false;
-            btn.innerText = "Publicar no Mural";
+            btn.innerText = "Publicar no Feed";
         }
     }
 

@@ -66,7 +66,7 @@
         <div class="modal-header">
             <div>
                 <h3 id="modal-pa-titulo">Novo Perfil Personalizado</h3>
-                <div class="modal-info">Marque os botões e recursos que este perfil poderá acessar</div>
+                <div class="modal-info">Marque os botões, permissões de envio e destinatários que este perfil poderá acessar</div>
             </div>
             <button type="button" class="btn btn-secondary btn-sm" onclick="fecharModalPerfilAcesso()">Fechar</button>
         </div>
@@ -97,6 +97,21 @@
                     <input type="checkbox" id="pa-escopo-global" style="width:16px; height:16px; accent-color:#1d4ed8;">
                     <span>Visão Global (Todos os Setores)</span>
                 </label>
+            </div>
+
+            <div style="background:#f8fafc; border:1px solid #cbd5e1; border-radius:12px; padding:12px 14px; display:flex; flex-direction:column; gap:10px;">
+                <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px;">
+                    <div>
+                        <div style="font-size:0.84rem; font-weight:800; color:#0f172a;">Destinatários Permitidos para Envio de Mensagens</div>
+                        <div style="font-size:0.74rem; color:#64748b;">
+                            Selecione os usuários/perfis para quem este perfil pode enviar mensagens (se nenhum for marcado, permite todos os ativos).
+                        </div>
+                    </div>
+                    <input type="text" id="pa-busca-destinatarios" class="input-control" style="max-width:240px; padding:6px 10px; font-size:0.78rem;" placeholder="Filtrar usuário ou perfil..." oninput="filtrarDestinatariosPA()">
+                </div>
+                <div id="pa-lista-destinatarios" style="display:grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap:6px; max-height:140px; overflow-y:auto; background:#ffffff; border:1px solid #e2e8f0; border-radius:10px; padding:8px;">
+                    <span style="font-size:0.76rem; color:#64748b;">Carregando usuários...</span>
+                </div>
             </div>
 
             <div>
@@ -351,12 +366,43 @@
         }).join("");
     }
 
+    function _renderizarDestinatariosPA(selecionados = []) {
+        const box = document.getElementById("pa-lista-destinatarios");
+        if (!box) return;
+        const selSet = new Set(selecionados.map(Number));
+
+        if (!listaPerfisCache.length) {
+            box.innerHTML = '<span style="font-size:0.76rem; color:#64748b;">Nenhum usuário disponível.</span>';
+            return;
+        }
+
+        box.innerHTML = listaPerfisCache.map(u => {
+            const checked = selSet.has(Number(u.id)) ? "checked" : "";
+            const rotulo = `${u.nome} (${u.perfil_nome || u.role || "GESTOR"})`;
+            return `
+                <label class="pa-dest-item" data-texto="${_normalizarTextoPerfis(rotulo)}" style="display:flex; align-items:center; gap:7px; padding:4px 6px; border-radius:7px; font-size:0.75rem; font-weight:600; color:#1e293b; cursor:pointer;">
+                    <input type="checkbox" name="pa_dest_usuario" value="${u.id}" ${checked} style="accent-color:#1d4ed8;">
+                    <span style="white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${_escHtmlGP(rotulo)}</span>
+                </label>
+            `;
+        }).join("");
+    }
+
+    function filtrarDestinatariosPA() {
+        const termo = _normalizarTextoPerfis(document.getElementById("pa-busca-destinatarios")?.value || "");
+        document.querySelectorAll("#pa-lista-destinatarios .pa-dest-item").forEach(el => {
+            el.style.display = el.dataset.texto.includes(termo) ? "flex" : "none";
+        });
+    }
+
     function abrirModalCriarOuEditarPerfilAcesso(perfilId = null) {
         const inpId = document.getElementById("pa-id");
         const inpNome = document.getElementById("pa-nome");
         const inpDesc = document.getElementById("pa-descricao");
         const chkGlobal = document.getElementById("pa-escopo-global");
         const titulo = document.getElementById("modal-pa-titulo");
+        const buscaDest = document.getElementById("pa-busca-destinatarios");
+        if (buscaDest) buscaDest.value = "";
 
         let permsMarcadas = new Set();
 
@@ -378,6 +424,8 @@
             chkGlobal.checked = false;
             titulo.innerText = "Novo Perfil Personalizado";
         }
+
+        _renderizarDestinatariosPA([]);
 
         const container = document.getElementById("pa-grupos-permissoes");
         container.innerHTML = catalogoPermissoesCache.map(grp => `

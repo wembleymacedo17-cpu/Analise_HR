@@ -1,63 +1,84 @@
 import hashlib
-import secrets
-from datetime import datetime, timedelta, timezone
-from flask import Blueprint, jsonify, request, session
-from sqlalchemy import func, or_, and_
-from sqlalchemy.orm import joinedload, selectinload, aliased
-from werkzeug.security import check_password_hash, generate_password_hash
 import json
-from app import get_db
+import os
+import re
+import secrets
 import unicodedata
+from datetime import datetime, timedelta, timezone
+from flask import Blueprint, current_app, jsonify, request, session, send_from_directory
+from sqlalchemy import and_, func, or_, select, text
 from sqlalchemy.dialects.postgresql import insert as pg_insert
+from sqlalchemy.orm import aliased, joinedload, selectinload
+from werkzeug.security import check_password_hash, generate_password_hash
+from werkzeug.utils import secure_filename
 
-from app.services.permissoes_service import (
-    CATALOGO_PERMISSOES,
-    CODIGOS_PERMISSOES_VALIDOS,
-    gerar_codigo_perfil,
-    garantir_perfis_sistema,
-    tem_permissao,
-    tem_alguma_permissao,
-    usuario_tem_escopo_global,
-    requer_permissao,
-)
-
-
-# ---------------------------------------------------------------------------------------------------------------------
+from app import get_db
 from app.models.models import (
-    Colaborador, CentroCusto, Cargo, Usuario, UsuarioCentroCusto,
-    ConviteAcesso, ConviteCentroCusto, OcorrenciaFalta, AnaliseFalta,
-    LogEnvioEmail, HistoricoAnaliseDesfeita,
-    CensoInternacaoUnidade, ProgramacaoAssistencial, RemanejamentoAssistencial, LeitoFisicoUnidade,
-    CoordenadorSupervisor, MapaAssistencialUnidadeConfig, OcorrenciaCondutaAssistencial,
-    CondutaAssistencialCatalogo, AgrupamentoAssistencialUnidade, SolicitacaoHoraExtra,
-    PerfilAcesso, PerfilPermissao,MuralMensagem,
+    AgrupamentoAssistencialUnidade,
+    AnaliseFalta,
+    Cargo,
+    CensoInternacaoUnidade,
+    CentroCusto,
+    ChatMensagem,
+    Colaborador,
+    CondutaAssistencialCatalogo,
+    ConviteAcesso,
+    ConviteCentroCusto,
+    CoordenadorSupervisor,
+    HistoricoAnaliseDesfeita,
+    LeitoFisicoUnidade,
+    LogEnvioEmail,
+    MapaAssistencialUnidadeConfig,
+    MuralMensagem,
+    MuralMensagemComentario,
     MuralMensagemLeitura,
-    MuralMensagemComentario,ChatMensagem
+    MuralMensagemReacao,
+    OcorrenciaCondutaAssistencial,
+    OcorrenciaFalta,
+    PerfilAcesso,
+    PerfilPermissao,
+    ProgramacaoAssistencial,
+    RemanejamentoAssistencial,
+    SolicitacaoHoraExtra,
+    Usuario,
+    UsuarioCentroCusto,
 )
-# ---------------------------------------------------------------------------------------------------------------------
+from app.services.cookie_service import CookieService
+from app.services.etl_censo_local import persistir_censo_no_banco
 from app.services.etl_estrutura import ETLEstruturaSenior
 from app.services.etl_faltas import ETLFaltasDiario
 from app.services.notificador_email import NotificadorEmail
-from app.services.cookie_service import CookieService
-import re
-from sqlalchemy import func, or_, text, select
-from app.services.etl_censo_local import persistir_censo_no_banco
-# ---------------------------------------------------------------------------------------------------------------------
+from app.services.permissoes_service import (
+    CATALOGO_PERMISSOES,
+    CODIGOS_PERMISSOES_VALIDOS,
+    garantir_perfis_sistema,
+    gerar_codigo_perfil,
+    requer_permissao,
+    tem_alguma_permissao,
+    tem_permissao,
+    usuario_tem_escopo_global,
+)
+from app.services.queries_senior import (
+    CONDUTAS_SEED_INICIAL,
+    LISTA_COORDENACAO,
+    LISTA_PLANTAO_ADM,
+    PALAVRAS_PROIBIDAS_SQL,
+)
 from app.services.scheduler_service import (
-    executar_task_faltas,
-    executar_task_estrutura,
     executar_task_censo,
+    executar_task_estrutura,
+    executar_task_faltas,
     iniciar_agendador_tarefa,
-    parar_agendador_tarefa,
-    obter_status_agendadores,
-    obter_logs_terminal,
     limpar_logs_terminal,
+    obter_logs_terminal,
+    obter_status_agendadores,
+    parar_agendador_tarefa,
     registrar_log,
 )
-# ---------------------------------------------------------------------------------------------------------------------
-from app.services.queries_senior import PALAVRAS_PROIBIDAS_SQL, LISTA_COORDENACAO, LISTA_PLANTAO_ADM, CONDUTAS_SEED_INICIAL
-import os
 
+EXTENSOES_IMAGEM = {'png', 'jpg', 'jpeg', 'webp', 'gif'}
+EXTENSOES_VIDEO = {'mp4', 'webm', 'ogg', 'mov'}
+EXTENSOES_MIDIA_PERMITIDAS = EXTENSOES_IMAGEM | EXTENSOES_VIDEO
 
 api_bp = Blueprint('api', __name__, url_prefix='/api')
 
@@ -645,7 +666,6 @@ def _mapa_colaboradores_movimentados(db, colaborador_ids: set[int]) -> dict[int,
 
 @api_bp.route('/faltas/<int:ocorrencia_id>/mover-cc', methods=['PUT'])
 def mover_centro_custo_ocorrencia(ocorrencia_id):
-    """Move o colaborador e todas as faltas dele para o novo Centro de Custo, registrando a movimentação e desfazendo análises se houver."""
     id_user = session.get('usuario_id')
     if not id_user:
         return jsonify({'sucesso': False, 'mensagem': 'Não autenticado.'}), 401
@@ -758,6 +778,31 @@ def mover_centro_custo_ocorrencia(ocorrencia_id):
         if atualizar_cadastro_colab and colab_ref:
             colab_ref.centro_custo_id = novo_cc_id
 
+        cc_origem_row = db.query(CentroCusto.codigo_cc, CentroCusto.nome).filter(CentroCusto.id == cc_origem_id).first()
+        origem_lbl = f"{cc_origem_row.codigo_cc} - {cc_origem_row.nome}" if cc_origem_row else "Setor de origem"
+        destino_lbl = f"{cc_destino.codigo_cc} - {cc_destino.nome}"
+        colab_lbl = colab_ref.nome if colab_ref else "Colaborador"
+        autor_nome = session.get('usuario_nome') or 'Gestor'
+
+        uids_notificar = {
+            int(r[0])
+            for r in db.query(UsuarioCentroCusto.usuario_id)
+            .join(Usuario, UsuarioCentroCusto.usuario_id == Usuario.id)
+            .filter(UsuarioCentroCusto.centro_custo_id.in_([cc_origem_id, novo_cc_id]), Usuario.ativo.is_(True))
+            .all()
+        }
+        uids_notificar.discard(int(id_user))
+        for dest_uid in sorted(uids_notificar):
+            enviar_notificacao_chat_sistema(
+                db=db,
+                remetente_id=int(id_user),
+                destinatario_id=dest_uid,
+                titulo=f"Transferência de CC • {colab_lbl}",
+                descricao=f"{autor_nome} transferiu {colab_lbl} de {origem_lbl} para {destino_lbl} ({len(faltas_colaborador)} ocorrência(s)).",
+                link_aba="MAPA",
+                link_texto="Ver no Mapa Assistencial",
+            )
+
         db.commit()
 
         extra_msg = (
@@ -777,7 +822,6 @@ def mover_centro_custo_ocorrencia(ocorrencia_id):
 
 @api_bp.route('/faltas/<int:ocorrencia_id>/devolver-cc', methods=['POST'])
 def devolver_centro_custo_ocorrencia(ocorrencia_id):
-    """Devolve o colaborador movimentado ao Centro de Custo de origem e desfaz todas as análises vinculadas a ele."""
     id_user = session.get('usuario_id')
     if not id_user:
         return jsonify({'sucesso': False, 'mensagem': 'Não autenticado.'}), 401
@@ -818,6 +862,7 @@ def devolver_centro_custo_ocorrencia(ocorrencia_id):
             db.rollback()
             return jsonify({'sucesso': False, 'mensagem': 'O colaborador já se encontra no Centro de Custo de origem.'}), 400
 
+        cc_atual_id = ocorrencia_ref.centro_custo_id
         faltas_colaborador = (
             db.query(OcorrenciaFalta)
             .filter(OcorrenciaFalta.colaborador_id == ocorrencia_ref.colaborador_id)
@@ -862,6 +907,29 @@ def devolver_centro_custo_ocorrencia(ocorrencia_id):
         colab_ref = db.query(Colaborador).filter(Colaborador.id == ocorrencia_ref.colaborador_id).first()
         if colab_ref:
             colab_ref.centro_custo_id = cc_origem_id
+
+        colab_lbl = colab_ref.nome if colab_ref else "Colaborador"
+        destino_lbl = f"{ultima_transf.codigo_cc} - {ultima_transf.cc_nome}"
+        autor_nome = session.get('usuario_nome') or 'Gestor'
+
+        uids_notificar = {
+            int(r[0])
+            for r in db.query(UsuarioCentroCusto.usuario_id)
+            .join(Usuario, UsuarioCentroCusto.usuario_id == Usuario.id)
+            .filter(UsuarioCentroCusto.centro_custo_id.in_([cc_atual_id, cc_origem_id]), Usuario.ativo.is_(True))
+            .all()
+        }
+        uids_notificar.discard(int(id_user))
+        for dest_uid in sorted(uids_notificar):
+            enviar_notificacao_chat_sistema(
+                db=db,
+                remetente_id=int(id_user),
+                destinatario_id=dest_uid,
+                titulo=f"Devolução de CC • {colab_lbl}",
+                descricao=f"{autor_nome} devolveu {colab_lbl} para {destino_lbl} ({len(faltas_colaborador)} ocorrência(s)).",
+                link_aba="MAPA",
+                link_texto="Ver no Mapa Assistencial",
+            )
 
         db.commit()
 
@@ -1168,6 +1236,7 @@ def analisar_falta():
     qtd_pacientes = None
     qtd_colaboradores = None
     justificativa_texto = None
+    cc_ids_notificar = set()
 
     if autorizado_he and conseguiu_he:
         if not cobridor_id_raw:
@@ -1218,6 +1287,8 @@ def analisar_falta():
 
         cobridor_id = cobridor_row.id
         cobridor_cc_id = cobridor_row.centro_custo_id
+        if cobridor_cc_id and cobridor_cc_id != ocorrencia.centro_custo_id:
+            cc_ids_notificar.add(int(cobridor_cc_id))
         redividiu = False
 
     else:
@@ -1271,6 +1342,7 @@ def analisar_falta():
 
                 qtd_colaboradores = sum(qtd for _, qtd in itens_validos)
                 cobridor_cc_id = itens_validos[0][0]
+                cc_ids_notificar.update(cc_ids_req)
                 partes_desc = [f"{qtd} colab. de {ccs_db[cc_id]}" for cc_id, qtd in itens_validos]
                 justificativa_texto = f"Remanejamento entre setores ({qtd_colaboradores} colab.): {'; '.join(partes_desc)}"
             else:
@@ -1299,6 +1371,7 @@ def analisar_falta():
                     return jsonify({'sucesso': False, 'mensagem': 'Centro de Custo de origem inválido.'}), 400
 
                 cobridor_cc_id = int(cc_origem_rem_id)
+                cc_ids_notificar.add(int(cc_origem_rem_id))
 
     nova_analise = AnaliseFalta(
         ocorrencia_id=ocorrencia.id,
@@ -1318,6 +1391,36 @@ def analisar_falta():
     )
     ocorrencia.status = 'ANALISADA'
     db.add(nova_analise)
+
+    if cc_ids_notificar:
+        cc_setor_falt = db.query(CentroCusto.nome).filter(CentroCusto.id == ocorrencia.centro_custo_id).scalar() or 'Setor'
+        colab_falt = db.query(Colaborador.nome).filter(Colaborador.id == ocorrencia.colaborador_id).scalar() or 'Colaborador'
+        autor_nome = session.get('usuario_nome') or 'Gestor'
+        data_br_oc = ocorrencia.data_ocorrencia.strftime('%d/%m/%Y') if ocorrencia.data_ocorrencia else '--'
+
+        for cc_alvo_id in cc_ids_notificar:
+            uids_alvo = {
+                int(r[0])
+                for r in db.query(UsuarioCentroCusto.usuario_id)
+                .join(Usuario, UsuarioCentroCusto.usuario_id == Usuario.id)
+                .filter(UsuarioCentroCusto.centro_custo_id == cc_alvo_id, Usuario.ativo.is_(True))
+                .all()
+            }
+            uids_alvo.discard(int(id_user))
+            for dest_uid in sorted(uids_alvo):
+                enviar_notificacao_chat_sistema(
+                    db=db,
+                    remetente_id=int(id_user),
+                    destinatario_id=dest_uid,
+                    titulo=f"Movimentação por Falta • {cc_setor_falt}",
+                    descricao=(
+                        f"{autor_nome} registrou cobertura/remanejamento referente à falta de {colab_falt} "
+                        f"em {cc_setor_falt} ({data_br_oc}). {justificativa_texto or ''}"
+                    ).strip(),
+                    link_aba="MAPA",
+                    link_texto="Ver no Mapa Assistencial",
+                )
+
     db.commit()
 
     return jsonify({'sucesso': True, 'mensagem': 'Análise registrada com sucesso!'}), 200
@@ -3136,7 +3239,6 @@ def salvar_programacao_assistencial():
                 sol_existente.respondido_em = None
                 sol_existente.atualizado_em = agora_utc
 
-            # ---> NOTIFICAÇÃO AUTOMÁTICA NO CHATBOX PARA O APROVADOR <---
             if aprovador_uid:
                 solicitante_nome = session.get('usuario_nome') or 'Gestor'
                 data_br_sol = data_prog.strftime('%d/%m/%Y')
@@ -3168,7 +3270,6 @@ def salvar_programacao_assistencial():
         }), 200
     except Exception as e:
         db.rollback()
-        print(f"❌ [ERRO SALVAR PROGRAMACAO] {e}")
         return jsonify({'sucesso': False, 'mensagem': f'Erro ao salvar programação: {str(e)}'}), 500
 
 
@@ -4373,8 +4474,63 @@ def upload_planilha_leitos_root():
         return jsonify({'sucesso': False, 'mensagem': f'Erro ao importar planilha: {str(e)}'}), 500
     
 
+from flask import current_app, send_from_directory
 
 
+@api_bp.route('/mural/upload-midia', methods=['POST'])
+@requer_permissao('mural_mensagens_enviar')
+def upload_midia_mural():
+    arquivo = request.files.get('arquivo')
+    if not arquivo or not arquivo.filename:
+        return jsonify({'sucesso': False, 'mensagem': 'Selecione uma imagem ou vídeo.'}), 400
+
+    nome_orig = secure_filename(arquivo.filename)
+    ext = nome_orig.rsplit('.', 1)[-1].lower() if '.' in nome_orig else ''
+    if ext not in EXTENSOES_MIDIA_PERMITIDAS:
+        return jsonify({
+            'sucesso': False,
+            'mensagem': 'Formato não permitido. Use PNG, JPG, WEBP, GIF, MP4, WEBM ou MOV.'
+        }), 400
+
+    try:
+        tipo_midia = 'IMAGEM' if ext in EXTENSOES_IMAGEM else 'VIDEO'
+        nome_unico = f"{datetime.now(timezone.utc).strftime('%Y%m%d%H%M%S')}_{secrets.token_hex(6)}.{ext}"
+        static_root = current_app.static_folder or os.path.join('app', 'static')
+        pasta_destino = os.getenv('MURAL_UPLOAD_DIR') or os.path.join(static_root, 'uploads', 'mural')
+        os.makedirs(pasta_destino, exist_ok=True)
+
+        caminho_completo = os.path.join(pasta_destino, nome_unico)
+        arquivo.save(caminho_completo)
+
+        return jsonify({
+            'sucesso': True,
+            'tipo_midia': tipo_midia,
+            'midia_url': f"/api/mural/midia/{nome_unico}",
+            'mensagem': 'Mídia enviada com sucesso!',
+        }), 201
+    except Exception as e:
+        return jsonify({'sucesso': False, 'mensagem': f'Erro ao salvar mídia no servidor: {str(e)}'}), 500
+
+
+@api_bp.route('/mural/midia/<string:nome_arquivo>', methods=['GET'])
+@requer_permissao('mural_mensagens_ver')
+def obter_midia_mural(nome_arquivo: str):
+    nome_seguro = secure_filename(nome_arquivo)
+    if not nome_seguro or nome_seguro != nome_arquivo:
+        return jsonify({'sucesso': False, 'mensagem': 'Arquivo inválido.'}), 400
+
+    static_root = current_app.static_folder or os.path.join('app', 'static')
+    pastas_candidatas = [
+        os.getenv('MURAL_UPLOAD_DIR'),
+        os.path.join(static_root, 'uploads', 'mural'),
+        os.path.join('app', 'views', 'uploads', 'mural'),
+        os.path.join('app', 'static', 'uploads', 'mural'),
+    ]
+    for pasta in pastas_candidatas:
+        if pasta and os.path.isfile(os.path.join(pasta, nome_seguro)):
+            return send_from_directory(os.path.abspath(pasta), nome_seguro)
+
+    return jsonify({'sucesso': False, 'mensagem': 'Mídia não encontrada no servidor.'}), 404
 
 
 @api_bp.route('/root/configuracao-global/leitos', methods=['GET'])
@@ -5950,13 +6106,18 @@ def listar_mural_mensagens():
     ccs_usuario = _obter_nomes_ccs_usuario(db, uid) if not escopo_global else set()
 
     try:
-        query = db.query(MuralMensagem).order_by(MuralMensagem.criado_em.desc())
+        query = db.query(MuralMensagem).order_by(
+            MuralMensagem.alerta_global.desc(),
+            MuralMensagem.criado_em.desc(),
+        )
         if filtro_tipo in ('EMPRESTIMO_RECEBIDO', 'CONDUTA_DECLARADA', 'AVISO_PERFIL'):
             query = query.filter(MuralMensagem.tipo == filtro_tipo)
+        elif filtro_tipo == 'ALERTA_GLOBAL':
+            query = query.filter(MuralMensagem.alerta_global.is_(True))
 
         mensagens = query.limit(150).all()
+        msg_ids = [m.id for m in mensagens]
 
-        # IDs já lidos pelo usuário logado
         lidas_ids = {
             r.mensagem_id
             for r in db.query(MuralMensagemLeitura.mensagem_id)
@@ -5964,15 +6125,38 @@ def listar_mural_mensagens():
             .all()
         }
 
-        # Carrega perfis e autores para evitar N+1
+        reacoes_map = {}
+        minhas_reacoes_map = {}
+        if msg_ids:
+            reac_rows = (
+                db.query(
+                    MuralMensagemReacao.mensagem_id,
+                    MuralMensagemReacao.tipo,
+                    func.count(MuralMensagemReacao.id),
+                )
+                .filter(MuralMensagemReacao.mensagem_id.in_(msg_ids))
+                .group_by(MuralMensagemReacao.mensagem_id, MuralMensagemReacao.tipo)
+                .all()
+            )
+            for mid, rtipo, rqtd in reac_rows:
+                reacoes_map.setdefault(mid, {'CURTIR': 0, 'CIENTE': 0, 'ATENCAO': 0})[rtipo] = int(rqtd)
+
+            minhas_rows = (
+                db.query(MuralMensagemReacao.mensagem_id, MuralMensagemReacao.tipo)
+                .filter(MuralMensagemReacao.mensagem_id.in_(msg_ids), MuralMensagemReacao.usuario_id == uid)
+                .all()
+            )
+            for mid, rtipo in minhas_rows:
+                minhas_reacoes_map.setdefault(mid, []).append(rtipo)
+
         perfis_map = {p.id: p.nome for p in db.query(PerfilAcesso.id, PerfilAcesso.nome).all()}
 
         resultado = []
         nao_lidas_count = 0
 
         for m in mensagens:
-            # Filtro de visibilidade por perfil_destino_id / CC / autor / escopo global
-            if not escopo_global:
+            eh_global = bool(getattr(m, 'alerta_global', False))
+            if not escopo_global and not eh_global:
                 eh_autor = (m.autor_usuario_id == uid)
                 eh_perfil_destino = (m.perfil_destino_id is not None and m.perfil_destino_id == perfil_id_usuario)
                 eh_geral = (m.perfil_destino_id is None and not m.unidade_destino)
@@ -6020,10 +6204,16 @@ def listar_mural_mensagens():
                 'tipo': m.tipo,
                 'titulo': m.titulo,
                 'conteudo': m.conteudo,
+                'alerta_global': eh_global,
+                'severidade': getattr(m, 'severidade', 'INFO') or 'INFO',
+                'tipo_midia': getattr(m, 'tipo_midia', None) or '',
+                'midia_url': getattr(m, 'midia_url', None) or '',
+                'reacoes': reacoes_map.get(m.id, {'CURTIR': 0, 'CIENTE': 0, 'ATENCAO': 0}),
+                'minhas_reacoes': minhas_reacoes_map.get(m.id, []),
                 'autor_usuario_id': m.autor_usuario_id,
                 'autor_nome': autor_nome,
                 'perfil_destino_id': m.perfil_destino_id,
-                'perfil_destino_nome': perfis_map.get(m.perfil_destino_id) if m.perfil_destino_id else 'Todos / CC Vinculado',
+                'perfil_destino_nome': 'Todos (Alerta Global)' if eh_global else (perfis_map.get(m.perfil_destino_id) if m.perfil_destino_id else 'Todos / CC Vinculado'),
                 'unidade_origem': m.unidade_origem or '',
                 'unidade_destino': m.unidade_destino or '',
                 'data_referencia': m.data_referencia.strftime('%Y-%m-%d') if m.data_referencia else '',
@@ -6049,7 +6239,7 @@ def listar_mural_mensagens():
             'nao_lidas': nao_lidas_count,
         }), 200
     except Exception as e:
-        return jsonify({'sucesso': False, 'mensagem': f'Erro ao listar mural: {str(e)}'}), 500
+        return jsonify({'sucesso': False, 'mensagem': f'Erro ao listar feed: {str(e)}'}), 500
 
 
 @api_bp.route('/mural/mensagens', methods=['POST'])
@@ -6066,12 +6256,25 @@ def criar_mural_mensagem():
     titulo = str(data.get('titulo') or '').strip()
     conteudo = str(data.get('conteudo') or '').strip()
     if not titulo or not conteudo:
-        return jsonify({'sucesso': False, 'mensagem': 'Informe título e conteúdo da mensagem.'}), 400
+        return jsonify({'sucesso': False, 'mensagem': 'Informe título e conteúdo da publicação.'}), 400
+
+    alerta_global = bool(data.get('alerta_global'))
+    severidade = str(data.get('severidade') or 'INFO').strip().upper()
+    if severidade not in ('INFO', 'AVISO', 'CRITICO'):
+        severidade = 'INFO'
+
+    tipo_midia = str(data.get('tipo_midia') or '').strip().upper() or None
+    if tipo_midia not in ('IMAGEM', 'VIDEO'):
+        tipo_midia = None
+    midia_url = str(data.get('midia_url') or '').strip() or None
 
     perfil_destino_id = data.get('perfil_destino_id')
     try:
         perfil_destino_id = int(perfil_destino_id) if perfil_destino_id else None
     except (TypeError, ValueError):
+        perfil_destino_id = None
+
+    if alerta_global:
         perfil_destino_id = None
 
     data_ref = None
@@ -6098,13 +6301,17 @@ def criar_mural_mensagem():
             turno=(str(data.get('turno') or '').strip().upper() or None),
             payload_acao_json=payload_json,
             status_acao='PENDENTE',
+            alerta_global=alerta_global,
+            severidade=severidade,
+            tipo_midia=tipo_midia,
+            midia_url=midia_url,
         )
         db.add(nova)
         db.commit()
-        return jsonify({'sucesso': True, 'mensagem': 'Mensagem publicada no mural.', 'id': nova.id}), 201
+        return jsonify({'sucesso': True, 'mensagem': 'Publicação enviada ao Feed de Notícias!', 'id': nova.id}), 201
     except Exception as e:
         db.rollback()
-        return jsonify({'sucesso': False, 'mensagem': f'Erro ao publicar mensagem: {str(e)}'}), 500
+        return jsonify({'sucesso': False, 'mensagem': f'Erro ao publicar: {str(e)}'}), 500
 
 
 @api_bp.route('/mural/mensagens/<int:msg_id>/ler', methods=['POST'])
@@ -6744,9 +6951,13 @@ def listar_grupos_chat():
 
 @api_bp.route('/chat/grupos/<int:perfil_id>/enviar', methods=['POST'])
 @requer_permissao('mural_mensagens_ver')
-@requer_permissao('chat_grupo_enviar')
 def enviar_mensagem_grupo_chat(perfil_id: int):
-    """Dispara uma mensagem no chat para todos os usuários ativos vinculados ao perfil_id informado."""
+    if not (usuario_tem_escopo_global() or tem_permissao('chat_grupo_enviar')):
+        return jsonify({
+            'sucesso': False,
+            'mensagem': 'Seu perfil não tem permissão para enviar mensagens em grupo.'
+        }), 403
+
     db = get_db()
     uid = int(session.get('usuario_id'))
     data = request.get_json(silent=True) or {}
@@ -6795,12 +7006,6 @@ def enviar_mensagem_grupo_chat(perfil_id: int):
 @api_bp.route('/gestor/mapa-integrado/remanejamento', methods=['POST'])
 @requer_permissao('mapa_integrada', 'mapa_executivo')
 def remanejamento_mapa_integrado():
-    """
-    Registra empréstimo ou recebimento de colaborador direto pelo Mapa Assistencial / Integrada.
-    - Aplica partida dobrada (EMPRESTIMO em uma ponta e RECEBIMENTO na outra).
-    - Recalcula os saldos das duas unidades.
-    - Notifica no Chatbox quem lançou a programação da unidade afetada.
-    """
     id_user = session.get('usuario_id')
     if not id_user:
         return jsonify({'sucesso': False, 'mensagem': 'Não autenticado.'}), 401
@@ -6877,7 +7082,6 @@ def remanejamento_mapa_integrado():
         _recalcular_saldos_programacao(db, prog_atual)
         _recalcular_saldos_programacao(db, prog_contra)
 
-        # Notifica no Chatbox quem lançou a programação de ambas as unidades (+ gestores vinculados)
         destinatarios = set()
         if prog_atual.gestor_id:
             destinatarios.add(int(prog_atual.gestor_id))
@@ -6947,7 +7151,6 @@ def excluir_mensagem_chat(msg_id: int):
 @api_bp.route('/chat/conversas/<int:outro_usuario_id>', methods=['DELETE'])
 @requer_permissao('mural_mensagens_ver')
 def excluir_conversa_chat(outro_usuario_id: int):
-    """Exclui todas as mensagens trocadas entre o usuário logado e outro_usuario_id."""
     db = get_db()
     uid = int(session.get('usuario_id'))
 
