@@ -3135,6 +3135,26 @@ def salvar_programacao_assistencial():
                 sol_existente.respondido_por_id = None
                 sol_existente.respondido_em = None
                 sol_existente.atualizado_em = agora_utc
+
+            # ---> NOTIFICAÇÃO AUTOMÁTICA NO CHATBOX PARA O APROVADOR <---
+            if aprovador_uid:
+                solicitante_nome = session.get('usuario_nome') or 'Gestor'
+                data_br_sol = data_prog.strftime('%d/%m/%Y')
+                enviar_notificacao_chat_sistema(
+                    db=db,
+                    remetente_id=int(id_user),
+                    destinatario_id=int(aprovador_uid),
+                    titulo=f"Nova Solicitação de HE • {nome_unidade}",
+                    descricao=(
+                        f"Olá! Você recebeu uma solicitação de {qtd_he_solicitada} hora(s) extra(s) "
+                        f"de {solicitante_nome} ({nome_unidade} • {data_br_sol} {turno}). "
+                        f"O que você deseja fazer?"
+                    ),
+                    botoes=[
+                        {"texto": "Analisar cenário", "link_aba": "MAPA", "classe": "btn-outline"},
+                        {"texto": "Gerenciar solicitação", "link_aba": "SOLICITACOES_HE", "classe": "btn-primary"},
+                    ],
+                )
         elif sol_existente:
             db.delete(sol_existente)
 
@@ -6304,6 +6324,7 @@ def enviar_notificacao_chat_sistema(
     link_aba: str = "",
     link_texto: str = "",
     acao_conduta: dict | None = None,
+    botoes: list[dict] | None = None,
 ):
     """Envia um aviso estruturado (ou conduta aplicável) direto no Chatbox do usuário."""
     if not destinatario_id or destinatario_id == remetente_id:
@@ -6313,6 +6334,7 @@ def enviar_notificacao_chat_sistema(
         "descricao": descricao,
         "link_aba": link_aba,
         "link_texto": link_texto,
+        "botoes": botoes or [],
         "acao_conduta": acao_conduta,
         "status_conduta": "PENDENTE" if acao_conduta else None,
     }
@@ -6654,4 +6676,91 @@ def enviar_mensagem_chat():
             'lida': False,
             'hora': (nova.criado_em - timedelta(hours=3)).strftime('%d/%m %H:%M') if nova.criado_em else '',
         },
+    }), 201
+
+
+@api_bp.route('/chat/grupos', methods=['GET'])
+@requer_permissao('mural_mensagens_ver')
+def listar_grupos_chat():
+    """Lista os perfis de acesso ativos com a quantidade de usuários (exceto o usuário logado)."""
+    db = get_db()
+    uid = int(session.get('usuario_id'))
+
+    perfis = (
+        db.query(PerfilAcesso)
+        .filter(PerfilAcesso.ativo.is_(True))
+        .order_by(PerfilAcesso.is_superadmin.desc(), PerfilAcesso.nome.asc())
+        .all()
+    )
+
+    counts_rows = db.execute(text("""
+        SELECT u.perfil_id, COUNT(*) AS qtd
+        FROM usuarios u
+        JOIN colaboradores c ON c.id = u.colaborador_id
+        WHERE u.ativo = TRUE AND c.ativo = TRUE AND u.id <> :uid AND u.perfil_id IS NOT NULL
+        GROUP BY u.perfil_id
+    """), {'uid': uid}).fetchall()
+    counts_map = {int(r.perfil_id): int(r.qtd) for r in counts_rows}
+
+    grupos = [
+        {
+            'perfil_id': p.id,
+            'codigo': p.codigo,
+            'nome': p.nome,
+            'descricao': p.descricao or '',
+            'qtd_membros': counts_map.get(p.id, 0),
+        }
+        for p in perfis
+    ]
+
+    return jsonify({'sucesso': True, 'grupos': grupos}), 200
+
+
+@api_bp.route('/chat/grupos/<int:perfil_id>/enviar', methods=['POST'])
+@requer_permissao('mural_mensagens_ver')
+def enviar_mensagem_grupo_chat(perfil_id: int):
+    """Dispara uma mensagem no chat para todos os usuários ativos vinculados ao perfil_id informado."""
+    db = get_db()
+    uid = int(session.get('usuario_id'))
+    data = request.get_json(silent=True) or {}
+    texto = str(data.get('texto') or '').strip()
+
+    if not texto:
+        return jsonify({'sucesso': False, 'mensagem': 'Digite uma mensagem antes de enviar.'}), 400
+
+    perfil = db.query(PerfilAcesso).filter(PerfilAcesso.id == perfil_id, PerfilAcesso.ativo.is_(True)).first()
+    if not perfil:
+        return jsonify({'sucesso': False, 'mensagem': 'Perfil de destino não encontrado.'}), 404
+
+    membros_rows = (
+        db.query(Usuario.id)
+        .join(Colaborador, Usuario.colaborador_id == Colaborador.id)
+        .filter(
+            Usuario.perfil_id == perfil_id,
+            Usuario.ativo.is_(True),
+            Colaborador.ativo.is_(True),
+            Usuario.id != uid,
+        )
+        .all()
+    )
+    membros_ids = [int(r.id) for r in membros_rows]
+
+    if not membros_ids:
+        return jsonify({'sucesso': False, 'mensagem': f'Nenhum outro usuário ativo no perfil "{perfil.nome}".'}), 400
+
+    autor_nome = session.get('usuario_nome') or 'Usuário'
+    for dest_id in membros_ids:
+        enviar_notificacao_chat_sistema(
+            db=db,
+            remetente_id=uid,
+            destinatario_id=dest_id,
+            titulo=f"Grupo: {perfil.nome}",
+            descricao=f"{autor_nome}: {texto}",
+        )
+
+    db.commit()
+    return jsonify({
+        'sucesso': True,
+        'enviados': len(membros_ids),
+        'mensagem': f'Mensagem enviada para {len(membros_ids)} usuário(s) do perfil "{perfil.nome}"!',
     }), 201

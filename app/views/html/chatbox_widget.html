@@ -42,7 +42,7 @@
         position: fixed;
         right: 22px;
         bottom: 88px;
-        width: 372px;
+        width: 382px;
         max-width: calc(100vw - 24px);
         height: 540px;
         max-height: calc(100dvh - 112px);
@@ -60,22 +60,22 @@
     .chatbox-header {
         background: #0f172a;
         color: #ffffff;
-        padding: 12px 14px;
+        padding: 12px 13px;
         display: flex;
         align-items: center;
         justify-content: space-between;
-        gap: 8px;
+        gap: 6px;
         flex-shrink: 0;
     }
     .chatbox-header-left {
         display: flex;
         align-items: center;
-        gap: 9px;
+        gap: 8px;
         min-width: 0;
         flex: 1;
     }
     .chatbox-header-title {
-        font-size: 0.9rem;
+        font-size: 0.88rem;
         font-weight: 800;
         line-height: 1.2;
         white-space: nowrap;
@@ -83,7 +83,7 @@
         text-overflow: ellipsis;
     }
     .chatbox-header-sub {
-        font-size: 0.7rem;
+        font-size: 0.69rem;
         color: #cbd5e1;
         white-space: nowrap;
         overflow: hidden;
@@ -93,22 +93,22 @@
     .chatbox-header-actions {
         display: flex;
         align-items: center;
-        gap: 6px;
+        gap: 5px;
         flex-shrink: 0;
     }
     .chatbox-contatos-btn {
         border: 1px solid rgba(255, 255, 255, 0.22);
         background: rgba(255, 255, 255, 0.12);
         color: #ffffff;
-        height: 30px;
-        padding: 0 10px;
+        height: 29px;
+        padding: 0 9px;
         border-radius: 999px;
         cursor: pointer;
-        font-size: 0.72rem;
+        font-size: 0.7rem;
         font-weight: 700;
         display: inline-flex;
         align-items: center;
-        gap: 5px;
+        gap: 4px;
         transition: background 0.15s ease;
     }
     .chatbox-contatos-btn:hover { background: rgba(255, 255, 255, 0.24); }
@@ -116,8 +116,8 @@
         border: none;
         background: rgba(255, 255, 255, 0.14);
         color: #ffffff;
-        width: 30px;
-        height: 30px;
+        width: 29px;
+        height: 29px;
         border-radius: 9px;
         cursor: pointer;
         display: inline-flex;
@@ -231,10 +231,7 @@
         border-bottom-right-radius: 4px;
     }
     .chatbox-bubble.minha.is-pending { opacity: 0.78; }
-    .chatbox-bubble.minha.is-error {
-        background: #b91c1c;
-        cursor: pointer;
-    }
+    .chatbox-bubble.minha.is-error { background: #b91c1c; cursor: pointer; }
     .chatbox-bubble.deles {
         align-self: flex-start;
         background: #ffffff;
@@ -256,6 +253,13 @@
         display: flex;
         flex-direction: column;
         gap: 6px;
+    }
+    .chatbox-card-notificacao.minha {
+        align-self: flex-end;
+        border-color: #93c5fd;
+        border-left: 1.5px solid #93c5fd;
+        border-right: 4px solid #1d4ed8;
+        background: #eff6ff;
     }
     .chatbox-card-notificacao.aplicada { border-color: #86efac; border-left-color: #16a34a; background: #f0fdf4; }
     .chatbox-card-title { font-weight: 800; color: #1e3a8a; font-size: 0.8rem; }
@@ -339,8 +343,10 @@
             </div>
         </div>
         <div class="chatbox-header-actions">
+            <button type="button" id="chatbox-btn-grupos" class="chatbox-contatos-btn" onclick="abrirGruposChatbox()" title="Enviar mensagem para um perfil/grupo">
+                <span>Grupos</span>
+            </button>
             <button type="button" id="chatbox-btn-contatos" class="chatbox-contatos-btn" onclick="abrirContatosChatbox()" title="Ver todos os contatos">
-                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M23 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path></svg>
                 <span>Contatos</span>
             </button>
             <button type="button" class="chatbox-icon-btn" onclick="toggleChatboxWidget(false)" title="Fechar" aria-label="Fechar">
@@ -383,17 +389,19 @@
     const PREFIXO_CARD_CHAT = "__CARD_JSON__:";
     const CORES_AVATAR_CHAT = ["#1d4ed8", "#059669", "#7c3aed", "#d97706", "#0891b2", "#be123c", "#334155"];
 
-    // Telas: 'CONVERSAS' | 'CONTATOS' | 'CHAT'
+    // Telas: 'CONVERSAS' | 'CONTATOS' | 'GRUPOS' | 'CHAT' | 'CHAT_GRUPO'
     let _chatTelaAtual = "CONVERSAS";
     let _chatboxAberto = false;
     let _chatboxConversasCache = [];
+    let _chatboxGruposCache = [];
     let _chatboxPessoaAtiva = null;
+    let _chatboxGrupoAtivo = null;
     let _chatboxTimerPolling = null;
     let _chatboxHashConversas = "";
     let _chatboxHashMensagens = "";
     let _chatboxReqConversas = false;
     let _chatboxReqMensagens = false;
-    let _chatMensagensPendentes = []; // Fila local para envio otimista e reenvio
+    let _chatMensagensPendentes = [];
 
     function _escChat(t) {
         return String(t ?? "")
@@ -436,7 +444,7 @@
             if (!document.hidden) {
                 if (_chatboxAberto && _chatTelaAtual === "CHAT" && _chatboxPessoaAtiva) {
                     await carregarMensagensChatbox(_chatboxPessoaAtiva.usuario_id, true);
-                } else {
+                } else if (_chatTelaAtual !== "CHAT_GRUPO") {
                     await carregarConversasChatbox(true);
                 }
             }
@@ -453,7 +461,9 @@
         if (_chatboxAberto) {
             if (_chatTelaAtual === "CHAT" && _chatboxPessoaAtiva) {
                 carregarMensagensChatbox(_chatboxPessoaAtiva.usuario_id, true);
-            } else {
+            } else if (_chatTelaAtual === "GRUPOS") {
+                carregarGruposChatbox();
+            } else if (_chatTelaAtual !== "CHAT_GRUPO") {
                 renderizarTelaListaChatbox();
                 carregarConversasChatbox(true);
             }
@@ -461,11 +471,17 @@
         _agendarPollingChat();
     }
 
+    function _ocultarBotoesTopoLista() {
+        document.getElementById("chatbox-btn-contatos").style.display = "none";
+        document.getElementById("chatbox-btn-grupos").style.display = "none";
+    }
+
     function abrirContatosChatbox() {
         _chatTelaAtual = "CONTATOS";
         _chatboxPessoaAtiva = null;
+        _chatboxGrupoAtivo = null;
         document.getElementById("chatbox-btn-voltar").style.display = "inline-flex";
-        document.getElementById("chatbox-btn-contatos").style.display = "none";
+        _ocultarBotoesTopoLista();
         document.getElementById("chatbox-header-avatar").style.display = "none";
         document.getElementById("chatbox-search-bar").style.display = "block";
         document.getElementById("chatbox-footer").style.display = "none";
@@ -477,11 +493,108 @@
         if (!_chatboxConversasCache.length) carregarConversasChatbox(false);
     }
 
+    async function abrirGruposChatbox() {
+        _chatTelaAtual = "GRUPOS";
+        _chatboxPessoaAtiva = null;
+        _chatboxGrupoAtivo = null;
+        document.getElementById("chatbox-btn-voltar").style.display = "inline-flex";
+        _ocultarBotoesTopoLista();
+        document.getElementById("chatbox-header-avatar").style.display = "none";
+        document.getElementById("chatbox-search-bar").style.display = "block";
+        document.getElementById("chatbox-footer").style.display = "none";
+        document.getElementById("chatbox-header-title").innerText = "Grupos (Perfis)";
+        document.getElementById("chatbox-header-sub").innerText = "Envie para todos de um perfil";
+        const inp = document.getElementById("chatbox-busca-input");
+        if (inp) { inp.value = ""; inp.placeholder = "Buscar perfil (ex.: ROOT, Gestor)..."; }
+        await carregarGruposChatbox();
+    }
+
+    async function carregarGruposChatbox() {
+        const body = document.getElementById("chatbox-body");
+        if (body && _chatTelaAtual === "GRUPOS") {
+            body.classList.remove("is-conversa");
+            body.innerHTML = '<div class="chatbox-empty">Carregando perfis...</div>';
+        }
+        try {
+            const res = await fetch("/api/chat/grupos", { cache: "no-store" });
+            if (!res.ok) return;
+            const d = await res.json();
+            if (!d.sucesso) return;
+            _chatboxGruposCache = d.grupos || [];
+            if (_chatTelaAtual === "GRUPOS") renderizarTelaGruposChatbox();
+        } catch (_) {
+            if (body && _chatTelaAtual === "GRUPOS") {
+                body.innerHTML = '<div class="chatbox-empty">Erro ao carregar grupos.</div>';
+            }
+        }
+    }
+
+    function renderizarTelaGruposChatbox() {
+        const body = document.getElementById("chatbox-body");
+        if (!body || _chatTelaAtual !== "GRUPOS") return;
+        const termo = _normChat(document.getElementById("chatbox-busca-input")?.value || "");
+        const lista = termo
+            ? _chatboxGruposCache.filter(g => _normChat(`${g.nome} ${g.codigo}`).includes(termo))
+            : _chatboxGruposCache;
+
+        if (!lista.length) {
+            body.innerHTML = '<div class="chatbox-empty">Nenhum perfil encontrado.</div>';
+            return;
+        }
+
+        body.innerHTML = lista.map(g => `
+            <button type="button" class="chatbox-user-item" onclick="abrirEnvioGrupoChatbox(${g.perfil_id})">
+                <div class="chatbox-avatar-circle" style="background:${_corAvatar(g.perfil_id + 3)};">
+                    ${_escChat(_iniciaisAvatar(g.nome))}
+                </div>
+                <div style="min-width:0; flex:1;">
+                    <div class="chatbox-user-top">
+                        <span class="chatbox-user-name">${_escChat(g.nome)}</span>
+                        <span class="chatbox-unread-pill" style="background:#0f172a;">${g.qtd_membros}</span>
+                    </div>
+                    <div class="chatbox-user-bottom">
+                        <span class="chatbox-user-meta">${g.qtd_membros === 1 ? "1 destinatário ativo" : `${g.qtd_membros} destinatários ativos`}</span>
+                    </div>
+                </div>
+            </button>
+        `).join("");
+    }
+
+    function abrirEnvioGrupoChatbox(perfilId) {
+        const g = _chatboxGruposCache.find(x => x.perfil_id === perfilId);
+        if (!g) return;
+        _chatTelaAtual = "CHAT_GRUPO";
+        _chatboxGrupoAtivo = g;
+        _chatboxPessoaAtiva = null;
+
+        document.getElementById("chatbox-btn-voltar").style.display = "inline-flex";
+        _ocultarBotoesTopoLista();
+        document.getElementById("chatbox-search-bar").style.display = "none";
+        document.getElementById("chatbox-footer").style.display = "flex";
+
+        const av = document.getElementById("chatbox-header-avatar");
+        av.style.display = "flex";
+        av.style.background = _corAvatar(g.perfil_id + 3);
+        av.innerText = _iniciaisAvatar(g.nome);
+
+        document.getElementById("chatbox-header-title").innerText = `Grupo: ${g.nome}`;
+        document.getElementById("chatbox-header-sub").innerText = `Envia para ${g.qtd_membros} usuário(s) ativo(s)`;
+
+        const body = document.getElementById("chatbox-body");
+        if (body) {
+            body.classList.add("is-conversa");
+            body.innerHTML = `<div class="chatbox-empty">Digite abaixo para disparar uma mensagem para <strong>todos os usuários do perfil ${_escChat(g.nome)}</strong>.</div>`;
+        }
+        setTimeout(() => document.getElementById("chatbox-msg-input")?.focus(), 50);
+    }
+
     function voltarTelaChatbox() {
         _chatTelaAtual = "CONVERSAS";
         _chatboxPessoaAtiva = null;
+        _chatboxGrupoAtivo = null;
         _chatboxHashMensagens = "";
         document.getElementById("chatbox-btn-voltar").style.display = "none";
+        document.getElementById("chatbox-btn-grupos").style.display = "inline-flex";
         document.getElementById("chatbox-btn-contatos").style.display = "inline-flex";
         document.getElementById("chatbox-header-avatar").style.display = "none";
         document.getElementById("chatbox-search-bar").style.display = "block";
@@ -499,7 +612,7 @@
         _chatboxReqConversas = true;
 
         const body = document.getElementById("chatbox-body");
-        if (!silencioso && _chatboxAberto && _chatTelaAtual !== "CHAT" && body) {
+        if (!silencioso && _chatboxAberto && (_chatTelaAtual === "CONVERSAS" || _chatTelaAtual === "CONTATOS") && body) {
             body.innerHTML = '<div class="chatbox-empty">Carregando...</div>';
         }
 
@@ -517,7 +630,7 @@
             _chatboxHashConversas = novoHash;
             _chatboxConversasCache = lista;
 
-            if (_chatboxAberto && _chatTelaAtual !== "CHAT") {
+            if (_chatboxAberto && (_chatTelaAtual === "CONVERSAS" || _chatTelaAtual === "CONTATOS")) {
                 renderizarTelaListaChatbox();
             }
         } catch (_) {
@@ -527,13 +640,16 @@
     }
 
     function renderizarTelaListaChatbox() {
+        if (_chatTelaAtual === "GRUPOS") {
+            renderizarTelaGruposChatbox();
+            return;
+        }
         const body = document.getElementById("chatbox-body");
-        if (!body || _chatTelaAtual === "CHAT") return;
+        if (!body || _chatTelaAtual === "CHAT" || _chatTelaAtual === "CHAT_GRUPO") return;
 
         body.classList.remove("is-conversa");
         const termo = _normChat(document.getElementById("chatbox-busca-input")?.value || "");
 
-        // Na tela inicial (CONVERSAS), mostra APENAS conversas que já aconteceram ou têm não lidas
         const base = _chatTelaAtual === "CONTATOS"
             ? _chatboxConversasCache
             : _chatboxConversasCache.filter(c => Boolean(c.ultima_msg) || Number(c.nao_lidas || 0) > 0);
@@ -586,10 +702,11 @@
 
         _chatTelaAtual = "CHAT";
         _chatboxPessoaAtiva = p;
+        _chatboxGrupoAtivo = null;
         _chatboxHashMensagens = "";
 
         document.getElementById("chatbox-btn-voltar").style.display = "inline-flex";
-        document.getElementById("chatbox-btn-contatos").style.display = "none";
+        _ocultarBotoesTopoLista();
         document.getElementById("chatbox-search-bar").style.display = "none";
         document.getElementById("chatbox-footer").style.display = "flex";
 
@@ -626,17 +743,37 @@
                 try {
                     const card = JSON.parse(txt.slice(PREFIXO_CARD_CHAT.length));
                     const isAplicada = card.status_conduta === "APLICADA";
+
+                    // Quando EU enviei o card (m.minha === true), alinha à direita e oculta botões exclusivos do aprovador
+                    if (m.minha) {
+                        const tituloEnv = String(card.titulo || "Aviso enviado").replace(/^Nova\s+/i, "Enviada: ");
+                        return `
+                            <div class="chatbox-card-notificacao minha">
+                                <div class="chatbox-card-title">${_escChat(tituloEnv)}</div>
+                                <div class="chatbox-card-desc">Você enviou esta solicitação/aviso para <strong>${_escChat(_chatboxPessoaAtiva?.nome || "o destinatário")}</strong>.</div>
+                                <span class="chatbox-bubble-time">${_escChat(m.hora || "")}</span>
+                            </div>
+                        `;
+                    }
+
                     const btnConduta = card.acao_conduta && !isAplicada
                         ? `<button type="button" class="btn btn-success btn-sm" onclick="aplicarCondutaNoChat(${m.id})">Aplicar Conduta</button>`
                         : (isAplicada ? `<span style="font-size:0.74rem; font-weight:800; color:#047857;">✓ Conduta Aplicada</span>` : "");
-                    const btnLink = card.link_aba
-                        ? `<button type="button" class="btn btn-primary btn-sm" onclick="navegarPeloLinkChat('${_escChat(card.link_aba)}')">${_escChat(card.link_texto || "Abrir")}</button>`
-                        : "";
+
+                    let btnsLinks = "";
+                    if (Array.isArray(card.botoes) && card.botoes.length) {
+                        btnsLinks = card.botoes.map(b =>
+                            `<button type="button" class="btn ${_escChat(b.classe || "btn-primary")} btn-sm" onclick="navegarPeloLinkChat('${_escChat(b.link_aba || "")}')">${_escChat(b.texto || "Abrir")}</button>`
+                        ).join("");
+                    } else if (card.link_aba) {
+                        btnsLinks = `<button type="button" class="btn btn-primary btn-sm" onclick="navegarPeloLinkChat('${_escChat(card.link_aba)}')">${_escChat(card.link_texto || "Abrir")}</button>`;
+                    }
+
                     return `
                         <div class="chatbox-card-notificacao ${isAplicada ? "aplicada" : ""}">
                             <div class="chatbox-card-title">${_escChat(card.titulo || "Aviso")}</div>
                             <div class="chatbox-card-desc">${_escChat(card.descricao || "")}</div>
-                            ${(btnConduta || btnLink) ? `<div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:2px;">${btnConduta}${btnLink}</div>` : ""}
+                            ${(btnConduta || btnsLinks) ? `<div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:2px;">${btnConduta}${btnsLinks}</div>` : ""}
                             <span class="chatbox-bubble-time">${_escChat(m.hora || "")}</span>
                         </div>
                     `;
@@ -727,13 +864,52 @@
         if (pm) _despacharMensagemPendente(pm);
     }
 
-    function enviarMensagemChatbox(e) {
+    async function enviarMensagemChatbox(e) {
         e.preventDefault();
-        if (!_chatboxPessoaAtiva) return;
         const inp = document.getElementById("chatbox-msg-input");
         const texto = (inp?.value || "").trim();
         if (!texto) return;
 
+        // Disparo para GRUPO (perfil inteiro)
+        if (_chatTelaAtual === "CHAT_GRUPO" && _chatboxGrupoAtivo) {
+            inp.value = "";
+            const body = document.getElementById("chatbox-body");
+            const vazio = body?.querySelector(".chatbox-empty");
+            if (vazio) vazio.remove();
+            const tmp = document.createElement("div");
+            tmp.className = "chatbox-bubble minha is-pending";
+            tmp.innerHTML = `<div>${_escChat(texto)}</div><span class="chatbox-bubble-time">⏳ enviando para ${_escChat(_chatboxGrupoAtivo.nome)}...</span>`;
+            body?.appendChild(tmp);
+            if (body) body.scrollTop = body.scrollHeight;
+
+            try {
+                const res = await fetch(`/api/chat/grupos/${_chatboxGrupoAtivo.perfil_id}/enviar`, {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ texto }),
+                });
+                const d = await res.json();
+                if (res.ok && d.sucesso) {
+                    tmp.classList.remove("is-pending");
+                    tmp.querySelector(".chatbox-bubble-time").innerText = `✓ Enviada para ${d.enviados} usuário(s)`;
+                    if (typeof mostrarToast === "function") mostrarToast(d.mensagem);
+                    carregarConversasChatbox(true);
+                } else {
+                    tmp.classList.remove("is-pending");
+                    tmp.classList.add("is-error");
+                    tmp.querySelector(".chatbox-bubble-time").innerText = "⚠ Erro ao enviar";
+                    if (typeof mostrarToast === "function") mostrarToast(d.mensagem || "Erro ao enviar para o grupo.", true);
+                }
+            } catch (_) {
+                tmp.classList.remove("is-pending");
+                tmp.classList.add("is-error");
+                tmp.querySelector(".chatbox-bubble-time").innerText = "⚠ Falha de conexão";
+            }
+            return;
+        }
+
+        // Disparo individual 1-a-1
+        if (!_chatboxPessoaAtiva) return;
         inp.value = "";
         const pm = {
             tmp_id: `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
@@ -753,6 +929,9 @@
         } else if (linkAba === "MAPA") {
             const btnMapa = document.querySelector('[data-tab="aba-mapa-assistencial"]');
             if (btnMapa) btnMapa.click();
+        } else if (linkAba === "SOLICITACOES_HE") {
+            const btnSol = document.getElementById("btn-menu-solicitacoes-he") || document.querySelector('[data-tab="aba-solicitacoes-he"]');
+            if (btnSol) btnSol.click();
         }
     }
 
