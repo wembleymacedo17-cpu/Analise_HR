@@ -425,10 +425,6 @@
         return CORES_AVATAR_CHAT[Math.abs(Number(id || 0)) % CORES_AVATAR_CHAT.length];
     }
 
-    function _iconeGrupoSvg() {
-        return `<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M23 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path></svg>`;
-    }
-
     function _atualizarBadgeFabChat(qtd) {
         const badge = document.getElementById("chat-fab-badge");
         if (!badge) return;
@@ -439,11 +435,6 @@
         } else {
             badge.style.display = "none";
         }
-    }
-
-    function _recalcularBadgeTotalLocal() {
-        const total = _chatboxConversasCache.reduce((acc, c) => acc + Number(c.nao_lidas || 0), 0);
-        _atualizarBadgeFabChat(total);
     }
 
     function _agendarPollingChat() {
@@ -663,41 +654,9 @@
             ? _chatboxConversasCache
             : _chatboxConversasCache.filter(c => Boolean(c.ultima_msg) || Number(c.nao_lidas || 0) > 0);
 
-        // Na tela inicial (CONVERSAS), agrupa disparos de "Grupo: ..." em um único card com ícone de grupo
-        let itensRender = [];
-        if (_chatTelaAtual === "CONVERSAS") {
-            const gruposVistos = new Map();
-            base.forEach(c => {
-                const msg = String(c.ultima_msg || "");
-                const matchGrupo = msg.match(/Grupo:\s*(.+)$/i);
-                if (matchGrupo && c.ultima_minha) {
-                    const nomeGrp = matchGrupo[1].trim();
-                    if (!gruposVistos.has(nomeGrp)) {
-                        gruposVistos.set(nomeGrp, {
-                            is_grupo: true,
-                            nome_grupo: nomeGrp,
-                            ultima_hora: c.ultima_hora || "",
-                            qtd_pessoas: 1,
-                        });
-                    } else {
-                        gruposVistos.get(nomeGrp).qtd_pessoas += 1;
-                    }
-                } else {
-                    itensRender.push({ is_grupo: false, ...c });
-                }
-            });
-            gruposVistos.forEach(g => itensRender.unshift(g));
-        } else {
-            itensRender = base.map(c => ({ is_grupo: false, ...c }));
-        }
-
         const lista = termo
-            ? itensRender.filter(item =>
-                item.is_grupo
-                    ? _normChat(`grupo ${item.nome_grupo}`).includes(termo)
-                    : _normChat(`${item.nome} ${item.cracha} ${item.perfil_nome}`).includes(termo)
-            )
-            : itensRender;
+            ? base.filter(c => _normChat(`${c.nome} ${c.cracha} ${c.perfil_nome}`).includes(termo))
+            : base;
 
         if (!lista.length) {
             if (_chatTelaAtual === "CONVERSAS" && !termo) {
@@ -713,43 +672,23 @@
             return;
         }
 
-        body.innerHTML = lista.map(item => {
-            if (item.is_grupo) {
-                const nomeEsc = _escChat(item.nome_grupo);
-                return `
-                    <button type="button" class="chatbox-user-item" onclick="abrirGruposChatbox()">
-                        <div class="chatbox-avatar-circle" style="background:#0f172a;">
-                            ${_iconeGrupoSvg()}
-                        </div>
-                        <div style="min-width:0; flex:1;">
-                            <div class="chatbox-user-top">
-                                <span class="chatbox-user-name">Grupo: ${nomeEsc}</span>
-                                ${item.ultima_hora ? `<span class="chatbox-user-hora">${_escChat(item.ultima_hora)}</span>` : ""}
-                            </div>
-                            <div class="chatbox-user-bottom">
-                                <span class="chatbox-user-meta">Enviado para ${item.qtd_pessoas} destinatário(s)</span>
-                            </div>
-                        </div>
-                    </button>
-                `;
-            }
-
-            const temNaoLida = Number(item.nao_lidas || 0) > 0;
+        body.innerHTML = lista.map(c => {
+            const temNaoLida = Number(c.nao_lidas || 0) > 0;
             const previa = _chatTelaAtual === "CONTATOS"
-                ? `${item.cracha} • ${item.perfil_nome}`
-                : (item.ultima_msg ? `${item.ultima_minha ? "Você: " : ""}${item.ultima_msg}` : `${item.cracha} • ${item.perfil_nome}`);
+                ? `${c.cracha} • ${c.perfil_nome}`
+                : (c.ultima_msg ? `${c.ultima_minha ? "Você: " : ""}${c.ultima_msg}` : `${c.cracha} • ${c.perfil_nome}`);
 
             return `
-                <button type="button" class="chatbox-user-item" onclick="abrirConversaChatbox(${item.usuario_id})">
-                    <div class="chatbox-avatar-circle" style="background:${_corAvatar(item.usuario_id)};">${_escChat(_iniciaisAvatar(item.nome))}</div>
+                <button type="button" class="chatbox-user-item" onclick="abrirConversaChatbox(${c.usuario_id})">
+                    <div class="chatbox-avatar-circle" style="background:${_corAvatar(c.usuario_id)};">${_escChat(_iniciaisAvatar(c.nome))}</div>
                     <div style="min-width:0; flex:1;">
                         <div class="chatbox-user-top">
-                            <span class="chatbox-user-name">${_escChat(item.nome)}</span>
-                            ${(_chatTelaAtual === "CONVERSAS" && item.ultima_hora) ? `<span class="chatbox-user-hora">${_escChat(item.ultima_hora)}</span>` : ""}
+                            <span class="chatbox-user-name">${_escChat(c.nome)}</span>
+                            ${(_chatTelaAtual === "CONVERSAS" && c.ultima_hora) ? `<span class="chatbox-user-hora">${_escChat(c.ultima_hora)}</span>` : ""}
                         </div>
                         <div class="chatbox-user-bottom">
                             <span class="chatbox-user-meta ${temNaoLida ? "is-unread" : ""}">${_escChat(previa)}</span>
-                            ${temNaoLida ? `<span class="chatbox-unread-pill">${item.nao_lidas > 99 ? "99+" : item.nao_lidas}</span>` : ""}
+                            ${temNaoLida ? `<span class="chatbox-unread-pill">${c.nao_lidas > 99 ? "99+" : c.nao_lidas}</span>` : ""}
                         </div>
                     </div>
                 </button>
@@ -760,13 +699,6 @@
     function abrirConversaChatbox(usuarioId) {
         const p = _chatboxConversasCache.find(c => c.usuario_id === usuarioId);
         if (!p) return;
-
-        // Baixa otimista imediata da notificação (badge some na hora, sem esperar polling)
-        if (Number(p.nao_lidas || 0) > 0) {
-            p.nao_lidas = 0;
-            _chatboxHashConversas = "";
-            _recalcularBadgeTotalLocal();
-        }
 
         _chatTelaAtual = "CHAT";
         _chatboxPessoaAtiva = p;
@@ -812,6 +744,7 @@
                     const card = JSON.parse(txt.slice(PREFIXO_CARD_CHAT.length));
                     const isAplicada = card.status_conduta === "APLICADA";
 
+                    // Quando EU enviei o card (m.minha === true), alinha à direita e oculta botões exclusivos do aprovador
                     if (m.minha) {
                         const tituloEnv = String(card.titulo || "Aviso enviado").replace(/^Nova\s+/i, "Enviada: ");
                         return `
