@@ -93,6 +93,11 @@ CATALOGO_PERMISSOES = [
                 "nome": "Mural: Aplicar Conduta",
                 "descricao": "Permite executar a ação descrita em um card de conduta declarada (ex.: empréstimo/recebimento) direto pelo mural.",
             },
+            {
+                "codigo": "chat_grupo_enviar",
+                "nome": "Chat: Enviar Mensagens em Grupo (Perfis)",
+                "descricao": "Habilita o botão Grupos no chat para disparar mensagens para todos os usuários de um perfil.",
+            },
         ],
     },
     {

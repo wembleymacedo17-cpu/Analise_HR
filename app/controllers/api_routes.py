@@ -5296,9 +5296,22 @@ def salvar_ocorrencia_conduta_mapa():
                 'agora': agora_utc,
             })
 
-            # ---> NOTIFICAÇÃO AUTOMÁTICA NO CHATBOX <---
-            destinatarios = _buscar_usuarios_gestores_da_unidade(db, nome_unidade)
-            for dest_uid in destinatarios:
+            # ---> NOTIFICAÇÃO AUTOMÁTICA NO CHATBOX (GESTORES + QUEM LANÇOU) <---
+            destinatarios = set(_buscar_usuarios_gestores_da_unidade(db, nome_unidade))
+            prog_resp = (
+                db.query(ProgramacaoAssistencial.gestor_id)
+                .filter(
+                    ProgramacaoAssistencial.nome_unidade == nome_unidade,
+                    ProgramacaoAssistencial.data_programacao == data_prog,
+                    ProgramacaoAssistencial.turno == turno,
+                )
+                .first()
+            )
+            if prog_resp and prog_resp.gestor_id:
+                destinatarios.add(int(prog_resp.gestor_id))
+            destinatarios.discard(int(id_user))
+
+            for dest_uid in sorted(destinatarios):
                 enviar_notificacao_chat_sistema(
                     db=db,
                     remetente_id=int(id_user),
@@ -5476,7 +5489,7 @@ def salvar_ocorrencia_conduta_mapa():
             'agora': agora_utc,
         })
 
-        # ---> NOTIFICAÇÃO AUTOMÁTICA NO CHATBOX (COM BOTÃO APLICAR CONDUTA) <---
+        # ---> NOTIFICAÇÃO AUTOMÁTICA NO CHATBOX (COM BOTÃO APLICAR CONDUTA + QUEM LANÇOU) <---
         resumo_texto = f"{conduta_label} ({conduta_detalhe})" if conduta_detalhe else conduta_label
         acao_conduta = None
         if setores_limpos:
@@ -5492,6 +5505,19 @@ def salvar_ocorrencia_conduta_mapa():
         destinatarios = set(_buscar_usuarios_gestores_da_unidade(db, nome_unidade))
         for setor_orig in setores_limpos:
             destinatarios.update(_buscar_usuarios_gestores_da_unidade(db, setor_orig))
+
+        prog_resp = (
+            db.query(ProgramacaoAssistencial.gestor_id)
+            .filter(
+                ProgramacaoAssistencial.nome_unidade == nome_unidade,
+                ProgramacaoAssistencial.data_programacao == data_prog,
+                ProgramacaoAssistencial.turno == turno,
+            )
+            .first()
+        )
+        if prog_resp and prog_resp.gestor_id:
+            destinatarios.add(int(prog_resp.gestor_id))
+        destinatarios.discard(int(id_user))
 
         for dest_uid in sorted(destinatarios):
             enviar_notificacao_chat_sistema(
@@ -6718,6 +6744,7 @@ def listar_grupos_chat():
 
 @api_bp.route('/chat/grupos/<int:perfil_id>/enviar', methods=['POST'])
 @requer_permissao('mural_mensagens_ver')
+@requer_permissao('chat_grupo_enviar')
 def enviar_mensagem_grupo_chat(perfil_id: int):
     """Dispara uma mensagem no chat para todos os usuários ativos vinculados ao perfil_id informado."""
     db = get_db()
@@ -6764,3 +6791,186 @@ def enviar_mensagem_grupo_chat(perfil_id: int):
         'enviados': len(membros_ids),
         'mensagem': f'Mensagem enviada para {len(membros_ids)} usuário(s) do perfil "{perfil.nome}"!',
     }), 201
+
+@api_bp.route('/gestor/mapa-integrado/remanejamento', methods=['POST'])
+@requer_permissao('mapa_integrada', 'mapa_executivo')
+def remanejamento_mapa_integrado():
+    """
+    Registra empréstimo ou recebimento de colaborador direto pelo Mapa Assistencial / Integrada.
+    - Aplica partida dobrada (EMPRESTIMO em uma ponta e RECEBIMENTO na outra).
+    - Recalcula os saldos das duas unidades.
+    - Notifica no Chatbox quem lançou a programação da unidade afetada.
+    """
+    id_user = session.get('usuario_id')
+    if not id_user:
+        return jsonify({'sucesso': False, 'mensagem': 'Não autenticado.'}), 401
+
+    data = request.get_json(silent=True) or {}
+    nome_unidade = str(data.get('nome_unidade') or '').strip()
+    data_str = str(data.get('data_programacao') or '').strip()
+    turno = str(data.get('turno') or 'DIURNO').strip().upper()
+    tipo = str(data.get('tipo') or '').strip().upper()
+    contraparte = str(data.get('unidade_contraparte') or '').strip()
+    justificativa = str(data.get('justificativa') or '').strip() or 'Movimentação via Mapa Assistencial'
+
+    try:
+        qtd = int(data.get('quantidade') or 0)
+    except (TypeError, ValueError):
+        qtd = 0
+
+    if not nome_unidade or not contraparte or nome_unidade == contraparte:
+        return jsonify({'sucesso': False, 'mensagem': 'Unidade de origem e destino devem ser diferentes.'}), 400
+    if tipo not in ('EMPRESTIMO', 'RECEBIMENTO'):
+        return jsonify({'sucesso': False, 'mensagem': 'Tipo de movimentação inválido.'}), 400
+    if qtd < 1 or qtd > 15:
+        return jsonify({'sucesso': False, 'mensagem': 'Informe uma quantidade entre 1 e 15 colaboradores.'}), 400
+    if turno not in ('DIURNO', 'NOTURNO'):
+        turno = 'DIURNO'
+
+    try:
+        data_prog = datetime.strptime(data_str, '%Y-%m-%d').date() if data_str else (datetime.now(timezone.utc) - timedelta(hours=3)).date()
+    except ValueError:
+        return jsonify({'sucesso': False, 'mensagem': 'Data inválida.'}), 400
+
+    db = get_db()
+    try:
+        agora_utc = datetime.now(timezone.utc)
+        autor_nome = session.get('usuario_nome') or 'Gestor'
+
+        prog_atual = _obter_ou_criar_rascunho_contraparte(
+            db=db,
+            nome_unidade_contra=nome_unidade,
+            data_prog=data_prog,
+            turno=turno,
+            usuario_id=int(id_user),
+            agora_utc=agora_utc,
+        )
+        prog_contra = _obter_ou_criar_rascunho_contraparte(
+            db=db,
+            nome_unidade_contra=contraparte,
+            data_prog=data_prog,
+            turno=turno,
+            usuario_id=int(id_user),
+            agora_utc=agora_utc,
+        )
+
+        tipo_inverso = 'RECEBIMENTO' if tipo == 'EMPRESTIMO' else 'EMPRESTIMO'
+
+        db.add(RemanejamentoAssistencial(
+            programacao_id=prog_atual.id,
+            origem_programacao_id=None,
+            tipo=tipo,
+            quantidade=qtd,
+            unidade_contraparte=contraparte,
+            justificativa=justificativa,
+        ))
+        db.add(RemanejamentoAssistencial(
+            programacao_id=prog_contra.id,
+            origem_programacao_id=prog_atual.id,
+            tipo=tipo_inverso,
+            quantidade=qtd,
+            unidade_contraparte=nome_unidade,
+            justificativa=justificativa,
+        ))
+
+        db.flush()
+        _recalcular_saldos_programacao(db, prog_atual)
+        _recalcular_saldos_programacao(db, prog_contra)
+
+        # Notifica no Chatbox quem lançou a programação de ambas as unidades (+ gestores vinculados)
+        destinatarios = set()
+        if prog_atual.gestor_id:
+            destinatarios.add(int(prog_atual.gestor_id))
+        if prog_contra.gestor_id:
+            destinatarios.add(int(prog_contra.gestor_id))
+        destinatarios.update(_buscar_usuarios_gestores_da_unidade(db, nome_unidade))
+        destinatarios.update(_buscar_usuarios_gestores_da_unidade(db, contraparte))
+        destinatarios.discard(int(id_user))
+
+        data_br = data_prog.strftime('%d/%m/%Y')
+        if tipo == 'EMPRESTIMO':
+            titulo_chat = f"Empréstimo Registrado • {nome_unidade} → {contraparte}"
+            desc_chat = (
+                f"{autor_nome} registrou empréstimo de {qtd} colaborador(es) de {nome_unidade} "
+                f"para {contraparte} ({data_br} • {turno}). Motivo: {justificativa}."
+            )
+        else:
+            titulo_chat = f"Recebimento Registrado • {contraparte} → {nome_unidade}"
+            desc_chat = (
+                f"{autor_nome} registrou recebimento de {qtd} colaborador(es) de {contraparte} "
+                f"para {nome_unidade} ({data_br} • {turno}). Motivo: {justificativa}."
+            )
+
+        for dest_uid in sorted(destinatarios):
+            enviar_notificacao_chat_sistema(
+                db=db,
+                remetente_id=int(id_user),
+                destinatario_id=dest_uid,
+                titulo=titulo_chat,
+                descricao=desc_chat,
+                link_aba="MAPA",
+                link_texto="Ver no Mapa Assistencial",
+            )
+
+        db.commit()
+        return jsonify({
+            'sucesso': True,
+            'mensagem': f'Movimentação registrada com sucesso ({qtd} colab. entre {nome_unidade} e {contraparte})!',
+        }), 201
+    except Exception as e:
+        db.rollback()
+        return jsonify({'sucesso': False, 'mensagem': f'Erro ao registrar movimentação: {str(e)}'}), 500
+
+@api_bp.route('/chat/mensagens/<int:msg_id>', methods=['DELETE'])
+@requer_permissao('mural_mensagens_ver')
+def excluir_mensagem_chat(msg_id: int):
+    """Permite ao remetente excluir a própria mensagem no chat."""
+    db = get_db()
+    uid = int(session.get('usuario_id'))
+
+    msg = db.query(ChatMensagem).filter(ChatMensagem.id == msg_id).first()
+    if not msg:
+        return jsonify({'sucesso': False, 'mensagem': 'Mensagem não encontrada.'}), 404
+
+    if int(msg.remetente_id) != uid and not usuario_tem_escopo_global():
+        return jsonify({'sucesso': False, 'mensagem': 'Você só pode excluir mensagens enviadas por você.'}), 403
+
+    try:
+        db.delete(msg)
+        db.commit()
+        return jsonify({'sucesso': True, 'mensagem': 'Mensagem excluída com sucesso!'}), 200
+    except Exception as e:
+        db.rollback()
+        return jsonify({'sucesso': False, 'mensagem': f'Erro ao excluir mensagem: {str(e)}'}), 500
+
+
+@api_bp.route('/chat/conversas/<int:outro_usuario_id>', methods=['DELETE'])
+@requer_permissao('mural_mensagens_ver')
+def excluir_conversa_chat(outro_usuario_id: int):
+    """Exclui todas as mensagens trocadas entre o usuário logado e outro_usuario_id."""
+    db = get_db()
+    uid = int(session.get('usuario_id'))
+
+    if outro_usuario_id <= 0 or outro_usuario_id == uid:
+        return jsonify({'sucesso': False, 'mensagem': 'Conversa inválida.'}), 400
+
+    try:
+        removidas = (
+            db.query(ChatMensagem)
+            .filter(
+                or_(
+                    and_(ChatMensagem.remetente_id == uid, ChatMensagem.destinatario_id == outro_usuario_id),
+                    and_(ChatMensagem.remetente_id == outro_usuario_id, ChatMensagem.destinatario_id == uid),
+                )
+            )
+            .delete(synchronize_session=False)
+        )
+        db.commit()
+        return jsonify({
+            'sucesso': True,
+            'removidas': int(removidas or 0),
+            'mensagem': 'Conversa excluída com sucesso!',
+        }), 200
+    except Exception as e:
+        db.rollback()
+        return jsonify({'sucesso': False, 'mensagem': f'Erro ao excluir conversa: {str(e)}'}), 500        
