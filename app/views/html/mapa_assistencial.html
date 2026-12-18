@@ -1362,29 +1362,22 @@
             `;
         } else {
             const badgeTopoModal = isIntegrada
-                ? `<span class="room-badge ${il.badgeCls}" style="font-size:0.74rem; padding:4px 10px;">${_escaparHtmlMapa(il.label.toUpperCase())} (${il.valorFmt} leitos/colab)</span>`
+                ? `<div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+                       <span class="room-badge ${il.badgeCls}" style="font-size:0.74rem; padding:4px 10px;">${_escaparHtmlMapa(il.label.toUpperCase())} (${il.valorFmt} leitos/colab)</span>
+                       <span class="room-badge ${rp.badgeCls}" style="font-size:0.74rem; padding:4px 10px;">${_escaparHtmlMapa(rp.label.toUpperCase())} (${u.pacientes_por_colaborador} pac/colab)</span>
+                   </div>`
                 : `<span class="room-badge ${rp.badgeCls}" style="font-size:0.74rem; padding:4px 10px;">${_escaparHtmlMapa(rp.label.toUpperCase())} (${u.pacientes_por_colaborador} pac/colab)</span>`;
 
-            const gridMetricasModal = isIntegrada
-                ? `
-                    <div class="detalhe-grid" style="margin-bottom:14px;">
-                        <div class="detalhe-item"><div class="detalhe-item-label">Leitos Físicos / Bloq.</div><div class="detalhe-item-val">${u.leitos_fisicos} / ${u.leitos_bloqueados}</div></div>
-                        <div class="detalhe-item"><div class="detalhe-item-label">Leitos Operac. / Vagos</div><div class="detalhe-item-val">${u.leitos_operacionais} / ${u.leitos_vagos}</div></div>
-                        <div class="detalhe-item"><div class="detalhe-item-label">Equipe Prog. → Efetiva</div><div class="detalhe-item-val">${u.qtd_programados} → ${u.qtd_efetivos}</div></div>
-                        <div class="detalhe-item"><div class="detalhe-item-label">Pac / Colab</div><div class="detalhe-item-val">${rp.scoreFmt} (${_escaparHtmlMapa(rp.label)})</div></div>
-                        <div class="detalhe-item"><div class="detalhe-item-label">Índice Leitos / Colab</div><div class="detalhe-item-val">${il.valorFmt} (${_escaparHtmlMapa(il.label)})</div></div>
-                    </div>
-                `
-                : `
-                    <div class="detalhe-grid" style="margin-bottom:14px;">
-                        <div class="detalhe-item"><div class="detalhe-item-label">Pacientes Internados</div><div class="detalhe-item-val">${u.pacientes_internados}</div></div>
-                        <div class="detalhe-item"><div class="detalhe-item-label">Taxa de Ocupação</div><div class="detalhe-item-val">${u.taxa_ocupacao}%</div></div>
-                        <div class="detalhe-item"><div class="detalhe-item-label">Leitos Físicos / Bloq.</div><div class="detalhe-item-val">${u.leitos_fisicos} / ${u.leitos_bloqueados}</div></div>
-                        <div class="detalhe-item"><div class="detalhe-item-label">Leitos Operac. / Vagos</div><div class="detalhe-item-val">${u.leitos_operacionais} / ${u.leitos_vagos}</div></div>
-                        <div class="detalhe-item"><div class="detalhe-item-label">Equipe Prog. → Efetiva</div><div class="detalhe-item-val">${u.qtd_programados} → ${u.qtd_efetivos}</div></div>
-                        <div class="detalhe-item"><div class="detalhe-item-label">Pac/Colab • Leitos/Colab</div><div class="detalhe-item-val">${u.pacientes_por_colaborador} • ${il.valorFmt} (${_escaparHtmlMapa(il.label)})</div></div>
-                    </div>
-                `;
+            const gridMetricasModal = `
+                <div class="detalhe-grid" style="margin-bottom:14px;">
+                    <div class="detalhe-item"><div class="detalhe-item-label">Pacientes Internados</div><div class="detalhe-item-val">${u.pacientes_internados}</div></div>
+                    <div class="detalhe-item"><div class="detalhe-item-label">Taxa de Ocupação</div><div class="detalhe-item-val">${u.taxa_ocupacao}%</div></div>
+                    <div class="detalhe-item"><div class="detalhe-item-label">Leitos Físicos / Bloq.</div><div class="detalhe-item-val">${u.leitos_fisicos} / ${u.leitos_bloqueados}</div></div>
+                    <div class="detalhe-item"><div class="detalhe-item-label">Leitos Operac. / Vagos</div><div class="detalhe-item-val">${u.leitos_operacionais} / ${u.leitos_vagos}</div></div>
+                    <div class="detalhe-item"><div class="detalhe-item-label">Equipe Prog. → Efetiva</div><div class="detalhe-item-val">${u.qtd_programados} → ${u.qtd_efetivos}</div></div>
+                    <div class="detalhe-item"><div class="detalhe-item-label">Pac/Colab • Leitos/Colab</div><div class="detalhe-item-val">${u.pacientes_por_colaborador} • ${il.valorFmt} (${_escaparHtmlMapa(il.label)})</div></div>
+                </div>
+            `;
 
             body.innerHTML = `
                 <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px; margin-bottom:12px;">
@@ -1783,6 +1776,7 @@
                 outros_texto: outrosTexto,
                 modo_cancelamento_emprestimo: modoCancel,
                 qtd_cancelamento_emprestimo: qtdCancelar,
+                qtd_remanejamento_setores: 1,
             };
         }
 

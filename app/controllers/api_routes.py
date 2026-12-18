@@ -5515,9 +5515,13 @@ def salvar_ocorrencia_conduta_mapa():
 
         if conduta_obj.tipo_complemento == 'SETORES_ORIGEM':
             if isinstance(setores_origem, list):
-                setores_limpos = [str(s).strip() for s in setores_origem if str(s).strip()]
+                setores_limpos = [
+                    str(s).strip()
+                    for s in setores_origem
+                    if str(s).strip() and str(s).strip() != nome_unidade
+                ]
             if not setores_limpos:
-                return jsonify({'sucesso': False, 'mensagem': 'Selecione pelo menos um setor de origem.'}), 400
+                return jsonify({'sucesso': False, 'mensagem': 'Selecione pelo menos um setor de origem válido.'}), 400
             conduta_detalhe = ', '.join(setores_limpos)
         elif conduta_obj.tipo_complemento == 'TEXTO_LIVRE':
             if len(outros_texto) < 3:
@@ -5529,7 +5533,9 @@ def salvar_ocorrencia_conduta_mapa():
         )
         qtd_remanejamentos_cancelados = 0
         unidades_estornadas = []
+        progs_recalcular = set()
 
+        # PASSO A — Estorno do empréstimo (total ou parcial)
         if eh_cancelamento_emp:
             modo_canc = str(data.get('modo_cancelamento_emprestimo') or 'TOTAL').strip().upper()
             try:
@@ -5556,7 +5562,7 @@ def salvar_ocorrencia_conduta_mapa():
                     .all()
                 )
                 restante = qtd_canc_sol if modo_canc == 'PARCIAL' else 999999
-                progs_recalcular = {prog_unidade.id}
+                progs_recalcular.add(prog_unidade.id)
 
                 for rem in rems_ativos:
                     if restante <= 0:
@@ -5612,17 +5618,6 @@ def salvar_ocorrencia_conduta_mapa():
                                 rc.quantidade = qrc - falta_contra
                                 falta_contra = 0
 
-                db.flush()
-                for pid in progs_recalcular:
-                    p_rec = (
-                        db.query(ProgramacaoAssistencial)
-                        .filter(ProgramacaoAssistencial.id == pid)
-                        .with_for_update()
-                        .first()
-                    )
-                    if p_rec:
-                        _recalcular_saldos_programacao(db, p_rec)
-
             contexto_premeditado = (
                 "Cancelamento de empréstimo premeditado"
                 if 'REMANEJAMENTO' in conduta_obj.codigo
@@ -5639,6 +5634,69 @@ def salvar_ocorrencia_conduta_mapa():
                 if conduta_detalhe
                 else detalhe_estorno
             )
+
+        # PASSO B — Execução atômica do novo Remanejamento entre Setores (partida dobrada)
+        qtd_remanejados_aplicados = 0
+        if 'REMANEJAMENTO' in conduta_obj.codigo and setores_limpos:
+            try:
+                qtd_rem_cmd = max(1, int(data.get('qtd_remanejamento_setores') or 1))
+            except (TypeError, ValueError):
+                qtd_rem_cmd = 1
+
+            prog_destino = _obter_ou_criar_rascunho_contraparte(
+                db=db,
+                nome_unidade_contra=nome_unidade,
+                data_prog=data_prog,
+                turno=turno,
+                usuario_id=int(id_user),
+                agora_utc=agora_utc,
+            )
+            progs_recalcular.add(prog_destino.id)
+
+            for setor_orig in setores_limpos:
+                prog_cedente = _obter_ou_criar_rascunho_contraparte(
+                    db=db,
+                    nome_unidade_contra=setor_orig,
+                    data_prog=data_prog,
+                    turno=turno,
+                    usuario_id=int(id_user),
+                    agora_utc=agora_utc,
+                )
+                progs_recalcular.add(prog_cedente.id)
+
+                just_rem = (
+                    f"Cancelamento de empréstimo premeditado • Remanejamento de {setor_orig} para {nome_unidade}"
+                    if eh_cancelamento_emp
+                    else f"Remanejamento entre setores de {setor_orig} para {nome_unidade}"
+                )
+                db.add(RemanejamentoAssistencial(
+                    programacao_id=prog_destino.id,
+                    origem_programacao_id=None,
+                    tipo='RECEBIMENTO',
+                    quantidade=qtd_rem_cmd,
+                    unidade_contraparte=setor_orig,
+                    justificativa=just_rem,
+                ))
+                db.add(RemanejamentoAssistencial(
+                    programacao_id=prog_cedente.id,
+                    origem_programacao_id=prog_destino.id,
+                    tipo='EMPRESTIMO',
+                    quantidade=qtd_rem_cmd,
+                    unidade_contraparte=nome_unidade,
+                    justificativa=just_rem,
+                ))
+                qtd_remanejados_aplicados += qtd_rem_cmd
+
+        db.flush()
+        for pid in progs_recalcular:
+            p_rec = (
+                db.query(ProgramacaoAssistencial)
+                .filter(ProgramacaoAssistencial.id == pid)
+                .with_for_update()
+                .first()
+            )
+            if p_rec:
+                _recalcular_saldos_programacao(db, p_rec)
 
         db.execute(text("""
             INSERT INTO ocorrencias_condutas_assistenciais (
@@ -5667,35 +5725,26 @@ def salvar_ocorrencia_conduta_mapa():
             'agora': agora_utc,
         })
 
+        # PASSO C — Notificação no Chatbox para todos os envolvidos
         resumo_texto = f"{conduta_label} ({conduta_detalhe})" if conduta_detalhe else conduta_label
-        acao_conduta = None
-        if setores_limpos:
-            acao_conduta = {
-                'tipo': 'REMANEJAMENTO_SETORES',
-                'quantidade': 1,
-                'unidade_origem': setores_limpos[0],
-                'unidade_destino': nome_unidade,
-                'data_programacao': data_prog.isoformat(),
-                'turno': turno,
-            }
-
         destinatarios = set(_buscar_usuarios_gestores_da_unidade(db, nome_unidade))
         for setor_orig in setores_limpos:
             destinatarios.update(_buscar_usuarios_gestores_da_unidade(db, setor_orig))
         for un_est in unidades_estornadas:
             destinatarios.update(_buscar_usuarios_gestores_da_unidade(db, un_est))
 
-        prog_resp = (
+        unidades_escala = [nome_unidade] + setores_limpos + unidades_estornadas
+        for row_gestor in (
             db.query(ProgramacaoAssistencial.gestor_id)
             .filter(
-                ProgramacaoAssistencial.nome_unidade == nome_unidade,
+                ProgramacaoAssistencial.nome_unidade.in_(unidades_escala),
                 ProgramacaoAssistencial.data_programacao == data_prog,
                 ProgramacaoAssistencial.turno == turno,
+                ProgramacaoAssistencial.gestor_id.isnot(None),
             )
-            .first()
-        )
-        if prog_resp and prog_resp.gestor_id:
-            destinatarios.add(int(prog_resp.gestor_id))
+            .all()
+        ):
+            destinatarios.add(int(row_gestor.gestor_id))
         destinatarios.discard(int(id_user))
 
         for dest_uid in sorted(destinatarios):
@@ -5707,7 +5756,7 @@ def salvar_ocorrencia_conduta_mapa():
                 descricao=f"{autor_nome} declarou em conduta ({data_prog.strftime('%d/%m/%Y')} • {turno}): {resumo_texto}",
                 link_aba="MAPA",
                 link_texto="Ver no Mapa Assistencial",
-                acao_conduta=acao_conduta,
+                acao_conduta=None,
             )
 
         db.commit()
@@ -5720,9 +5769,12 @@ def salvar_ocorrencia_conduta_mapa():
 
         if eh_cancelamento_emp and qtd_remanejamentos_cancelados > 0:
             msg_sucesso = (
-                f"Cancelamento registrado ({qtd_remanejamentos_cancelados} colab. devolvido(s) ao CC) "
-                f"e conduta {conduta_label} salva!"
+                f"Cancelamento registrado ({qtd_remanejamentos_cancelados} colab. devolvido(s)) "
+                f"e conduta {conduta_label} aplicada"
+                + (f" (+{qtd_remanejados_aplicados} remanejado(s))." if qtd_remanejados_aplicados else ".")
             )
+        elif qtd_remanejados_aplicados > 0:
+            msg_sucesso = f"Conduta {conduta_label} aplicada (+{qtd_remanejados_aplicados} colab. movido(s))!"
         elif eh_cancelamento_emp:
             msg_sucesso = f"Ocorrência e conduta {conduta_label} salvas (sem empréstimo ativo no turno para estornar)."
         else:
