@@ -528,7 +528,10 @@
                 <td>${_escaparHtmlMapa(item.data_br)} • ${_escaparHtmlMapa(item.turno)}</td>
                 <td><span style="color:#065f46; font-weight:700;">${_escaparHtmlMapa(item.enfermeiros)}</span></td>
                 <td>12h: <strong>${Number(item.qtd_aux_12h || 0)}</strong> • 6hM: <strong>${Number(item.qtd_aux_6h_manha || 0)}</strong> • 6hT: <strong>${Number(item.qtd_aux_6h_tarde || 0)}</strong></td>
-                <td><strong>${Number(item.qtd_efetivos || 0)} colab.</strong></td>
+                <td>
+                    <strong>${Number(item.qtd_programados || 0)} → ${Number(item.qtd_efetivos || 0)} colab.</strong>
+                    <span style="display:block; font-size:0.72rem; color:#64748b;">Emp: -${Number(item.qtd_emprestados || 0)} • Rec: +${Number(item.qtd_recebidos || 0)}</span>
+                </td>
             </tr>
         `).join("");
     }
@@ -1368,6 +1371,7 @@
                         <div class="detalhe-item"><div class="detalhe-item-label">Leitos Físicos / Bloq.</div><div class="detalhe-item-val">${u.leitos_fisicos} / ${u.leitos_bloqueados}</div></div>
                         <div class="detalhe-item"><div class="detalhe-item-label">Leitos Operac. / Vagos</div><div class="detalhe-item-val">${u.leitos_operacionais} / ${u.leitos_vagos}</div></div>
                         <div class="detalhe-item"><div class="detalhe-item-label">Equipe Prog. → Efetiva</div><div class="detalhe-item-val">${u.qtd_programados} → ${u.qtd_efetivos}</div></div>
+                        <div class="detalhe-item"><div class="detalhe-item-label">Pac / Colab</div><div class="detalhe-item-val">${rp.scoreFmt} (${_escaparHtmlMapa(rp.label)})</div></div>
                         <div class="detalhe-item"><div class="detalhe-item-label">Índice Leitos / Colab</div><div class="detalhe-item-val">${il.valorFmt} (${_escaparHtmlMapa(il.label)})</div></div>
                     </div>
                 `
