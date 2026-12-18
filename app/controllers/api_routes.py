@@ -5452,7 +5452,6 @@ def salvar_ocorrencia_conduta_mapa():
                 'agora': agora_utc,
             })
 
-            # ---> NOTIFICAÇÃO AUTOMÁTICA NO CHATBOX (GESTORES + QUEM LANÇOU) <---
             destinatarios = set(_buscar_usuarios_gestores_da_unidade(db, nome_unidade))
             prog_resp = (
                 db.query(ProgramacaoAssistencial.gestor_id)
@@ -5545,6 +5544,7 @@ def salvar_ocorrencia_conduta_mapa():
                     ProgramacaoAssistencial.data_programacao == data_prog,
                     ProgramacaoAssistencial.turno == turno,
                 )
+                .with_for_update()
                 .first()
             )
             if prog_unidade:
@@ -5552,6 +5552,7 @@ def salvar_ocorrencia_conduta_mapa():
                     db.query(RemanejamentoAssistencial)
                     .filter(RemanejamentoAssistencial.programacao_id == prog_unidade.id)
                     .order_by(RemanejamentoAssistencial.id.desc())
+                    .with_for_update()
                     .all()
                 )
                 restante = qtd_canc_sol if modo_canc == 'PARCIAL' else 999999
@@ -5583,6 +5584,7 @@ def salvar_ocorrencia_conduta_mapa():
                             ProgramacaoAssistencial.data_programacao == data_prog,
                             ProgramacaoAssistencial.turno == turno,
                         )
+                        .with_for_update()
                         .first()
                     )
                     if prog_contra:
@@ -5595,6 +5597,7 @@ def salvar_ocorrencia_conduta_mapa():
                                 RemanejamentoAssistencial.tipo == tipo_espelho,
                             )
                             .order_by(RemanejamentoAssistencial.id.desc())
+                            .with_for_update()
                             .all()
                         )
                         falta_contra = tirar
@@ -5611,12 +5614,31 @@ def salvar_ocorrencia_conduta_mapa():
 
                 db.flush()
                 for pid in progs_recalcular:
-                    p_rec = db.query(ProgramacaoAssistencial).filter(ProgramacaoAssistencial.id == pid).first()
+                    p_rec = (
+                        db.query(ProgramacaoAssistencial)
+                        .filter(ProgramacaoAssistencial.id == pid)
+                        .with_for_update()
+                        .first()
+                    )
                     if p_rec:
                         _recalcular_saldos_programacao(db, p_rec)
 
-            detalhe_estorno = f"Estorno de {qtd_remanejamentos_cancelados} colab. com {', '.join(unidades_estornadas)}"
-            conduta_detalhe = f"{conduta_detalhe} • {detalhe_estorno}" if conduta_detalhe else detalhe_estorno
+            contexto_premeditado = (
+                "Cancelamento de empréstimo premeditado"
+                if 'REMANEJAMENTO' in conduta_obj.codigo
+                else "Cancelamento de empréstimo"
+            )
+            if qtd_remanejamentos_cancelados > 0:
+                alvo_txt = ', '.join(unidades_estornadas) if unidades_estornadas else 'CC vinculado'
+                detalhe_estorno = f"{contexto_premeditado}: devolução de {qtd_remanejamentos_cancelados} colab. ({alvo_txt})"
+            else:
+                detalhe_estorno = f"{contexto_premeditado} (sem movimentação ativa estornada no turno)"
+
+            conduta_detalhe = (
+                f"{conduta_detalhe} • {detalhe_estorno}"
+                if conduta_detalhe
+                else detalhe_estorno
+            )
 
         db.execute(text("""
             INSERT INTO ocorrencias_condutas_assistenciais (
@@ -5645,7 +5667,6 @@ def salvar_ocorrencia_conduta_mapa():
             'agora': agora_utc,
         })
 
-        # ---> NOTIFICAÇÃO AUTOMÁTICA NO CHATBOX (COM BOTÃO APLICAR CONDUTA + QUEM LANÇOU) <---
         resumo_texto = f"{conduta_label} ({conduta_detalhe})" if conduta_detalhe else conduta_label
         acao_conduta = None
         if setores_limpos:
@@ -5661,6 +5682,8 @@ def salvar_ocorrencia_conduta_mapa():
         destinatarios = set(_buscar_usuarios_gestores_da_unidade(db, nome_unidade))
         for setor_orig in setores_limpos:
             destinatarios.update(_buscar_usuarios_gestores_da_unidade(db, setor_orig))
+        for un_est in unidades_estornadas:
+            destinatarios.update(_buscar_usuarios_gestores_da_unidade(db, un_est))
 
         prog_resp = (
             db.query(ProgramacaoAssistencial.gestor_id)
@@ -5695,11 +5718,15 @@ def salvar_ocorrencia_conduta_mapa():
         if ocorr_canc_emp:
             ocorrencias_lista.append('Cancelamento de empréstimo')
 
-        msg_sucesso = (
-            f"Cancelamento registrado ({qtd_remanejamentos_cancelados} colab. estornado(s)) e ocorrência salva!"
-            if eh_cancelamento_emp
-            else "Ocorrência administrativa e conduta registradas com sucesso!"
-        )
+        if eh_cancelamento_emp and qtd_remanejamentos_cancelados > 0:
+            msg_sucesso = (
+                f"Cancelamento registrado ({qtd_remanejamentos_cancelados} colab. devolvido(s) ao CC) "
+                f"e conduta {conduta_label} salva!"
+            )
+        elif eh_cancelamento_emp:
+            msg_sucesso = f"Ocorrência e conduta {conduta_label} salvas (sem empréstimo ativo no turno para estornar)."
+        else:
+            msg_sucesso = "Ocorrência administrativa e conduta registradas com sucesso!"
 
         return jsonify({
             'sucesso': True,

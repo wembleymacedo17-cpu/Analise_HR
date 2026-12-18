@@ -380,9 +380,42 @@
                             <span>Cancelamento de empréstimo</span>
                         </label>
                     </div>
+
+                    <div id="ro-box-cancelamento-parcial" style="display:none; margin-top:12px; padding:12px 14px; border-radius:12px; background:#fff7ed; border:1.5px solid #fdba74;">
+                        <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; margin-bottom:8px;">
+                            <strong style="font-size:0.78rem; color:#9a3412;">Quantidade de Cancelamento de Empréstimo *</strong>
+                            <span id="ro-lbl-total-emp-disponivel" style="font-size:0.72rem; font-weight:800; color:#c2410c; background:#ffedd5; padding:2px 8px; border-radius:999px;">0 ativo(s)</span>
+                        </div>
+                        <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+                            <label class="ro-radio-row" style="background:#ffffff;">
+                                <input type="radio" name="ro_modo_cancelamento_emp" value="TOTAL" checked onchange="aoMudarModoCancelamentoRO()">
+                                <span>Cancelar todos (0)</span>
+                            </label>
+                            <label class="ro-radio-row" style="background:#ffffff;">
+                                <input type="radio" name="ro_modo_cancelamento_emp" value="PARCIAL" onchange="aoMudarModoCancelamentoRO()">
+                                <span>Declarar quantidade</span>
+                            </label>
+                        </div>
+                        <div id="ro-wrap-qtd-cancelar-emp" style="display:none; margin-top:10px;">
+                            <label for="ro-qtd-cancelar-emp" style="display:block; font-size:0.76rem; font-weight:700; color:#9a3412; margin-bottom:4px;">
+                                Quantos empréstimos/colaboradores cancelar? *
+                            </label>
+                            <input
+                                type="number"
+                                id="ro-qtd-cancelar-emp"
+                                class="input-control"
+                                style="min-height:40px; max-width:160px; background:#ffffff;"
+                                min="1"
+                                value="1"
+                            >
+                        </div>
+                        <div style="font-size:0.73rem; color:#9a3412; margin-top:8px;">
+                            Ao salvar, o sistema devolve o colaborador ao CC de origem, registra na ficha do CC e aplica a conduta selecionada abaixo.
+                        </div>
+                    </div>
                 </div>
 
-                <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:14px; padding:14px 16px;">
+                <div id="ro-bloco-condutas-wrap" style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:14px; padding:14px 16px;">
                     <div style="font-size:0.84rem; font-weight:800; color:#0f172a; margin-bottom:10px;">
                         Condutas *
                     </div>
@@ -1516,36 +1549,36 @@
     }
 
     function aoMudarCancelamentoEmprestimoRO() {
-        const chkCanc = document.getElementById("ro-chk-cancelamento")?.checked;
-        const radioCond = document.querySelector('input[name="ro_conduta"]:checked');
-        const condTipo = radioCond?.value || "";
-        const ativaBox = Boolean(chkCanc || (condTipo.includes("CANCELAMENTO") && condTipo.includes("EMPRESTIMO")));
-
+        const chkCanc = Boolean(document.getElementById("ro-chk-cancelamento")?.checked);
         const boxCanc = document.getElementById("ro-box-cancelamento-parcial");
-        if (!boxCanc) return;
-
-        if (!ativaBox) {
-            boxCanc.style.display = "none";
-            return;
-        }
+        const wrapCond = document.getElementById("ro-bloco-condutas-wrap");
 
         const totalAtivo = _totalRemanejamentosUnidadeAtual();
         const lblDisp = document.getElementById("ro-lbl-total-emp-disponivel");
         const inpQtd = document.getElementById("ro-qtd-cancelar-emp");
+        const radioTodosLbl = document.querySelector('input[name="ro_modo_cancelamento_emp"][value="TOTAL"]')?.nextElementSibling;
 
         if (lblDisp) {
             lblDisp.innerText = totalAtivo > 0
-                ? `${totalAtivo} movimentação(ões) ativa(s) neste turno`
-                : "Nenhuma movimentação ativa encontrada neste turno";
+                ? `${totalAtivo} ativo(s) neste turno`
+                : "Nenhuma movimentação ativa neste turno";
+        }
+        if (radioTodosLbl) {
+            radioTodosLbl.innerText = `Cancelar todos (${totalAtivo})`;
         }
         if (inpQtd) {
-            inpQtd.max = String(Math.max(1, totalAtivo || 1));
-            if (parseInt(inpQtd.value || "1", 10) > Math.max(1, totalAtivo || 1)) {
+            const maxQtd = Math.max(1, totalAtivo || 1);
+            inpQtd.max = String(maxQtd);
+            if (parseInt(inpQtd.value || "1", 10) > maxQtd) {
                 inpQtd.value = "1";
             }
         }
 
-        boxCanc.style.display = "block";
+        if (boxCanc) boxCanc.style.display = chkCanc ? "block" : "none";
+        if (wrapCond) {
+            wrapCond.style.borderColor = chkCanc ? "#f59e0b" : "#e2e8f0";
+            wrapCond.style.background = chkCanc ? "#fffbeb" : "#f8fafc";
+        }
         aoMudarModoCancelamentoRO();
     }
 
@@ -1581,59 +1614,33 @@
         const container = document.getElementById("ro-lista-condutas-dinamica");
         if (!container) return;
 
-        const catalogo = mapaAssistencialData?.condutas_catalogo || [];
+        const catalogo = (mapaAssistencialData?.condutas_catalogo || []).filter(item => {
+            const cod = String(item.codigo || "").toUpperCase();
+            return !(cod.includes("CANCELAMENTO") && cod.includes("EMPRESTIMO"));
+        });
+
+        const prioridade = ["REDIVISAO", "REMANEJAMENTO", "HORA_EXTRA"];
+        catalogo.sort((a, b) => {
+            const pa = prioridade.findIndex(k => String(a.codigo || "").toUpperCase().includes(k));
+            const pb = prioridade.findIndex(k => String(b.codigo || "").toUpperCase().includes(k));
+            const ia = pa === -1 ? 99 : pa;
+            const ib = pb === -1 ? 99 : pb;
+            return ia !== ib ? ia - ib : String(a.nome || "").localeCompare(String(b.nome || ""));
+        });
+
         if (!catalogo.length) {
             container.innerHTML = '<div style="font-size:0.82rem; color:#64748b;">Nenhuma conduta cadastrada na Configuração Global.</div>';
             return;
         }
 
-        const totalAtivo = _totalRemanejamentosUnidadeAtual();
-        const maxQtd = Math.max(1, totalAtivo || 1);
-
         container.innerHTML = catalogo.map(item => {
             const checked = condutaSelecionada === item.codigo ? "checked" : "";
-            const isCancEmp = item.codigo.includes("CANCELAMENTO") && item.codigo.includes("EMPRESTIMO");
             let extraHtml = "";
-
-            if (isCancEmp) {
-                extraHtml += `
-                    <div id="ro-box-cancelamento-parcial" style="display:none; margin:4px 0 6px 22px; padding:12px 14px; border-radius:12px; background:#fff7ed; border:1.5px solid #fdba74;">
-                        <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; margin-bottom:8px;">
-                            <strong style="font-size:0.78rem; color:#9a3412;">Escopo do Cancelamento de Empréstimo *</strong>
-                            <span id="ro-lbl-total-emp-disponivel" style="font-size:0.72rem; font-weight:800; color:#c2410c; background:#ffedd5; padding:2px 8px; border-radius:999px;">${totalAtivo} ativo(s)</span>
-                        </div>
-                        <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
-                            <label class="ro-radio-row" style="background:#ffffff;">
-                                <input type="radio" name="ro_modo_cancelamento_emp" value="TOTAL" checked onchange="aoMudarModoCancelamentoRO()">
-                                <span>Cancelar todos (${totalAtivo})</span>
-                            </label>
-                            <label class="ro-radio-row" style="background:#ffffff;">
-                                <input type="radio" name="ro_modo_cancelamento_emp" value="PARCIAL" onchange="aoMudarModoCancelamentoRO()">
-                                <span>Cancelar quantidade</span>
-                            </label>
-                        </div>
-                        <div id="ro-wrap-qtd-cancelar-emp" style="display:none; margin-top:10px;">
-                            <label for="ro-qtd-cancelar-emp" style="display:block; font-size:0.76rem; font-weight:700; color:#9a3412; margin-bottom:4px;">
-                                Quantos empréstimos/colaboradores deseja cancelar? (1 a ${maxQtd}) *
-                            </label>
-                            <input
-                                type="number"
-                                id="ro-qtd-cancelar-emp"
-                                class="input-control"
-                                style="min-height:40px; max-width:160px; background:#ffffff;"
-                                min="1"
-                                max="${maxQtd}"
-                                value="1"
-                            >
-                        </div>
-                    </div>
-                `;
-            }
 
             if (item.tipo_complemento === "SETORES_ORIGEM") {
                 extraHtml += `
                     <div id="ro-box-setores-origem" style="display:none; margin:4px 0 4px 22px; padding:12px; border-radius:11px; background:#eff6ff; border:1.5px solid #93c5fd;">
-                        <label style="display:block; font-size:0.78rem; font-weight:800; color:#1e3a8a; margin-bottom:6px;">
+                        <label style="display:block; font-size:0.78rem; font-weight:800; color:#1e3a8a; margin-bottom:4px;">
                             Selecione o(s) setor(es) de origem *
                         </label>
                         <input
@@ -1705,7 +1712,6 @@
         const boxOutros = document.getElementById("ro-box-outros");
         if (boxSetores) boxSetores.style.display = (tipoComp === "SETORES_ORIGEM") ? "block" : "none";
         if (boxOutros) boxOutros.style.display = (tipoComp === "TEXTO_LIVRE") ? "block" : "none";
-        aoMudarCancelamentoEmprestimoRO();
     }
 
     async function salvarRegistroOcorrenciaMapa(e) {
