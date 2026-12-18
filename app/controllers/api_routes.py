@@ -6052,28 +6052,51 @@ def listar_equipe_mapeada_programacao():
     data_str = str(request.args.get('data') or '').strip()
     turno_raw = str(request.args.get('turno') or '').strip().upper()
 
-    base_q = (
-        db.query(ProgramacaoAssistencial)
-        .options(joinedload(ProgramacaoAssistencial.gestor).joinedload(Usuario.colaborador))
-        .order_by(ProgramacaoAssistencial.data_programacao.desc(), ProgramacaoAssistencial.nome_unidade.asc())
-    )
-
-    q = base_q
     if data_str:
         try:
             dt_filtro = datetime.strptime(data_str, '%Y-%m-%d').date()
-            q = q.filter(ProgramacaoAssistencial.data_programacao == dt_filtro)
         except ValueError:
-            pass
+            return jsonify({'sucesso': False, 'mensagem': 'Data inválida para o filtro de equipe.'}), 400
+    else:
+        dt_filtro = (datetime.now(timezone.utc) - timedelta(hours=3)).date()
+
+    q = (
+        db.query(ProgramacaoAssistencial)
+        .options(joinedload(ProgramacaoAssistencial.gestor).joinedload(Usuario.colaborador))
+        .filter(ProgramacaoAssistencial.data_programacao == dt_filtro)
+        .order_by(ProgramacaoAssistencial.nome_unidade.asc(), ProgramacaoAssistencial.turno.asc())
+    )
+
     if turno_raw in ('DIURNO', 'NOTURNO'):
         q = q.filter(ProgramacaoAssistencial.turno == turno_raw)
 
-    progs = q.limit(200).all()
-    if not progs and (data_str or turno_raw in ('DIURNO', 'NOTURNO')):
-        progs = base_q.limit(200).all()
+    progs = q.all()
+
+    # Consolida por (unidade, data, turno) priorizando programação real sobre rascunho automático
+    # e evitando linhas duplicadas na resposta do Mapear Equipe.
+    consolidado = {}
+    for p in progs:
+        chave = (
+            _normalizar_texto_setor(p.nome_unidade),
+            p.data_programacao.isoformat() if p.data_programacao else '',
+            (p.turno or '').strip().upper(),
+        )
+        eh_rascunho = (
+            (p.qtd_colaboradores_programados or 0) == 0
+            and str(p.observacao or '').startswith('[Rascunho automático')
+        )
+        atual = consolidado.get(chave)
+        if atual is None:
+            consolidado[chave] = (p, eh_rascunho)
+        else:
+            _, atual_eh_rascunho = atual
+            if atual_eh_rascunho and not eh_rascunho:
+                consolidado[chave] = (p, eh_rascunho)
+            elif atual_eh_rascunho == eh_rascunho and (p.id or 0) > (atual[0].id or 0):
+                consolidado[chave] = (p, eh_rascunho)
 
     equipe_itens = []
-    for p in progs:
+    for p, _eh_rascunho in consolidado.values():
         obs = p.observacao or ''
         enf_texto = ''
         for parte in obs.split('|'):
@@ -6082,21 +6105,30 @@ def listar_equipe_mapeada_programacao():
                 enf_texto = parte_s.replace('Enfermeiro(a):', '').strip()
                 break
 
+        qtd_prog = int(p.qtd_colaboradores_programados or 0)
+        qtd_emp = int(p.qtd_emprestados or 0)
+        qtd_rec = int(p.qtd_recebidos or 0)
+        qtd_efet = int(p.qtd_colaboradores_efetivos or max(0, qtd_prog - qtd_emp + qtd_rec))
+
         equipe_itens.append({
             'id': p.id,
             'nome_unidade': p.nome_unidade,
+            'data_iso': p.data_programacao.isoformat() if p.data_programacao else '',
             'data_br': p.data_programacao.strftime('%d/%m/%Y') if p.data_programacao else '--',
             'turno': p.turno,
             'enfermeiros': enf_texto or 'Não informado',
-            'qtd_programados': p.qtd_colaboradores_programados or 0,
-            'qtd_aux_12h': p.qtd_aux_12h or 0,
-            'qtd_aux_6h_manha': p.qtd_aux_6h_manha or 0,
-            'qtd_aux_6h_tarde': p.qtd_aux_6h_tarde or 0,
-            'qtd_efetivos': p.qtd_colaboradores_efetivos or 0,
+            'qtd_programados': qtd_prog,
+            'qtd_emprestados': qtd_emp,
+            'qtd_recebidos': qtd_rec,
+            'qtd_aux_12h': int(p.qtd_aux_12h or 0),
+            'qtd_aux_6h_manha': int(p.qtd_aux_6h_manha or 0),
+            'qtd_aux_6h_tarde': int(p.qtd_aux_6h_tarde or 0),
+            'qtd_efetivos': qtd_efet,
             'gestor_nome': (p.gestor.colaborador.nome if p.gestor and p.gestor.colaborador else '--'),
         })
 
-    return jsonify({'sucesso': True, 'equipes': equipe_itens}), 200
+    equipe_itens.sort(key=lambda x: (x['nome_unidade'].lower(), x['turno']))
+    return jsonify({'sucesso': True, 'data_filtro': dt_filtro.isoformat(), 'equipes': equipe_itens}), 200
 
 
 

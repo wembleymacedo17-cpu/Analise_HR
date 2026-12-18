@@ -451,54 +451,26 @@
                             <button type="button" class="btn btn-secondary" onclick="irParaStepProgramacao(2)">
                                 ← Voltar
                             </button>
-                            <button type="button" class="btn btn-primary" onclick="avancarSubstep3ParaHoraExtra()">
-                                Próximo: Solicitar Hora Extra →
-                            </button>
+                            <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+                                <button type="button" class="btn btn-outline" onclick="avancarSubstep3ParaResumo()">
+                                    Ver Resumo
+                                </button>
+                                <button type="button" class="btn btn-primary" onclick="avancarSubstep3ParaHoraExtra()">
+                                    Solicitar Hora Extra →
+                                </button>
+                            </div>
                         </div>
                     </div>
 
                     <div id="prog-substep-3-2" style="display:none;">
-                        <div class="prog-grid-2-step2" style="margin-bottom: 14px;">
-                            <label class="prog-rem-choice-card choice-neutral">
-                                <input type="radio" name="prog_houve_he" value="NAO" checked onchange="aoMudarHouveHoraExtra()">
-                                <div class="prog-rem-choice-body">
-                                    <span class="prog-rem-choice-icon icon-neutral">
-                                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3">
-                                            <polyline points="20 6 9 17 4 12"></polyline>
-                                        </svg>
-                                    </span>
-                                    <div>
-                                        <strong>Não solicitar hora extra</strong>
-                                        <span>Avançar direto para o Resumo</span>
-                                    </div>
-                                </div>
-                            </label>
-
-                            <label class="prog-rem-choice-card choice-he">
-                                <input type="radio" name="prog_houve_he" value="SIM" onchange="aoMudarHouveHoraExtra()">
-                                <div class="prog-rem-choice-body">
-                                    <span class="prog-rem-choice-icon icon-he">
-                                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3">
-                                            <circle cx="12" cy="12" r="10"></circle>
-                                            <polyline points="12 6 12 12 16 14"></polyline>
-                                        </svg>
-                                    </span>
-                                    <div>
-                                        <strong>Solicitar Hora Extra</strong>
-                                        <span>Enviar pedido de cobertura para aprovação</span>
-                                    </div>
-                                </div>
-                            </label>
+                        <div class="prog-rem-box-header" style="margin-bottom: 12px;">
+                            <span class="prog-mode-badge badge-he">
+                                SOLICITAÇÃO DE HORA EXTRA
+                            </span>
+                            <span class="prog-rem-hint">Informe a quantidade, o gestor aprovador e as justificativas</span>
                         </div>
 
-                        <div id="prog-box-hora-extra" class="prog-remanejamento-box mode-he" style="display:none;">
-                            <div class="prog-rem-box-header">
-                                <span class="prog-mode-badge badge-he">
-                                    SOLICITAÇÃO DE HORA EXTRA
-                                </span>
-                                <span class="prog-rem-hint">Informe a quantidade, o gestor aprovador e as justificativas</span>
-                            </div>
-
+                        <div id="prog-box-hora-extra" class="prog-remanejamento-box mode-he">
                             <div class="prog-grid-2-step2" style="margin-bottom: 12px;">
                                 <div class="prog-field">
                                     <label for="prog-he-select-autorizador">Para qual gestor solicitar a Hora Extra? *</label>
@@ -1492,21 +1464,20 @@
         mostrarToast(`Colaborador ${num} adicionado com sucesso!`);
     }
 
-    function avancarSubstep3ParaHoraExtra() {
+    function _validarReadequacaoStep31() {
         const houveRem = document.querySelector('input[name="prog_houve_remanejamento"]:checked')?.value || "NAO";
         if (houveRem === "NAO") {
             progRemanejamentosLista = progRemanejamentosLista.filter(item => item.origem_integrada);
             renderizarListaRemanejamentos();
             recalcularIndicadoresProgramacao();
-            irParaSubstep3(2);
-            return;
+            return true;
         }
 
         const tipoMov = document.querySelector('input[name="prog_tipo_rem_mov"]:checked')?.value || "";
         if (!tipoMov) {
             marcarErroCampo("grid-tipo-mov-rem");
             mostrarToast("Selecione se a readequação foi Emprestar ou Receber.", true);
-            return;
+            return false;
         }
 
         const qtdEsperada = Math.min(15, Math.max(1, parseInt(document.getElementById("prog-qtd-colab-rem")?.value || "1", 10)));
@@ -1519,10 +1490,25 @@
                 }
             }
             mostrarToast(`Confirme todos os ${qtdEsperada} colaborador(es) antes de avançar.`, true);
-            return;
+            return false;
         }
+        return true;
+    }
 
+    function avancarSubstep3ParaHoraExtra() {
+        if (!_validarReadequacaoStep31()) return;
+        const boxHE = document.getElementById("prog-box-hora-extra");
+        if (boxHE) boxHE.style.display = "block";
         irParaSubstep3(2);
+        renderizarCardsHorasExtras();
+    }
+
+    function avancarSubstep3ParaResumo() {
+        if (!_validarReadequacaoStep31()) return;
+        const boxHE = document.getElementById("prog-box-hora-extra");
+        if (boxHE) boxHE.style.display = "none";
+        recalcularIndicadoresProgramacao();
+        irParaStepProgramacao(4, true);
     }
 
     function voltarParaSubstep3Remanejamento() {
@@ -1550,19 +1536,6 @@
         if (valorAtual) {
             sel.value = String(valorAtual);
         }
-    }
-
-    async function aoMudarHouveHoraExtra() {
-        const val = document.querySelector('input[name="prog_houve_he"]:checked')?.value || "NAO";
-        const boxHE = document.getElementById("prog-box-hora-extra");
-        if (val === "SIM") {
-            await garantirAprovadoresHoraExtraCarregados();
-            if (boxHE) boxHE.style.display = "block";
-            renderizarCardsHorasExtras();
-        } else {
-            if (boxHE) boxHE.style.display = "none";
-        }
-        recalcularIndicadoresProgramacao();
     }
 
     function renderizarCardsHorasExtras(justificativasPrevias = null) {
@@ -1627,8 +1600,9 @@
     }
 
     function obterDadosHoraExtraStep3() {
-        const houveHE = document.querySelector('input[name="prog_houve_he"]:checked')?.value || "NAO";
-        if (houveHE !== "SIM") return { ativo: false, quantidade: 0, itens: [] };
+        if (progSubstep3Atual !== 2) {
+            return { ativo: false, quantidade: 0, itens: [] };
+        }
 
         const selAut = document.getElementById("prog-he-select-autorizador");
         const usuarioIdStr = (selAut?.value || "").trim();
@@ -1742,9 +1716,8 @@
         const inpQtdHE = document.getElementById("prog-qtd-horas-extras");
         if (inpQtdHE) inpQtdHE.value = "1";
 
-        const radioSemHE = document.querySelector('input[name="prog_houve_he"][value="NAO"]');
-        if (radioSemHE) radioSemHE.checked = true;
-        aoMudarHouveHoraExtra();
+        const boxHE = document.getElementById("prog-box-hora-extra");
+        if (boxHE) boxHE.style.display = "none";
 
         atualizarTotalAuxiliaresStep2();
         atualizarPreviewObservacaoResumo();
@@ -2215,18 +2188,10 @@
 
                 const solHe = pe.solicitacao_hora_extra;
                 if (solHe && solHe.qtd_horas_extras > 0) {
-                    const radioSimHE = document.querySelector('input[name="prog_houve_he"][value="SIM"]');
-                    if (radioSimHE) radioSimHE.checked = true;
                     const inpQtdHE = document.getElementById("prog-qtd-horas-extras");
                     if (inpQtdHE) inpQtdHE.value = solHe.qtd_horas_extras;
                     await garantirAprovadoresHoraExtraCarregados(solHe.aprovador_usuario_id || "");
-                    const boxHE = document.getElementById("prog-box-hora-extra");
-                    if (boxHE) boxHE.style.display = "block";
                     renderizarCardsHorasExtras(solHe.justificativas || []);
-                } else {
-                    const radioNaoHE = document.querySelector('input[name="prog_houve_he"][value="NAO"]');
-                    if (radioNaoHE) radioNaoHE.checked = true;
-                    await aoMudarHouveHoraExtra();
                 }
 
                 if (bannerEdicao) {
@@ -2342,7 +2307,7 @@
             .filter(r => r.tipo === "RECEBIMENTO")
             .reduce((acc, r) => acc + r.quantidade, 0);
 
-        const houveHE = document.querySelector('input[name="prog_houve_he"]:checked')?.value === "SIM";
+        const houveHE = progSubstep3Atual === 2;
         const qtdHE = houveHE
             ? Math.min(15, Math.max(1, parseInt(document.getElementById("prog-qtd-horas-extras")?.value || "1", 10)))
             : 0;
