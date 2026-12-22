@@ -4634,7 +4634,7 @@ def excluir_mural_mensagem(msg_id: int):
     if not msg:
         return jsonify({'sucesso': False, 'mensagem': 'Publicação não encontrada.'}), 404
 
-    if int(msg.autor_usuario_id or 0) != uid and not usuario_tem_escopo_global():
+    if int(msg.autor_usuario_id or 0) != uid:
         return jsonify({'sucesso': False, 'mensagem': 'Você só pode excluir publicações feitas por você.'}), 403
 
     try:

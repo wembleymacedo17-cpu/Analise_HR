@@ -413,6 +413,7 @@
     let _destinatariosMuralCache = [];
     let _timerPollingMural = null;
     let _midiaUploadCache = { tipo_midia: "", midia_url: "", preview_local: "" };
+    let _usuarioAtualIdFeed = null;
     const _CORES_AVATAR_FEED = ["#1d4ed8", "#059669", "#7c3aed", "#d97706", "#0891b2", "#be123c"];
     const _EMOJIS_FEED = ["👍", "❤️", "👏", "🎉", "😂", "😊", "🙏", "🔥", "✅", "🚨", "⚠️", "👀", "💪", "🤝", "📌", "⭐", "😅", "🙌"];
 
@@ -439,6 +440,22 @@
 
     function _podeEnviarMural() {
         return typeof temPermissaoUI === "function" ? temPermissaoUI("mural_mensagens_enviar") : true;
+    }
+
+    async function _garantirUsuarioAtualFeed() {
+        if (_usuarioAtualIdFeed) return _usuarioAtualIdFeed;
+        if (typeof USUARIO_LOGADO_ID !== "undefined" && USUARIO_LOGADO_ID) {
+            _usuarioAtualIdFeed = Number(USUARIO_LOGADO_ID);
+            return _usuarioAtualIdFeed;
+        }
+        try {
+            const res = await fetch("/api/meu-perfil", { cache: "no-store" });
+            const d = await res.json();
+            if (d.sucesso && d.perfil?.id) {
+                _usuarioAtualIdFeed = Number(d.perfil.id);
+            }
+        } catch (_) {}
+        return _usuarioAtualIdFeed;
     }
 
     function _htmlBotoesEmoji(inputId) {
@@ -575,6 +592,7 @@
         }
 
         try {
+            await _garantirUsuarioAtualFeed();
             const url = `/api/mural/mensagens?tipo=${encodeURIComponent(_filtroTipoMuralAtivo)}&nao_lidas=${naoLidas}`;
             const res = await fetch(url, { cache: "no-store" });
             if (!res.ok) {
@@ -611,6 +629,7 @@
                 const sev = ["INFO", "AVISO", "CRITICO"].includes((m.severidade || "").toUpperCase())
                     ? (m.severidade || "INFO").toUpperCase()
                     : "INFO";
+                const podeExcluir = Boolean(_usuarioAtualIdFeed && m.autor_usuario_id && Number(m.autor_usuario_id) === Number(_usuarioAtualIdFeed));
 
                 const cardClasses = ["feed-card"];
                 if (isNaoLida) cardClasses.push("is-nao-lida");
@@ -651,6 +670,10 @@
                     `
                     : "";
 
+                const btnExcluirHtml = podeExcluir
+                    ? `<button type="button" class="btn btn-danger btn-sm" style="min-height:34px;" onclick="excluirPublicacaoFeed(${m.id})">Excluir</button>`
+                    : "";
+
                 return `
                     <article class="${cardClasses.join(" ")}" data-feed-id="${m.id}">
                         <div class="feed-author-row">
@@ -669,6 +692,7 @@
                                     </div>
                                 </div>
                             </div>
+                            ${btnExcluirHtml}
                         </div>
 
                         <h3 class="feed-post-title">${_escHtmlMural(m.titulo)}</h3>
@@ -710,6 +734,26 @@
                 btn.innerText = "Atualizar";
             }
         }
+    }
+
+    function excluirPublicacaoFeed(msgId) {
+        abrirModalConfirmacao({
+            titulo: "Excluir Publicação",
+            mensagem: "Deseja excluir esta publicação do Feed permanentemente?",
+            textoBotao: "Sim, Excluir",
+            onConfirm: async () => {
+                try {
+                    const res = await fetch(`/api/mural/mensagens/${msgId}`, { method: "DELETE" });
+                    const d = await res.json();
+                    mostrarToast(d.mensagem || "Erro ao excluir publicação.", !d.sucesso);
+                    if (d.sucesso) {
+                        carregarMuralMensagens(true);
+                    }
+                } catch (_) {
+                    mostrarToast("Erro de conexão ao excluir publicação.", true);
+                }
+            }
+        });
     }
 
     async function reagirPublicacaoFeed(msgId, tipo) {
