@@ -1937,6 +1937,7 @@ def convites_api():
         cracha = str(data.get('cracha', '')).strip()
         email_destino = str(data.get('email_destino', '')).strip().lower()
         ccs_ids = data.get('centros_custo_ids', [])
+        nao_vincular_cc = bool(data.get('nao_vincular_cc'))
         dias_validade = int(data.get('dias_validade', 7))
         perfil_id_raw = data.get('perfil_id')
 
@@ -1978,8 +1979,11 @@ def convites_api():
                 )
             }), 409
 
-        if not perfil_escolhido.escopo_global and not perfil_escolhido.is_superadmin and not ccs_ids:
-            return jsonify({'sucesso': False, 'mensagem': 'Selecione ao menos um Centro de Custo para este perfil.'}), 400
+        if nao_vincular_cc:
+            ccs_ids = []
+
+        if not nao_vincular_cc and not perfil_escolhido.escopo_global and not perfil_escolhido.is_superadmin and not ccs_ids:
+            return jsonify({'sucesso': False, 'mensagem': 'Selecione ao menos um Centro de Custo ou clique em "Não vincular CC".'}), 400
 
         _expirar_convites_vencidos(db, colab.id)
         ja_existe = (
@@ -2012,11 +2016,12 @@ def convites_api():
         db.flush()
 
         cc_ids_unicos = [int(cc_id) for cc_id in set(ccs_ids)]
-        nomes_ccs = (
-            [row[0] for row in db.query(CentroCusto.nome).filter(CentroCusto.id.in_(cc_ids_unicos)).all()]
-            if cc_ids_unicos
-            else [f"Perfil: {perfil_escolhido.nome} (Acesso Global)"]
-        )
+        if cc_ids_unicos:
+            nomes_ccs = [row[0] for row in db.query(CentroCusto.nome).filter(CentroCusto.id.in_(cc_ids_unicos)).all()]
+        elif nao_vincular_cc:
+            nomes_ccs = [f"Perfil: {perfil_escolhido.nome} (Sem CC vinculado)"]
+        else:
+            nomes_ccs = [f"Perfil: {perfil_escolhido.nome} (Acesso Global)"]
 
         if cc_ids_unicos:
             db.bulk_save_objects([
@@ -4552,9 +4557,94 @@ def obter_midia_mural(nome_arquivo: str):
     ]
     for pasta in pastas_candidatas:
         if pasta and os.path.isfile(os.path.join(pasta, nome_seguro)):
-            return send_from_directory(os.path.abspath(pasta), nome_seguro)
+            resp = send_from_directory(os.path.abspath(pasta), nome_seguro, max_age=604800)
+            resp.headers['Cache-Control'] = 'public, max-age=604800, immutable'
+            return resp
 
     return jsonify({'sucesso': False, 'mensagem': 'Mídia não encontrada no servidor.'}), 404
+
+
+
+@api_bp.route('/mural/mensagens/<int:msg_id>/reagir', methods=['POST'])
+@requer_permissao('mural_mensagens_ver')
+def reagir_mural_mensagem(msg_id: int):
+    db = get_db()
+    uid = int(session.get('usuario_id'))
+    data = request.get_json(silent=True) or {}
+    tipo = str(data.get('tipo') or 'CURTIR').strip().upper()
+
+    if tipo not in ('CURTIR', 'CIENTE', 'ATENCAO'):
+        return jsonify({'sucesso': False, 'mensagem': 'Reação inválida.'}), 400
+
+    msg = db.query(MuralMensagem).filter(MuralMensagem.id == msg_id).first()
+    if not msg:
+        return jsonify({'sucesso': False, 'mensagem': 'Publicação não encontrada.'}), 404
+
+    try:
+        existente = (
+            db.query(MuralMensagemReacao)
+            .filter(
+                MuralMensagemReacao.mensagem_id == msg_id,
+                MuralMensagemReacao.usuario_id == uid,
+                MuralMensagemReacao.tipo == tipo,
+            )
+            .first()
+        )
+        if existente:
+            db.delete(existente)
+            acao = 'removida'
+        else:
+            db.add(MuralMensagemReacao(mensagem_id=msg_id, usuario_id=uid, tipo=tipo))
+            acao = 'adicionada'
+        db.commit()
+
+        contagens = dict(
+            db.query(MuralMensagemReacao.tipo, func.count(MuralMensagemReacao.id))
+            .filter(MuralMensagemReacao.mensagem_id == msg_id)
+            .group_by(MuralMensagemReacao.tipo)
+            .all()
+        )
+        minhas = [
+            r[0] for r in db.query(MuralMensagemReacao.tipo)
+            .filter(MuralMensagemReacao.mensagem_id == msg_id, MuralMensagemReacao.usuario_id == uid)
+            .all()
+        ]
+
+        return jsonify({
+            'sucesso': True,
+            'acao': acao,
+            'reacoes': {
+                'CURTIR': int(contagens.get('CURTIR', 0)),
+                'CIENTE': int(contagens.get('CIENTE', 0)),
+                'ATENCAO': int(contagens.get('ATENCAO', 0)),
+            },
+            'minhas_reacoes': minhas,
+        }), 200
+    except Exception as e:
+        db.rollback()
+        return jsonify({'sucesso': False, 'mensagem': f'Erro ao registrar reação: {str(e)}'}), 500
+
+@api_bp.route('/mural/mensagens/<int:msg_id>', methods=['DELETE'])
+@requer_permissao('mural_mensagens_ver')
+def excluir_mural_mensagem(msg_id: int):
+    db = get_db()
+    uid = int(session.get('usuario_id'))
+
+    msg = db.query(MuralMensagem).filter(MuralMensagem.id == msg_id).first()
+    if not msg:
+        return jsonify({'sucesso': False, 'mensagem': 'Publicação não encontrada.'}), 404
+
+    if int(msg.autor_usuario_id or 0) != uid and not usuario_tem_escopo_global():
+        return jsonify({'sucesso': False, 'mensagem': 'Você só pode excluir publicações feitas por você.'}), 403
+
+    try:
+        db.query(MuralMensagemReacao).filter(MuralMensagemReacao.mensagem_id == msg_id).delete(synchronize_session=False)
+        db.delete(msg)
+        db.commit()
+        return jsonify({'sucesso': True, 'mensagem': 'Publicação excluída com sucesso!'}), 200
+    except Exception as e:
+        db.rollback()
+        return jsonify({'sucesso': False, 'mensagem': f'Erro ao excluir publicação: {str(e)}'}), 500
 
 
 @api_bp.route('/root/configuracao-global/leitos', methods=['GET'])
