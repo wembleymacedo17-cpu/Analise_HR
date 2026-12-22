@@ -171,6 +171,12 @@
             border: 1px solid #93c5fd;
         }
 
+        .cg-badge-grupo.is-custom {
+            background: #f3e8ff;
+            color: #6b21a8;
+            border: 1px solid #d8b4fe;
+        }
+
         .cg-badge-vinculo {
             display: inline-flex;
             align-items: center;
@@ -369,7 +375,7 @@
                             </svg>
                         </div>
                         <h3 style="margin-top:14px;">Definir Papéis &amp; Aprovadores</h3>
-                        <p>Cadastre responsáveis de GER/COORD/SUP e PLANTÃO ADM e vincule cada nome ao perfil de usuário para receber Solicitações de Hora Extra.</p>
+                        <p>Cadastre responsáveis de GER/COORD/SUP, PLANTÃO ADM ou novos grupos e vincule cada nome ao perfil de usuário para receber Solicitações de Hora Extra.</p>
                     </div>
                     <span class="cg-hub-cta">Gerenciar responsáveis →</span>
                 </button>
@@ -430,7 +436,7 @@
                 <div class="cg-panel-title-group">
                     <button type="button" class="btn btn-secondary cg-fitts-btn" onclick="alternarSubabaConfigGlobal('HUB')">← Voltar</button>
                     <div>
-                        <h2 class="panel-title" style="margin-bottom:2px;">Definir Papéis • GER/COORD/SUP e Plantão Adm</h2>
+                        <h2 class="panel-title" style="margin-bottom:2px;">Definir Papéis • Aprovadores de Hora Extra</h2>
                         <div style="font-size:0.8rem; color:#64748b;">
                             Vincule cada nome ao respectivo perfil de usuário para que as Solicitações de Hora Extra cheguem diretamente à caixa do aprovador
                         </div>
@@ -438,10 +444,8 @@
                 </div>
 
                 <div style="display:flex; flex-wrap:wrap; align-items:center; gap:8px;">
-                    <select id="cg-filtro-grupo-coord" class="select-control cg-fitts-btn" style="width:175px;" onchange="filtrarTabelaCoordenadoresCG()">
+                    <select id="cg-filtro-grupo-coord" class="select-control cg-fitts-btn" style="width:190px;" onchange="filtrarTabelaCoordenadoresCG()">
                         <option value="TODOS">Grupo: Todos</option>
-                        <option value="COORDENACAO">GER/COORD/SUP</option>
-                        <option value="PLANTAO_ADM">PLANTÃO ADM</option>
                     </select>
                     <input
                         type="text"
@@ -451,6 +455,9 @@
                         placeholder="Filtrar nome ou usuário..."
                         oninput="filtrarTabelaCoordenadoresCG()"
                     >
+                    <button type="button" class="btn btn-outline cg-fitts-btn" onclick="abrirModalNovoGrupoPapelCG()">
+                        + Novo Grupo
+                    </button>
                     <button type="button" class="btn btn-primary cg-fitts-btn" onclick="abrirModalCoordenadorCG()">
                         + Novo Responsável
                     </button>
@@ -639,10 +646,22 @@
 
             <div class="field-group" style="margin-bottom:0;">
                 <label for="cg-coord-grupo">Grupo / Papel *</label>
-                <select id="cg-coord-grupo" class="select-control cg-fitts-btn" style="justify-content:flex-start;" required>
+                <select id="cg-coord-grupo" class="select-control cg-fitts-btn" style="justify-content:flex-start;" onchange="aoMudarSelectGrupoCoordCG()" required>
                     <option value="GER/COORD/SUP">GER/COORD/SUP (Gerência / Coordenação / Supervisão)</option>
                     <option value="PLANTÃO ADM">PLANTÃO ADM (Plantão Administrativo)</option>
                 </select>
+            </div>
+
+            <div id="cg-coord-novo-grupo-wrap" class="field-group" style="display:none; margin-bottom:0;">
+                <label for="cg-coord-novo-grupo-nome">Nome do Novo Grupo *</label>
+                <input
+                    type="text"
+                    id="cg-coord-novo-grupo-nome"
+                    class="input-control cg-fitts-btn"
+                    style="justify-content:flex-start;"
+                    maxlength="80"
+                    placeholder="Ex: DIRETORIA, SUPERVISÃO NOTURNA..."
+                >
             </div>
 
             <div class="field-group" style="margin-bottom:0;">
@@ -658,6 +677,38 @@
             <div class="modal-actions" style="justify-content:space-between; margin-top:4px;">
                 <button type="button" class="btn btn-secondary cg-fitts-btn" onclick="fecharModalCoordenadorCG()">Cancelar</button>
                 <button type="submit" id="btn-salvar-cg-coord" class="btn btn-primary cg-fitts-btn">Salvar Responsável</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<div id="modal-cg-novo-grupo-papel" class="modal-backdrop modal-top" onclick="fecharModalNovoGrupoPapelCG()">
+    <div class="modal-card" style="max-width:440px;" onclick="event.stopPropagation()">
+        <div class="modal-header">
+            <div>
+                <h3>Criar Novo Grupo de Papel</h3>
+                <div class="modal-info">O grupo ficará disponível imediatamente para vincular responsáveis</div>
+            </div>
+            <button type="button" class="btn btn-secondary cg-fitts-btn" onclick="fecharModalNovoGrupoPapelCG()">Fechar</button>
+        </div>
+
+        <form onsubmit="salvarNovoGrupoPapelCG(event)" class="modal-body-scroll" style="display:flex; flex-direction:column; gap:14px;">
+            <div class="field-group" style="margin-bottom:0;">
+                <label for="cg-novo-grupo-papel-input">Nome do Grupo / Papel *</label>
+                <input
+                    type="text"
+                    id="cg-novo-grupo-papel-input"
+                    class="input-control cg-fitts-btn"
+                    style="justify-content:flex-start;"
+                    maxlength="80"
+                    placeholder="Ex: DIRETORIA, ENFERMEIRO LÍDER..."
+                    required
+                >
+            </div>
+
+            <div class="modal-actions" style="justify-content:space-between; margin-top:4px;">
+                <button type="button" class="btn btn-secondary cg-fitts-btn" onclick="fecharModalNovoGrupoPapelCG()">Cancelar</button>
+                <button type="submit" class="btn btn-primary cg-fitts-btn">Criar Grupo</button>
             </div>
         </form>
     </div>
@@ -701,11 +752,14 @@
 <script>
     let cgCoordenadoresCache = [];
     let cgUsuariosSistemaCache = [];
+    let cgGruposCustomizadosPapeis = [];
     let cgMapeamentoAlteracoes = new Map();
     let cgKanbanGruposState = [];
     let cgKanbanNaoAgrupadasState = [];
 
     const GRUPOS_KANBAN_PADRAO_CODIGOS = new Set(["UTI", "ENFERMARIA_SUS", "ENFERMARIA_COV"]);
+    const GRUPOS_PAPEIS_PADRAO = ["GER/COORD/SUP", "PLANTÃO ADM"];
+    const STORAGE_KEY_GRUPOS_PAPEIS = "funfarme_cg_grupos_papeis_custom_v1";
 
     function _normCG(valor) {
         if (typeof window.normalizarTextoBusca === "function") {
@@ -746,7 +800,131 @@
         return base || "GRUPO";
     }
 
+    function _carregarGruposCustomizadosStorage() {
+        try {
+            const raw = localStorage.getItem(STORAGE_KEY_GRUPOS_PAPEIS);
+            const arr = raw ? JSON.parse(raw) : [];
+            cgGruposCustomizadosPapeis = Array.isArray(arr) ? arr.filter(x => typeof x === "string" && x.trim()) : [];
+        } catch (_) {
+            cgGruposCustomizadosPapeis = [];
+        }
+    }
+
+    function _salvarGruposCustomizadosStorage() {
+        try {
+            localStorage.setItem(STORAGE_KEY_GRUPOS_PAPEIS, JSON.stringify(cgGruposCustomizadosPapeis));
+        } catch (_) {}
+    }
+
+    function _obterListaCompletaGruposPapeis() {
+        const mapa = new Map();
+        const adicionar = (nome) => {
+            const limpo = String(nome || "").trim().slice(0, 80);
+            if (!limpo) return;
+            const chave = _normCG(limpo);
+            if (!mapa.has(chave)) {
+                mapa.set(chave, limpo);
+            }
+        };
+
+        GRUPOS_PAPEIS_PADRAO.forEach(adicionar);
+        cgGruposCustomizadosPapeis.forEach(adicionar);
+        cgCoordenadoresCache.forEach(item => adicionar(item.cargo_funcao));
+
+        return Array.from(mapa.values());
+    }
+
+    function popularSelectsGruposPapeisCG(grupoSelecionadoModal = "") {
+        const grupos = _obterListaCompletaGruposPapeis();
+
+        const selFiltro = document.getElementById("cg-filtro-grupo-coord");
+        if (selFiltro) {
+            const valorAtualFiltro = selFiltro.value || "TODOS";
+            selFiltro.innerHTML = '<option value="TODOS">Grupo: Todos</option>' +
+                grupos.map(g => `<option value="${_escHtmlCG(g)}">${_escHtmlCG(g)}</option>`).join("");
+            if (valorAtualFiltro !== "TODOS" && grupos.some(g => _normCG(g) === _normCG(valorAtualFiltro))) {
+                const match = grupos.find(g => _normCG(g) === _normCG(valorAtualFiltro));
+                selFiltro.value = match;
+            } else {
+                selFiltro.value = "TODOS";
+            }
+        }
+
+        const selModal = document.getElementById("cg-coord-grupo");
+        if (selModal) {
+            const valorAlvo = grupoSelecionadoModal || selModal.value || "GER/COORD/SUP";
+            selModal.innerHTML = grupos.map(g => {
+                let label = g;
+                if (_normCG(g) === _normCG("GER/COORD/SUP")) {
+                    label = "GER/COORD/SUP (Gerência / Coordenação / Supervisão)";
+                } else if (_normCG(g) === _normCG("PLANTÃO ADM")) {
+                    label = "PLANTÃO ADM (Plantão Administrativo)";
+                }
+                return `<option value="${_escHtmlCG(g)}">${_escHtmlCG(label)}</option>`;
+            }).join("") + '<option value="__NOVO__">+ Criar novo grupo...</option>';
+
+            const matchModal = grupos.find(g => _normCG(g) === _normCG(valorAlvo));
+            selModal.value = matchModal || "GER/COORD/SUP";
+        }
+    }
+
+    function aoMudarSelectGrupoCoordCG() {
+        const sel = document.getElementById("cg-coord-grupo");
+        const wrapNovo = document.getElementById("cg-coord-novo-grupo-wrap");
+        const inpNovo = document.getElementById("cg-coord-novo-grupo-nome");
+        if (!sel || !wrapNovo) return;
+
+        if (sel.value === "__NOVO__") {
+            wrapNovo.style.display = "block";
+            if (inpNovo) {
+                inpNovo.required = true;
+                setTimeout(() => inpNovo.focus(), 50);
+            }
+        } else {
+            wrapNovo.style.display = "none";
+            if (inpNovo) {
+                inpNovo.required = false;
+                inpNovo.value = "";
+            }
+        }
+    }
+
+    function abrirModalNovoGrupoPapelCG() {
+        const inp = document.getElementById("cg-novo-grupo-papel-input");
+        if (inp) inp.value = "";
+        document.getElementById("modal-cg-novo-grupo-papel").style.display = "flex";
+        setTimeout(() => inp?.focus(), 60);
+    }
+
+    function fecharModalNovoGrupoPapelCG() {
+        document.getElementById("modal-cg-novo-grupo-papel").style.display = "none";
+    }
+
+    function salvarNovoGrupoPapelCG(e) {
+        e.preventDefault();
+        const inp = document.getElementById("cg-novo-grupo-papel-input");
+        const nomeGrupo = String(inp?.value || "").trim().slice(0, 80);
+        if (nomeGrupo.length < 2) {
+            mostrarToast("Informe um nome válido para o grupo (mínimo 2 caracteres).", true);
+            inp?.focus();
+            return;
+        }
+
+        const gruposAtuais = _obterListaCompletaGruposPapeis();
+        if (gruposAtuais.some(g => _normCG(g) === _normCG(nomeGrupo))) {
+            mostrarToast(`O grupo "${nomeGrupo}" já existe.`, true);
+            return;
+        }
+
+        cgGruposCustomizadosPapeis.push(nomeGrupo);
+        _salvarGruposCustomizadosStorage();
+        popularSelectsGruposPapeisCG(nomeGrupo);
+        fecharModalNovoGrupoPapelCG();
+        mostrarToast(`Grupo "${nomeGrupo}" criado! Agora você já pode vincular responsáveis a ele.`);
+    }
+
     function inicializarConfiguracaoGlobal() {
+        _carregarGruposCustomizadosStorage();
         alternarSubabaConfigGlobal("HUB");
     }
 
@@ -763,6 +941,7 @@
     }
 
     async function carregarCoordenadoresGlobal() {
+        _carregarGruposCustomizadosStorage();
         const tbody = document.getElementById("tbody-cg-coordenadores");
         if (!tbody) return;
         tbody.innerHTML = typeof window.gerarSkeletonLinhasTabelaHtml === "function"
@@ -778,6 +957,7 @@
             }
             cgCoordenadoresCache = d.coordenadores || [];
             cgUsuariosSistemaCache = d.usuarios_sistema || [];
+            popularSelectsGruposPapeisCG();
             popularSelectUsuariosCoordenadorCG();
             filtrarTabelaCoordenadoresCG();
         } catch (err) {
@@ -803,13 +983,12 @@
         const termo = _normCG(document.getElementById("cg-busca-coord")?.value || "");
 
         const filtrados = cgCoordenadoresCache.filter(item => {
-            const isPlantao = (item.cargo_funcao || "").toUpperCase().includes("PLANT");
-            if (grupoFiltro === "PLANTAO_ADM" && !isPlantao) return false;
-            if (grupoFiltro === "COORDENACAO" && isPlantao) return false;
+            const grupoItem = item.cargo_funcao || "GER/COORD/SUP";
+            if (grupoFiltro !== "TODOS" && _normCG(grupoItem) !== _normCG(grupoFiltro)) return false;
             if (!termo) return true;
             return (
                 _normCG(item.nome).includes(termo) ||
-                _normCG(item.cargo_funcao).includes(termo) ||
+                _normCG(grupoItem).includes(termo) ||
                 _normCG(item.usuario_vinculado_nome).includes(termo)
             );
         });
@@ -820,10 +999,13 @@
         }
 
         tbody.innerHTML = filtrados.map(item => {
-            const isPlantao = (item.cargo_funcao || "").toUpperCase().includes("PLANT");
-            const badgeGrupo = isPlantao
-                ? '<span class="cg-badge-grupo is-plantao">PLANTÃO ADM</span>'
-                : '<span class="cg-badge-grupo is-coord">GER/COORD/SUP</span>';
+            const grupoNome = (item.cargo_funcao || "GER/COORD/SUP").trim();
+            const grupoNorm = _normCG(grupoNome);
+            let classeBadge = "is-custom";
+            if (grupoNorm.includes("plant")) classeBadge = "is-plantao";
+            else if (grupoNorm === _normCG("GER/COORD/SUP")) classeBadge = "is-coord";
+
+            const badgeGrupo = `<span class="cg-badge-grupo ${classeBadge}">${_escHtmlCG(grupoNome)}</span>`;
 
             const badgeVinculo = item.usuario_vinculado_nome
                 ? `<span class="cg-badge-vinculo linked">✓ ${_escHtmlCG(item.usuario_vinculado_nome)}</span>`
@@ -847,22 +1029,28 @@
     function abrirModalCoordenadorCG(coordId = null) {
         const inpId = document.getElementById("cg-coord-id");
         const inpNome = document.getElementById("cg-coord-nome");
-        const selGrupo = document.getElementById("cg-coord-grupo");
         const titulo = document.getElementById("modal-cg-coord-titulo");
+        const wrapNovo = document.getElementById("cg-coord-novo-grupo-wrap");
+        const inpNovo = document.getElementById("cg-coord-novo-grupo-nome");
+
+        if (wrapNovo) wrapNovo.style.display = "none";
+        if (inpNovo) {
+            inpNovo.required = false;
+            inpNovo.value = "";
+        }
 
         if (coordId) {
             const item = cgCoordenadoresCache.find(c => c.id === coordId);
             if (!item) return;
             inpId.value = item.id;
             inpNome.value = item.nome;
-            const isPlantao = (item.cargo_funcao || "").toUpperCase().includes("PLANT");
-            selGrupo.value = isPlantao ? "PLANTÃO ADM" : "GER/COORD/SUP";
+            popularSelectsGruposPapeisCG(item.cargo_funcao || "GER/COORD/SUP");
             popularSelectUsuariosCoordenadorCG(item.usuario_id || "");
             titulo.innerText = "Editar Responsável & Vínculo";
         } else {
             inpId.value = "";
             inpNome.value = "";
-            selGrupo.value = "GER/COORD/SUP";
+            popularSelectsGruposPapeisCG("GER/COORD/SUP");
             popularSelectUsuariosCoordenadorCG("");
             titulo.innerText = "Novo Responsável";
         }
@@ -879,8 +1067,23 @@
         e.preventDefault();
         const id = document.getElementById("cg-coord-id").value;
         const nome = document.getElementById("cg-coord-nome").value.trim();
-        const cargo_funcao = document.getElementById("cg-coord-grupo").value;
+        let cargo_funcao = document.getElementById("cg-coord-grupo").value;
         const usuario_id = document.getElementById("cg-coord-usuario-id").value || null;
+
+        if (cargo_funcao === "__NOVO__") {
+            const inpNovo = document.getElementById("cg-coord-novo-grupo-nome");
+            const novoGrupo = String(inpNovo?.value || "").trim().slice(0, 80);
+            if (novoGrupo.length < 2) {
+                mostrarToast("Informe o nome do novo grupo (mínimo 2 caracteres).", true);
+                inpNovo?.focus();
+                return;
+            }
+            cargo_funcao = novoGrupo;
+            if (!cgGruposCustomizadosPapeis.some(g => _normCG(g) === _normCG(novoGrupo))) {
+                cgGruposCustomizadosPapeis.push(novoGrupo);
+                _salvarGruposCustomizadosStorage();
+            }
+        }
 
         const btn = document.getElementById("btn-salvar-cg-coord");
         btn.disabled = true;

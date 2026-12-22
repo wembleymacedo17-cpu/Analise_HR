@@ -1,19 +1,20 @@
-﻿{
+{
   "faltas": {
     "ativo": false,
     "intervalo_horas": 2.0,
-    "proxima_execucao": null
+    "proxima_execucao": null,
+    "ultima_execucao": "2026-12-10T07:49:34.337686"
   },
   "estrutura": {
     "ativo": false,
     "intervalo_horas": 24.0,
     "proxima_execucao": null,
-    "ultima_execucao": null
+    "ultima_execucao": "2026-11-30T09:38:38.016053"
   },
   "censo": {
-    "ativo": false,
+    "ativo": true,
     "intervalo_horas": 0.5,
-    "proxima_execucao": null,
-    "ultima_execucao": null
+    "proxima_execucao": "2026-12-21T14:11:25.177065",
+    "ultima_execucao": "2026-12-11T10:44:47.097153"
   }
 }

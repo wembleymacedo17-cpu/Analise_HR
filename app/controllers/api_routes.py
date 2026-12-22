@@ -1205,6 +1205,7 @@ def analisar_falta():
     conseguiu_he = bool(data.get('conseguiu_he_cobertura')) if autorizado_he else False
     cobridor_id_raw = data.get('cobridor_colaborador_id')
 
+    nome_canonico = None
     if autorizado_he:
         autorizador_he_norm = _normalizar_nome_lista(autorizador_he_nome)
         listas_db = _obter_listas_autorizacao_ativas(db)
@@ -1392,11 +1393,34 @@ def analisar_falta():
     ocorrencia.status = 'ANALISADA'
     db.add(nova_analise)
 
+    cc_setor_falt = db.query(CentroCusto.nome).filter(CentroCusto.id == ocorrencia.centro_custo_id).scalar() or 'Setor'
+    autor_nome = session.get('usuario_nome') or 'Gestor'
+    data_br_oc = ocorrencia.data_ocorrencia.strftime('%d/%m/%Y') if ocorrencia.data_ocorrencia else '--'
+
+    if autorizado_he and nome_canonico:
+        gestor_mencionado = (
+            db.query(CoordenadorSupervisor)
+            .filter(
+                func.upper(CoordenadorSupervisor.nome) == nome_canonico.upper(),
+                CoordenadorSupervisor.ativo.is_(True),
+                CoordenadorSupervisor.usuario_id.isnot(None),
+            )
+            .first()
+        )
+        if gestor_mencionado and int(gestor_mencionado.usuario_id) != int(id_user):
+            enviar_notificacao_chat_sistema(
+                db=db,
+                remetente_id=int(id_user),
+                destinatario_id=int(gestor_mencionado.usuario_id),
+                titulo=f"Menção de Hora Extra • {cc_setor_falt}",
+                descricao=(
+                    f"{autor_nome} mencionou que você autorizou uma hora extra "
+                    f"no dia {data_br_oc} no CC {cc_setor_falt}."
+                ),
+            )
+
     if cc_ids_notificar:
-        cc_setor_falt = db.query(CentroCusto.nome).filter(CentroCusto.id == ocorrencia.centro_custo_id).scalar() or 'Setor'
         colab_falt = db.query(Colaborador.nome).filter(Colaborador.id == ocorrencia.colaborador_id).scalar() or 'Colaborador'
-        autor_nome = session.get('usuario_nome') or 'Gestor'
-        data_br_oc = ocorrencia.data_ocorrencia.strftime('%d/%m/%Y') if ocorrencia.data_ocorrencia else '--'
 
         for cc_alvo_id in cc_ids_notificar:
             uids_alvo = {
@@ -5318,52 +5342,49 @@ def listar_aprovadores_hora_extra():
         return jsonify({'sucesso': False, 'mensagem': 'Não autenticado.'}), 401
 
     db = get_db()
-    garantir_perfis_sistema(db)
-
     rows = (
         db.query(
-            Usuario.id,
-            Usuario.role,
+            CoordenadorSupervisor.id.label('coordenador_id'),
+            CoordenadorSupervisor.nome.label('coordenador_nome'),
+            CoordenadorSupervisor.cargo_funcao.label('grupo_papel'),
+            Usuario.id.label('usuario_id'),
             Colaborador.cracha,
-            Colaborador.nome,
-            PerfilAcesso.nome.label('perfil_nome'),
+            Colaborador.nome.label('usuario_nome'),
         )
+        .join(Usuario, CoordenadorSupervisor.usuario_id == Usuario.id)
         .join(Colaborador, Usuario.colaborador_id == Colaborador.id)
-        .outerjoin(PerfilAcesso, Usuario.perfil_id == PerfilAcesso.id)
-        .outerjoin(
-            PerfilPermissao,
-            (PerfilPermissao.perfil_id == PerfilAcesso.id)
-            & (PerfilPermissao.permissao_codigo == 'solicitacoes_he_aprovar'),
-        )
         .filter(
+            CoordenadorSupervisor.ativo.is_(True),
+            CoordenadorSupervisor.usuario_id.isnot(None),
             Usuario.ativo.is_(True),
             Colaborador.ativo.is_(True),
-            or_(
-                Usuario.role == 'ROOT',
-                PerfilAcesso.is_superadmin.is_(True),
-                PerfilPermissao.permissao_codigo == 'solicitacoes_he_aprovar',
-            ),
         )
-        .distinct()
-        .order_by(Colaborador.nome.asc())
+        .order_by(CoordenadorSupervisor.nome.asc())
         .all()
     )
 
+    aprovadores = []
+    vistos_uid = set()
+    for r in rows:
+        if r.usuario_id in vistos_uid:
+            continue
+        vistos_uid.add(r.usuario_id)
+        grupo_fmt = (r.grupo_papel or 'APROVADOR').strip()
+        aprovadores.append({
+            'coordenador_id': r.coordenador_id,
+            'usuario_id': r.usuario_id,
+            'cracha': r.cracha,
+            'nome': r.coordenador_nome or r.usuario_nome,
+            'role': grupo_fmt,
+            'label': f"{r.cracha} — {r.coordenador_nome or r.usuario_nome} ({grupo_fmt})",
+        })
+
     return jsonify({
         'sucesso': True,
-        'aprovadores': [
-            {
-                'usuario_id': r.id,
-                'cracha': r.cracha,
-                'nome': r.nome,
-                'role': r.role,
-                'label': f"{r.cracha} — {r.nome}" + (f" ({r.perfil_nome})" if r.perfil_nome else ""),
-            }
-            for r in rows
-        ],
-    }), 200        
+        'aprovadores': aprovadores,
+    }), 200
 
-PREFIXO_CARD_CHAT = "__CARD_JSON__:"
+
 
 
 def _buscar_usuarios_gestores_da_unidade(db, nome_unidade: str) -> list[int]:
