@@ -21,6 +21,45 @@
     border-bottom: 1px solid #e2e8f0;
 }
 
+.mapa-header-actions {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+
+.mapa-touch-btn {
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+}
+
+.mapa-touch-input {
+    min-height: 44px;
+}
+
+.mapa-pills-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 12px;
+    border-radius: 12px;
+    background: #f1f5f9;
+    border: 1px solid #dbe4f0;
+    font-size: 0.74rem;
+    font-weight: 700;
+}
+
+.mapa-pills-label {
+    color: #475569;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    margin-right: 4px;
+}
+
 .mapa-view-switcher {
     display: inline-flex;
     background: #0f172a;
@@ -31,7 +70,7 @@
 }
 
 .mapa-view-btn {
-    min-height: 36px;
+    min-height: 38px;
     border: none;
     background: transparent;
     color: #94a3b8;
@@ -61,7 +100,11 @@
 .mapa-indice-pill:focus-visible,
 .mapa-btn-refresh:focus-visible,
 .unidade-room-card:focus-visible,
-.matriz-dot-node:focus-visible {
+.matriz-dot-node:focus-visible,
+.mapa-share-trigger:focus-visible,
+.mapa-share-tile:focus-visible,
+.mapa-share-copy-btn:focus-visible,
+.mapa-share-contact-row:focus-visible {
     outline: 3px solid rgba(2, 132, 199, 0.45);
     outline-offset: 2px;
 }
@@ -85,7 +128,7 @@
 }
 
 .mapa-comp-btn {
-    min-height: 34px;
+    min-height: 38px;
     border: none;
     background: transparent;
     color: #475569;
@@ -116,13 +159,13 @@
 
 .mapa-premium-input,
 .mapa-premium-select {
-    height: 40px;
+    height: 44px;
     padding: 0 12px;
     border-radius: 11px;
     border: 1px solid #cbd5e1;
     background: #ffffff;
     color: #0f172a;
-    font-size: 0.8rem;
+    font-size: 0.82rem;
     font-weight: 600;
     outline: none;
     transition: border-color 0.16s ease, box-shadow 0.16s ease;
@@ -148,36 +191,37 @@
 }
 
 .mapa-premium-search {
-    height: 40px;
-    width: 185px;
+    height: 44px;
+    width: 190px;
     padding: 0 12px 0 32px;
     border-radius: 11px;
     border: 1px solid #cbd5e1;
     background: #ffffff;
     color: #0f172a;
-    font-size: 0.8rem;
+    font-size: 0.82rem;
     font-weight: 600;
     outline: none;
     transition: border-color 0.16s ease, box-shadow 0.16s ease, width 0.2s ease;
 }
 
 .mapa-premium-search:focus {
-    width: 215px;
+    width: 220px;
     border-color: #2563eb;
     box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.14);
 }
 
 .mapa-btn-refresh {
-    height: 40px;
+    height: 44px;
     padding: 0 16px;
     border: none;
     border-radius: 11px;
     background: linear-gradient(135deg, #1d4ed8 0%, #1e3a8a 100%);
     color: #ffffff;
-    font-size: 0.8rem;
+    font-size: 0.82rem;
     font-weight: 700;
     display: inline-flex;
     align-items: center;
+    justify-content: center;
     gap: 6px;
     cursor: pointer;
     box-shadow: 0 4px 12px rgba(29, 78, 216, 0.26);
@@ -192,6 +236,264 @@
 .mapa-btn-refresh:disabled {
     opacity: 0.65;
     cursor: not-allowed;
+}
+
+.mapa-share-trigger {
+    min-height: 44px;
+    padding: 0 16px;
+    border-radius: 10px;
+    border: 1px solid #cbd5e1;
+    background: #f1f5f9;
+    color: #0f172a;
+    font-size: 0.84rem;
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    cursor: pointer;
+    transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.mapa-share-trigger:hover {
+    background: #e2e8f0;
+    border-color: #94a3b8;
+}
+
+.mapa-share-modal-card {
+    max-width: 520px;
+}
+
+.mapa-share-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+}
+
+.mapa-share-tile {
+    border: 1.5px solid #e2e8f0;
+    border-radius: 14px;
+    background: #ffffff;
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+    cursor: pointer;
+    text-align: left;
+    min-height: 86px;
+    transition: border-color 0.15s ease, background-color 0.15s ease, transform 0.12s ease;
+}
+
+.mapa-share-tile:hover:not(:disabled) {
+    border-color: #93c5fd;
+    background: #f8fafc;
+    transform: translateY(-1px);
+}
+
+.mapa-share-tile:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+}
+
+.mapa-share-tile-icon {
+    width: 36px;
+    height: 36px;
+    border-radius: 10px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    margin-bottom: 2px;
+}
+
+.mapa-share-tile-icon.is-chat { background: #dbeafe; color: #1d4ed8; }
+.mapa-share-tile-icon.is-mural { background: #dcfce7; color: #047857; }
+.mapa-share-tile-icon.is-email { background: #fef3c7; color: #b45309; }
+.mapa-share-tile-icon.is-excel { background: #ecfdf5; color: #065f46; }
+
+.mapa-share-tile-title {
+    font-size: 0.86rem;
+    font-weight: 800;
+    color: #0f172a;
+}
+
+.mapa-share-tile-sub {
+    font-size: 0.72rem;
+    color: #64748b;
+    font-weight: 600;
+}
+
+.mapa-share-preview-box {
+    border: 1px solid #dbe4f0;
+    border-radius: 12px;
+    background: #f8fafc;
+    overflow: hidden;
+}
+
+.mapa-share-preview-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 8px 12px;
+    background: #eef2f6;
+    border-bottom: 1px solid #dbe4f0;
+    font-size: 0.74rem;
+    font-weight: 800;
+    color: #334155;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+}
+
+.mapa-share-copy-btn {
+    border: 1px solid #cbd5e1;
+    background: #ffffff;
+    color: #0f172a;
+    border-radius: 8px;
+    min-height: 32px;
+    padding: 0 10px;
+    font-size: 0.74rem;
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    cursor: pointer;
+}
+
+.mapa-share-copy-btn:hover {
+    background: #eff6ff;
+    border-color: #93c5fd;
+    color: #1d4ed8;
+}
+
+.mapa-share-preview-text {
+    margin: 0;
+    padding: 10px 12px;
+    max-height: 185px;
+    overflow-y: auto;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-size: 0.72rem;
+    line-height: 1.48;
+    color: #1e293b;
+    white-space: pre-wrap;
+    word-break: break-word;
+}
+
+.mapa-share-contacts-list {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    max-height: 280px;
+    overflow-y: auto;
+}
+
+.mapa-share-contact-row {
+    width: 100%;
+    border: 1px solid #e2e8f0;
+    border-radius: 12px;
+    background: #ffffff;
+    padding: 9px 12px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    cursor: pointer;
+    min-height: 54px;
+    transition: border-color 0.14s ease, background-color 0.14s ease;
+}
+
+.mapa-share-contact-row:hover:not(:disabled) {
+    border-color: #93c5fd;
+    background: #eff6ff;
+}
+
+.mapa-share-contact-row:disabled {
+    opacity: 0.65;
+    cursor: not-allowed;
+}
+
+.mapa-share-contact-avatar {
+    width: 36px;
+    height: 36px;
+    border-radius: 50%;
+    background: #1d4ed8;
+    color: #ffffff;
+    font-size: 0.76rem;
+    font-weight: 800;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+
+.mapa-share-send-pill {
+    font-size: 0.74rem;
+    font-weight: 800;
+    color: #1d4ed8;
+    background: #dbeafe;
+    padding: 5px 11px;
+    border-radius: 999px;
+    flex-shrink: 0;
+}
+
+.mapa-modal-btn-group {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.mapa-modal-footer-actions {
+    justify-content: space-between;
+    margin-top: 4px;
+    gap: 10px;
+}
+
+.mapa-form-grid-2 {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+}
+
+.mapa-form-grid-3 {
+    display: grid;
+    grid-template-columns: 1fr 1fr 2fr;
+    gap: 12px;
+}
+
+.mapa-disp-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    margin-top: 8px;
+}
+
+.mapa-disp-card {
+    background: #ffffff;
+    border: 1px solid #cbd5e1;
+    border-radius: 8px;
+    padding: 7px 10px;
+    font-size: 0.78rem;
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.mapa-nir-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+}
+
+.mapa-legenda-cores {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 0.7rem;
+    font-weight: 800;
+}
+
+.mapa-sheet-handle {
+    display: none;
 }
 
 .predio-wrapper {
@@ -259,12 +561,6 @@
     grid-template-columns: 112px minmax(0, 1fr);
     gap: 8px;
     align-items: stretch;
-}
-
-@media (max-width: 820px) {
-    .predio-andar-row {
-        grid-template-columns: 1fr;
-    }
 }
 
 .andar-badge-col {
@@ -669,6 +965,16 @@
     transition: border-color 0.15s ease, background-color 0.15s ease, color 0.15s ease;
 }
 
+.ro-check-ausencia {
+    border-color: #fca5a5;
+    color: #b91c1c;
+}
+
+.ro-check-emprestimo {
+    border-color: #93c5fd;
+    color: #1d4ed8;
+}
+
 .ro-check-card:hover,
 .ro-radio-row:hover {
     border-color: #2563eb;
@@ -682,13 +988,23 @@
     color: #1e3a8a;
 }
 
+.ro-check-ausencia:has(input:checked) {
+    border-color: #b91c1c;
+    background: #fef2f2;
+    color: #991b1b;
+}
+
 .ro-check-card input[type="checkbox"],
 .ro-radio-row input[type="radio"] {
-    width: 16px;
-    height: 16px;
+    width: 18px;
+    height: 18px;
     accent-color: #1d4ed8;
     cursor: pointer;
     flex-shrink: 0;
+}
+
+.ro-check-ausencia input[type="checkbox"] {
+    accent-color: #b91c1c;
 }
 
 .unidade-room-card.risco-ADEQUADO {
@@ -704,4 +1020,155 @@
 .matriz-dot-node.risco-borda-ADEQUADO {
     border-color: rgba(37, 99, 235, 0.8);
     box-shadow: inset 0 0 0 1px rgba(37, 99, 235, 0.22);
+}
+
+@media (max-width: 900px) {
+    .predio-andar-row {
+        grid-template-columns: 1fr;
+    }
+
+    .mapa-header-actions {
+        width: 100%;
+    }
+
+    .mapa-filtros-controls {
+        width: 100%;
+    }
+
+    .mapa-form-grid-3 {
+        grid-template-columns: 1fr 1fr;
+    }
+
+    .mapa-form-grid-3 > .field-group:last-child {
+        grid-column: 1 / -1;
+    }
+}
+
+@media (max-width: 640px) {
+    .mapa-toolbar-premium {
+        padding: 14px;
+        border-radius: 14px;
+    }
+
+    .mapa-header-actions,
+    .mapa-filter-pill-group,
+    .mapa-filtros-controls,
+    .mapa-view-switcher {
+        width: 100%;
+    }
+
+    .mapa-header-actions .btn,
+    .mapa-view-btn,
+    .mapa-comp-btn,
+    .mapa-btn-refresh {
+        flex: 1 1 auto;
+        min-height: 44px;
+    }
+
+    .mapa-filtros-controls > *,
+    .mapa-premium-select,
+    .mapa-premium-input,
+    .mapa-search-wrap,
+    .mapa-premium-search {
+        width: 100%;
+    }
+
+    .mapa-premium-search:focus {
+        width: 100%;
+    }
+
+    .mapa-premium-input,
+    .mapa-premium-select,
+    .mapa-premium-search,
+    .mapa-touch-input,
+    #aba-mapa-assistencial input,
+    #aba-mapa-assistencial select,
+    #aba-mapa-assistencial textarea,
+    .mapa-mobile-sheet input,
+    .mapa-mobile-sheet select,
+    .mapa-mobile-sheet textarea {
+        font-size: 16px;
+    }
+
+    .mapa-pills-bar {
+        overflow-x: auto;
+        flex-wrap: nowrap;
+        -webkit-overflow-scrolling: touch;
+        padding-bottom: 10px;
+    }
+
+    .mapa-pills-label {
+        white-space: nowrap;
+    }
+
+    .mapa-indice-pill {
+        flex-shrink: 0;
+        min-height: 40px !important;
+    }
+
+    .mapa-mobile-sheet {
+        align-items: flex-end;
+        padding: 0;
+    }
+
+    .mapa-sheet-card {
+        width: 100%;
+        max-width: 100% !important;
+        max-height: 92vh;
+        border-radius: 20px 20px 0 0;
+        padding: 12px 14px calc(16px + env(safe-area-inset-bottom));
+        margin: 0;
+    }
+
+    .mapa-sheet-handle {
+        display: block;
+        width: 44px;
+        height: 5px;
+        border-radius: 999px;
+        background: #cbd5e1;
+        margin: 0 auto 10px;
+        flex-shrink: 0;
+    }
+
+    .mapa-modal-btn-group {
+        width: 100%;
+    }
+
+    .mapa-modal-btn-group .btn,
+    .mapa-share-trigger {
+        flex: 1 1 calc(50% - 4px);
+    }
+
+    .mapa-form-grid-2,
+    .mapa-form-grid-3,
+    .mapa-disp-grid,
+    .mapa-nir-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .mapa-share-grid {
+        grid-template-columns: 1fr 1fr;
+    }
+
+    .mapa-modal-footer-actions {
+        flex-direction: column-reverse;
+        padding-bottom: env(safe-area-inset-bottom);
+    }
+
+    .mapa-modal-footer-actions .btn {
+        width: 100%;
+        min-height: 46px;
+    }
+
+    .detalhe-grid {
+        grid-template-columns: 1fr 1fr;
+    }
+
+    .matriz-dots-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .predio-roof-title {
+        font-size: 1.05rem;
+    }
 }

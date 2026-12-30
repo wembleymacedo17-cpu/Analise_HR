@@ -241,22 +241,118 @@
                     <span>Emprestar / Receber Colaborador</span>
                 </button>
                 {% endif %}
-                <div class="mapa-share-wrap">
-                    <button type="button" class="btn btn-outline mapa-touch-btn" id="btn-compartilhar-unidade" aria-haspopup="true" aria-expanded="false" onclick="toggleMenuCompartilharUnidade(event)">
-                        <span>Compartilhar ▾</span>
-                    </button>
-                    <div id="menu-compartilhar-unidade" class="mapa-share-menu" role="menu">
-                        <button type="button" class="mapa-share-item" role="menuitem" onclick="compartilharUnidadeVia('CHAT')">💬 Enviar no Chat</button>
-                        <button type="button" class="mapa-share-item" role="menuitem" onclick="compartilharUnidadeVia('MURAL')">📰 Publicar no Mural</button>
-                        <button type="button" class="mapa-share-item" role="menuitem" onclick="compartilharUnidadeVia('EMAIL')">✉️ Enviar por E-mail</button>
-                        <button type="button" class="mapa-share-item" role="menuitem" onclick="compartilharUnidadeVia('EXCEL')">📊 Baixar Excel (CSV)</button>
-                    </div>
-                </div>
+                <button type="button" class="mapa-share-trigger" onclick="abrirModalCompartilharUnidade()">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                        <circle cx="18" cy="5" r="3"></circle>
+                        <circle cx="6" cy="12" r="3"></circle>
+                        <circle cx="18" cy="19" r="3"></circle>
+                        <line x1="8.59" y1="13.51" x2="15.42" y2="17.49"></line>
+                        <line x1="15.41" y1="6.51" x2="8.59" y2="10.49"></line>
+                    </svg>
+                    <span>Compartilhar</span>
+                </button>
                 <button type="button" class="btn btn-secondary mapa-touch-btn" onclick="fecharModalUnidadeMapa()">Fechar</button>
             </div>
         </div>
 
         <div class="modal-body-scroll" id="mu-conteudo"></div>
+    </div>
+</div>
+
+<div id="modal-compartilhar-unidade" class="modal-backdrop modal-top mapa-mobile-sheet" onclick="fecharModalCompartilharUnidade()">
+    <div class="modal-card mapa-sheet-card mapa-share-modal-card" onclick="event.stopPropagation()">
+        <div class="mapa-sheet-handle" aria-hidden="true"></div>
+        <div class="modal-header">
+            <div style="min-width:0;">
+                <h3>Compartilhar relatório</h3>
+                <div class="modal-info" id="share-modal-subtitulo">--</div>
+            </div>
+            <button type="button" class="btn btn-secondary mapa-touch-btn" onclick="fecharModalCompartilharUnidade()">Fechar</button>
+        </div>
+
+        <div class="modal-body-scroll" style="display:flex; flex-direction:column; gap:14px;">
+            <div id="share-view-canais">
+                <div class="mapa-share-grid">
+                    <button type="button" class="mapa-share-tile" onclick="abrirPainelChatCompartilhar()">
+                        <span class="mapa-share-tile-icon is-chat">
+                            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+                                <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"></path>
+                            </svg>
+                        </span>
+                        <span class="mapa-share-tile-title">Chat</span>
+                        <span class="mapa-share-tile-sub">Enviar para um contato</span>
+                    </button>
+
+                    <button type="button" class="mapa-share-tile" id="btn-share-mural" onclick="compartilharUnidadeVia('MURAL')">
+                        <span class="mapa-share-tile-icon is-mural">
+                            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+                                <path d="M4 22h16a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2H8a2 2 0 0 0-2 2v16a2 2 0 0 1-2 2Zm0 0a2 2 0 0 1-2-2v-9c0-1.1.9-2 2-2h2"></path>
+                                <path d="M18 14h-8"></path>
+                                <path d="M15 18h-5"></path>
+                                <path d="M10 6h8v4h-8V6Z"></path>
+                            </svg>
+                        </span>
+                        <span class="mapa-share-tile-title">Mural</span>
+                        <span class="mapa-share-tile-sub">Publicar no feed</span>
+                    </button>
+
+                    <button type="button" class="mapa-share-tile" onclick="compartilharUnidadeVia('EMAIL')">
+                        <span class="mapa-share-tile-icon is-email">
+                            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+                                <rect x="2" y="4" width="20" height="16" rx="2"></rect>
+                                <path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"></path>
+                            </svg>
+                        </span>
+                        <span class="mapa-share-tile-title">E-mail</span>
+                        <span class="mapa-share-tile-sub">Abrir rascunho completo</span>
+                    </button>
+
+                    <button type="button" class="mapa-share-tile" onclick="compartilharUnidadeVia('EXCEL')">
+                        <span class="mapa-share-tile-icon is-excel">
+                            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+                                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+                                <polyline points="14 2 14 8 20 8"></polyline>
+                                <line x1="8" y1="13" x2="16" y2="13"></line>
+                                <line x1="8" y1="17" x2="16" y2="17"></line>
+                                <line x1="10" y1="9" x2="8" y2="9"></line>
+                            </svg>
+                        </span>
+                        <span class="mapa-share-tile-title">Excel (CSV)</span>
+                        <span class="mapa-share-tile-sub">Baixar planilha completa</span>
+                    </button>
+                </div>
+
+                <div class="mapa-share-preview-box">
+                    <div class="mapa-share-preview-head">
+                        <span>Prévia do relatório completo</span>
+                        <button type="button" class="mapa-share-copy-btn" onclick="compartilharUnidadeVia('COPIAR')">
+                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                                <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
+                                <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
+                            </svg>
+                            <span>Copiar texto</span>
+                        </button>
+                    </div>
+                    <pre id="share-modal-preview" class="mapa-share-preview-text"></pre>
+                </div>
+            </div>
+
+            <div id="share-view-chat" style="display:none; flex-direction:column; gap:10px;">
+                <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
+                    <strong style="font-size:0.86rem; color:#0f172a;">Escolha o destinatário no Chat</strong>
+                    <button type="button" class="btn btn-outline btn-sm" style="min-height:36px;" onclick="voltarCanaisCompartilhar()">Voltar</button>
+                </div>
+                <input
+                    type="search"
+                    id="share-chat-busca"
+                    class="input-control mapa-touch-input"
+                    placeholder="Buscar por nome, crachá ou perfil..."
+                    autocomplete="off"
+                    oninput="renderizarContatosCompartilharChat()"
+                >
+                <div id="share-chat-lista" class="mapa-share-contacts-list"></div>
+            </div>
+        </div>
     </div>
 </div>
 
@@ -476,6 +572,7 @@
     let unidadesMapaIndex = new Map();
     let unidadeModalAtual = null;
     let _equipeMapeadaCache = [];
+    let _shareContatosChatCache = [];
 
     function _labelJornadaMapa(j) {
         const cod = String(j || "12H").toUpperCase();
@@ -541,6 +638,7 @@
 
     function _fecharModaisMapaAbertos() {
         const ids = [
+            "modal-compartilhar-unidade",
             "modal-registro-ocorrencia-mapa",
             "modal-remanejamento-integrada",
             "modal-mapear-equipe",
@@ -562,102 +660,339 @@
 
     document.addEventListener("keydown", (e) => {
         if (e.key === "Escape") {
-            const menu = document.getElementById("menu-compartilhar-unidade");
-            if (menu && menu.style.display === "block") {
-                menu.style.display = "none";
-                document.getElementById("btn-compartilhar-unidade")?.setAttribute("aria-expanded", "false");
-                return;
-            }
             _fecharModaisMapaAbertos();
         }
     });
 
-    function toggleMenuCompartilharUnidade(e) {
-        if (e) e.stopPropagation();
-        const menu = document.getElementById("menu-compartilhar-unidade");
-        const btn = document.getElementById("btn-compartilhar-unidade");
-        if (!menu) return;
-        const abrindo = menu.style.display !== "block";
-        menu.style.display = abrindo ? "block" : "none";
-        if (btn) btn.setAttribute("aria-expanded", abrindo ? "true" : "false");
+    function _montarRelatorioCompletoUnidade(u) {
+        const av = u.avaliacao || avaliarIndicadoresUnidade(u);
+        const il = av.indiceLeitos;
+        const rp = av.riscoPac;
+        const enfNome = _extrairEnfermeirosDaObservacaoMapa(u.observacao);
+        const obsLimpa = _limparObsGestorDuplicada(u.observacao);
+        const isNoturno = String(mapaAssistencialData?.turno || "").toUpperCase() === "NOTURNO";
+
+        const linhas = [
+            `RELATÓRIO DO MAPA ASSISTENCIAL`,
+            `Unidade: ${u.nome_unidade}`,
+            `Bloco: ${u.bloco_label || "--"} | Data: ${mapaAssistencialData.data_br} | Turno: ${mapaAssistencialData.turno}`,
+        ];
+
+        if (u.programado) {
+            linhas.push(`Lançado por: ${u.gestor_nome || "--"} em ${u.atualizado_em || "--"}`);
+            linhas.push(`Classificação: ${rp.label} (${u.pacientes_por_colaborador ?? 0} pac/colab) | ${il.label} (${il.valorFmt} leitos/colab)`);
+        } else {
+            linhas.push(`Status: Programação Assistencial ainda não lançada para este turno`);
+        }
+
+        if (enfNome) {
+            linhas.push(`Enfermeiro(a) Responsável: ${enfNome}`);
+        }
+
+        linhas.push(``);
+        linhas.push(`LEITOS E OCUPAÇÃO`);
+        if (u.programado) {
+            linhas.push(`Pacientes Internados: ${u.pacientes_internados ?? 0}`);
+            linhas.push(`Taxa de Ocupação: ${u.taxa_ocupacao ?? 0}%`);
+            linhas.push(`Leitos Físicos: ${u.leitos_fisicos ?? 0} | Bloqueados: ${u.leitos_bloqueados ?? 0}`);
+            linhas.push(`Leitos Operacionais: ${u.leitos_operacionais ?? 0} | Vagos: ${u.leitos_vagos ?? 0}`);
+            linhas.push(`Equipe Prog. → Efetiva: ${u.qtd_programados ?? 0} → ${u.qtd_efetivos ?? 0}`);
+        } else {
+            linhas.push(`Internados (Censo MV atual): ${u.internados_censo_atual ?? 0}`);
+        }
+
+        if (u.programado && u.composicao_jornada) {
+            const cj = u.composicao_jornada;
+            linhas.push(``);
+            linhas.push(`COMPOSIÇÃO DA EQUIPE POR JORNADA`);
+            linhas.push(`12h: Prog. ${cj.programado["12H"]} | Ausên. -${cj.ausencias["12H"]} | Empr. -${cj.emprestados["12H"]} | Receb. +${cj.recebidos["12H"]} | Efetivo ${cj.efetivo["12H"]}`);
+            if (!isNoturno) {
+                linhas.push(`6h Manhã: Prog. ${cj.programado["6H_MANHA"]} | Ausên. -${cj.ausencias["6H_MANHA"]} | Empr. -${cj.emprestados["6H_MANHA"]} | Receb. +${cj.recebidos["6H_MANHA"]} | Efetivo ${cj.efetivo["6H_MANHA"]}`);
+                linhas.push(`6h Tarde: Prog. ${cj.programado["6H_TARDE"]} | Ausên. -${cj.ausencias["6H_TARDE"]} | Empr. -${cj.emprestados["6H_TARDE"]} | Receb. +${cj.recebidos["6H_TARDE"]} | Efetivo ${cj.efetivo["6H_TARDE"]}`);
+                linhas.push(`Disponíveis Manhã (12h+6hM): ${cj.disponibilidade_periodo.manha} | Disponíveis Tarde (12h+6hT): ${cj.disponibilidade_periodo.tarde}`);
+            }
+        }
+
+        linhas.push(``);
+        linhas.push(`MOVIMENTAÇÃO CENSO MV / NIR`);
+        linhas.push(`Altas (Médica): ${Number(u.qtd_altas || 0)} | Leitos Cedidos: ${Number(u.qtd_leitos_cedidos || 0)} | Leitos Regulados: ${Number(u.qtd_leitos_regulados || 0)}`);
+
+        linhas.push(``);
+        linhas.push(`REMANEJAMENTOS NO TURNO`);
+        const rems = Array.isArray(u.remanejamentos) ? u.remanejamentos : [];
+        if (rems.length) {
+            rems.forEach(r => {
+                const acao = r.tipo === "EMPRESTIMO" ? "Emprestou para" : "Recebeu de";
+                const statusTxt = String(r.status || "ATIVO").toUpperCase() === "CANCELADO" ? " [CANCELADO]" : "";
+                linhas.push(`- ${acao} ${r.unidade_contraparte} (${_labelCategoriaProfMapa(r.categoria_profissional)} • ${_labelJornadaMapa(r.jornada)}): ${r.quantidade} colab.${statusTxt}`);
+            });
+        } else {
+            linhas.push(`Sem remanejamentos registrados neste turno.`);
+        }
+
+        if (obsLimpa) {
+            linhas.push(``);
+            linhas.push(`OBSERVAÇÃO DO GESTOR`);
+            linhas.push(obsLimpa);
+        }
+
+        const ocorrs = Array.isArray(u.ocorrencias_dia) ? u.ocorrencias_dia : [];
+        linhas.push(``);
+        linhas.push(`OCORRÊNCIAS REGISTRADAS NO DIA (${ocorrs.length})`);
+        if (ocorrs.length) {
+            ocorrs.forEach((it, idx) => {
+                const isAssist = (it.categoria_ocorrencia || "ADMINISTRATIVA").toUpperCase() === "ASSISTENCIAL";
+                const tipoTxt = isAssist ? "Assistencial" : "Administrativa";
+                const ocorrTxt = (it.ocorrencias_lista && it.ocorrencias_lista.length) ? it.ocorrencias_lista.join(" + ") : tipoTxt;
+                linhas.push(`${idx + 1}. [${tipoTxt} • ${_labelCategoriaProfMapa(it.categoria_profissional)} • ${_labelJornadaMapa(it.jornada)}] ${ocorrTxt} — ${it.resumo_completo || ""} (${it.registrado_por || ""} em ${it.atualizado_em || ""})`);
+            });
+        } else if (u.conduta_assistencial) {
+            const ca = u.conduta_assistencial;
+            linhas.push(`- ${(ca.ocorrencias_lista || []).join(" + ")} — ${ca.resumo_completo || ""} (${ca.registrado_por || ""} em ${ca.atualizado_em || ""})`);
+        } else {
+            linhas.push(`Nenhuma ocorrência registrada nesta data.`);
+        }
+
+        return linhas.join("\n");
     }
 
-    document.addEventListener("click", () => {
-        const menu = document.getElementById("menu-compartilhar-unidade");
-        const btn = document.getElementById("btn-compartilhar-unidade");
-        if (menu) menu.style.display = "none";
-        if (btn) btn.setAttribute("aria-expanded", "false");
-    });
+    function abrirModalCompartilharUnidade() {
+        if (!unidadeModalAtual || !mapaAssistencialData) return;
+        const sub = document.getElementById("share-modal-subtitulo");
+        const prev = document.getElementById("share-modal-preview");
+        if (sub) {
+            sub.innerText = `${unidadeModalAtual.nome_unidade} • ${mapaAssistencialData.data_br} (${mapaAssistencialData.turno})`;
+        }
+        if (prev) {
+            prev.innerText = _montarRelatorioCompletoUnidade(unidadeModalAtual);
+        }
+        voltarCanaisCompartilhar();
+        const modal = document.getElementById("modal-compartilhar-unidade");
+        if (modal) {
+            modal.style.display = "flex";
+            _registrarEstadoModalMobile("modal-compartilhar-unidade");
+        }
+    }
 
-    function _montarTextoResumoUnidade(u) {
-        const cj = u.composicao_jornada || {};
-        const ef = cj.efetivo || {};
-        return [
-            `Unidade: ${u.nome_unidade} (${mapaAssistencialData.data_br} • ${mapaAssistencialData.turno})`,
-            `Internados: ${u.pacientes_internados ?? 0} | Ocupação: ${u.taxa_ocupacao ?? 0}%`,
-            `Equipe Prog. → Efetiva: ${u.qtd_programados ?? 0} → ${u.qtd_efetivos ?? 0}`,
-            `Por Jornada (Efetivo): 12h=${ef["12H"] ?? 0} | 6hM=${ef["6H_MANHA"] ?? 0} | 6hT=${ef["6H_TARDE"] ?? 0}`,
-            `Ausências: -${u.qtd_ausencias ?? 0} | Emprestados: -${u.qtd_emprestados ?? 0} | Recebidos: +${u.qtd_recebidos ?? 0}`,
-            `Pac/Colab: ${u.pacientes_por_colaborador ?? 0} | Leitos/Colab: ${u.leitos_por_colaborador ?? 0}`,
-        ].join("\n");
+    function fecharModalCompartilharUnidade() {
+        const modal = document.getElementById("modal-compartilhar-unidade");
+        if (modal) modal.style.display = "none";
+    }
+
+    function voltarCanaisCompartilhar() {
+        const vCanais = document.getElementById("share-view-canais");
+        const vChat = document.getElementById("share-view-chat");
+        if (vCanais) vCanais.style.display = "block";
+        if (vChat) vChat.style.display = "none";
+    }
+
+    async function abrirPainelChatCompartilhar() {
+        const vCanais = document.getElementById("share-view-canais");
+        const vChat = document.getElementById("share-view-chat");
+        const lista = document.getElementById("share-chat-lista");
+        const busca = document.getElementById("share-chat-busca");
+        if (vCanais) vCanais.style.display = "none";
+        if (vChat) vChat.style.display = "flex";
+        if (busca) busca.value = "";
+        if (lista) lista.innerHTML = '<div style="padding:18px; text-align:center; color:#64748b; font-size:0.82rem;">Carregando contatos...</div>';
+
+        try {
+            const res = await fetch("/api/chat/conversas", { cache: "no-store" });
+            const d = await res.json();
+            if (!res.ok || !d.sucesso) {
+                if (lista) lista.innerHTML = '<div style="padding:18px; text-align:center; color:#dc2626; font-size:0.82rem;">Sem permissão ou erro ao carregar contatos.</div>';
+                return;
+            }
+            _shareContatosChatCache = d.conversas || [];
+            renderizarContatosCompartilharChat();
+        } catch (_) {
+            if (lista) lista.innerHTML = '<div style="padding:18px; text-align:center; color:#dc2626; font-size:0.82rem;">Erro de conexão ao carregar contatos.</div>';
+        }
+    }
+
+    function renderizarContatosCompartilharChat() {
+        const listaEl = document.getElementById("share-chat-lista");
+        if (!listaEl) return;
+        const termo = _normalizarChaveCC(document.getElementById("share-chat-busca")?.value || "");
+        const filtrados = termo
+            ? _shareContatosChatCache.filter(c => _normalizarChaveCC(`${c.nome} ${c.cracha} ${c.perfil_nome}`).includes(termo))
+            : _shareContatosChatCache;
+
+        if (!filtrados.length) {
+            listaEl.innerHTML = '<div style="padding:18px; text-align:center; color:#64748b; font-size:0.82rem;">Nenhum contato encontrado.</div>';
+            return;
+        }
+
+        listaEl.innerHTML = filtrados.map(c => {
+            const iniciais = String(c.nome || "U").trim().split(/\s+/).filter(Boolean);
+            const sig = (iniciais.length >= 2 ? iniciais[0][0] + iniciais[1][0] : (iniciais[0] || "U").slice(0, 2)).toUpperCase();
+            return `
+                <button type="button" class="mapa-share-contact-row" onclick="enviarRelatorioParaContatoChat(${Number(c.usuario_id)}, '${_escaparJsMapa(c.nome)}', this)">
+                    <span class="mapa-share-contact-avatar">${_escaparHtmlMapa(sig)}</span>
+                    <span style="min-width:0; flex:1; text-align:left;">
+                        <strong style="display:block; font-size:0.84rem; color:#0f172a; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${_escaparHtmlMapa(c.nome)}</strong>
+                        <span style="display:block; font-size:0.73rem; color:#64748b;">${_escaparHtmlMapa(c.cracha)} • ${_escaparHtmlMapa(c.perfil_nome)}</span>
+                    </span>
+                    <span class="mapa-share-send-pill">Enviar</span>
+                </button>
+            `;
+        }).join("");
+    }
+
+    async function enviarRelatorioParaContatoChat(usuarioId, nomeContato, btnEl) {
+        if (!unidadeModalAtual || !mapaAssistencialData) return;
+        const texto = _montarRelatorioCompletoUnidade(unidadeModalAtual);
+        const pill = btnEl?.querySelector(".mapa-share-send-pill");
+        if (btnEl) btnEl.disabled = true;
+        if (pill) pill.innerText = "Enviando...";
+
+        try {
+            const res = await fetch("/api/chat/mensagens", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ destinatario_id: usuarioId, texto }),
+            });
+            const d = await res.json();
+            if (res.ok && d.sucesso) {
+                mostrarToast(`Relatório completo enviado no Chat para ${nomeContato}!`);
+                fecharModalCompartilharUnidade();
+                if (typeof carregarConversasChatbox === "function") carregarConversasChatbox(true);
+            } else {
+                mostrarToast(d.mensagem || "Não foi possível enviar no Chat.", true);
+                if (btnEl) btnEl.disabled = false;
+                if (pill) pill.innerText = "Enviar";
+            }
+        } catch (_) {
+            mostrarToast("Erro de conexão ao enviar no Chat.", true);
+            if (btnEl) btnEl.disabled = false;
+            if (pill) pill.innerText = "Enviar";
+        }
+    }
+
+    async function _copiarTextoSeguro(texto) {
+        if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+            try {
+                await navigator.clipboard.writeText(texto);
+                return true;
+            } catch (_) {}
+        }
+        try {
+            const ta = document.createElement("textarea");
+            ta.value = texto;
+            ta.style.position = "fixed";
+            ta.style.left = "-9999px";
+            document.body.appendChild(ta);
+            ta.select();
+            const ok = document.execCommand("copy");
+            document.body.removeChild(ta);
+            return ok;
+        } catch (_) {
+            return false;
+        }
     }
 
     async function compartilharUnidadeVia(canal) {
-        const menu = document.getElementById("menu-compartilhar-unidade");
-        if (menu) menu.style.display = "none";
-        document.getElementById("btn-compartilhar-unidade")?.setAttribute("aria-expanded", "false");
         if (!unidadeModalAtual || !mapaAssistencialData) return;
-
         const u = unidadeModalAtual;
-        const resumo = _montarTextoResumoUnidade(u);
+        const relatorio = _montarRelatorioCompletoUnidade(u);
+
+        if (canal === "COPIAR") {
+            const ok = await _copiarTextoSeguro(relatorio);
+            mostrarToast(ok ? "Relatório completo copiado!" : "Não foi possível copiar automaticamente.", !ok);
+            return;
+        }
 
         if (canal === "EMAIL") {
-            const assunto = encodeURIComponent(`Mapa Assistencial - ${u.nome_unidade} (${mapaAssistencialData.data_br})`);
-            window.location.href = `mailto:?subject=${assunto}&body=${encodeURIComponent(resumo)}`;
+            const assunto = encodeURIComponent(`Relatório Mapa Assistencial - ${u.nome_unidade} (${mapaAssistencialData.data_br} ${mapaAssistencialData.turno})`);
+            const corpo = encodeURIComponent(relatorio);
+            if (corpo.length > 1800) {
+                await _copiarTextoSeguro(relatorio);
+                mostrarToast("Relatório copiado! Se o e-mail cortar o texto, cole com Ctrl+V.");
+            }
+            window.location.href = `mailto:?subject=${assunto}&body=${corpo}`;
             return;
         }
 
         if (canal === "EXCEL") {
             const cj = u.composicao_jornada || {};
+            const enfNome = _extrairEnfermeirosDaObservacaoMapa(u.observacao);
+            const obsLimpa = _limparObsGestorDuplicada(u.observacao);
             const linhas = [
-                ["Unidade", "Data", "Turno", "Internados", "Ocupacao%", "Prog_Total", "Ausencias", "Emprestados", "Recebidos", "Efetivo_Total", "Efetivo_12h", "Efetivo_6hM", "Efetivo_6hT"],
-                [
-                    u.nome_unidade,
-                    mapaAssistencialData.data_br,
-                    mapaAssistencialData.turno,
-                    u.pacientes_internados ?? 0,
-                    u.taxa_ocupacao ?? 0,
-                    u.qtd_programados ?? 0,
-                    u.qtd_ausencias ?? 0,
-                    u.qtd_emprestados ?? 0,
-                    u.qtd_recebidos ?? 0,
-                    u.qtd_efetivos ?? 0,
-                    cj.efetivo?.["12H"] ?? 0,
-                    cj.efetivo?.["6H_MANHA"] ?? 0,
-                    cj.efetivo?.["6H_TARDE"] ?? 0,
-                ],
+                ["SEÇÃO", "CAMPO", "DETALHE", "VALOR", "COMPLEMENTO"],
+                ["IDENTIFICAÇÃO", "Unidade", u.nome_unidade, mapaAssistencialData.data_br, mapaAssistencialData.turno],
+                ["IDENTIFICAÇÃO", "Bloco", u.bloco_label || "", u.gestor_nome || "", u.atualizado_em || ""],
+                ["IDENTIFICAÇÃO", "Enfermeiro(a) Responsável", enfNome || "", "", ""],
+                ["LEITOS E OCUPAÇÃO", "Pacientes Internados", String(u.pacientes_internados ?? u.internados_censo_atual ?? 0), "Taxa de Ocupação (%)", String(u.taxa_ocupacao ?? 0)],
+                ["LEITOS E OCUPAÇÃO", "Leitos Físicos", String(u.leitos_fisicos ?? 0), "Leitos Bloqueados", String(u.leitos_bloqueados ?? 0)],
+                ["LEITOS E OCUPAÇÃO", "Leitos Operacionais", String(u.leitos_operacionais ?? 0), "Leitos Vagos", String(u.leitos_vagos ?? 0)],
+                ["EQUIPE", "Programada", String(u.qtd_programados ?? 0), "Efetiva", String(u.qtd_efetivos ?? 0)],
+                ["EQUIPE", "Ausências", String(u.qtd_ausencias ?? 0), "Emprestados / Recebidos", `${u.qtd_emprestados ?? 0} / ${u.qtd_recebidos ?? 0}`],
+                ["INDICADORES", "Pacientes / Colaborador", String(u.pacientes_por_colaborador ?? 0), "Leitos / Colaborador", String(u.leitos_por_colaborador ?? 0)],
+                ["CENSO MV / NIR", "Altas Médicas", String(u.qtd_altas ?? 0), "Cedidos / Regulados", `${u.qtd_leitos_cedidos ?? 0} / ${u.qtd_leitos_regulados ?? 0}`],
             ];
-            const csv = "\uFEFF" + linhas.map(l => l.map(v => `"${String(v).replace(/"/g, '""')}"`).join(";")).join("\n");
+
+            if (cj.programado && cj.efetivo) {
+                ["12H", "6H_MANHA", "6H_TARDE"].forEach(chave => {
+                    linhas.push([
+                        "JORNADA",
+                        _labelJornadaMapa(chave),
+                        `Prog: ${cj.programado[chave]} | Ausên: -${cj.ausencias[chave]}`,
+                        `Empr: -${cj.emprestados[chave]} | Receb: +${cj.recebidos[chave]}`,
+                        `Efetivo: ${cj.efetivo[chave]}`,
+                    ]);
+                });
+                if (cj.disponibilidade_periodo) {
+                    linhas.push(["DISPONIBILIDADE", "Manhã (12h+6hM)", String(cj.disponibilidade_periodo.manha), "Tarde (12h+6hT)", String(cj.disponibilidade_periodo.tarde)]);
+                }
+            }
+
+            (u.remanejamentos || []).forEach(r => {
+                linhas.push([
+                    "REMANEJAMENTO",
+                    r.tipo === "EMPRESTIMO" ? "Emprestou para" : "Recebeu de",
+                    r.unidade_contraparte || "",
+                    `${_labelCategoriaProfMapa(r.categoria_profissional)} • ${_labelJornadaMapa(r.jornada)}`,
+                    `Qtd: ${r.quantidade} • Status: ${String(r.status || "ATIVO").toUpperCase()}`,
+                ]);
+            });
+
+            (u.ocorrencias_dia || []).forEach(it => {
+                linhas.push([
+                    "OCORRÊNCIA",
+                    it.categoria_ocorrencia || "ADMINISTRATIVA",
+                    `${_labelCategoriaProfMapa(it.categoria_profissional)} • ${_labelJornadaMapa(it.jornada)}`,
+                    (it.ocorrencias_lista || []).join(" + "),
+                    `${it.resumo_completo || ""} (${it.registrado_por || ""} em ${it.atualizado_em || ""})`,
+                ]);
+            });
+
+            if (obsLimpa) {
+                linhas.push(["OBSERVAÇÃO", "Gestor", obsLimpa, "", ""]);
+            }
+
+            const csv = "\uFEFF" + linhas.map(l => l.map(v => `"${String(v ?? "").replace(/"/g, '""')}"`).join(";")).join("\n");
             const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
             const url = URL.createObjectURL(blob);
             const a = document.createElement("a");
             a.href = url;
-            a.download = `mapa_${u.nome_unidade.replace(/[^a-zA-Z0-9]+/g, "_")}_${mapaAssistencialData.data_iso}.csv`;
+            a.download = `relatorio_${u.nome_unidade.replace(/[^a-zA-Z0-9]+/g, "_")}_${mapaAssistencialData.data_iso}.csv`;
             a.click();
             URL.revokeObjectURL(url);
-            mostrarToast("Planilha exportada com sucesso!");
+            mostrarToast("Planilha completa exportada com sucesso!");
             return;
         }
 
         if (canal === "MURAL") {
+            const btnMural = document.getElementById("btn-share-mural");
+            if (btnMural) btnMural.disabled = true;
             try {
                 const res = await fetch("/api/mural/mensagens", {
                     method: "POST",
                     headers: { "Content-Type": "application/json" },
                     body: JSON.stringify({
                         tipo: "AVISO_PERFIL",
-                        titulo: `Situação • ${u.nome_unidade} (${mapaAssistencialData.data_br})`,
-                        conteudo: resumo,
+                        titulo: `Relatório • ${u.nome_unidade} (${mapaAssistencialData.data_br} ${mapaAssistencialData.turno})`,
+                        conteudo: relatorio,
                         unidade_destino: u.nome_unidade,
                         data_referencia: mapaAssistencialData.data_iso,
                         turno: mapaAssistencialData.turno,
@@ -665,21 +1000,14 @@
                 });
                 const d = await res.json();
                 mostrarToast(d.mensagem || "Publicado no Mural!", !d.sucesso);
+                if (d.sucesso) {
+                    if (typeof carregarMuralMensagens === "function") carregarMuralMensagens(true);
+                    fecharModalCompartilharUnidade();
+                }
             } catch (_) {
                 mostrarToast("Erro ao publicar no Mural.", true);
-            }
-            return;
-        }
-
-        if (canal === "CHAT") {
-            try {
-                await navigator.clipboard.writeText(resumo);
-            } catch (_) {}
-            if (typeof toggleChatboxWidget === "function") {
-                toggleChatboxWidget(true);
-                mostrarToast("Resumo copiado! Escolha o contato e cole no Chat.");
-            } else {
-                mostrarToast("Resumo copiado para a área de transferência!");
+            } finally {
+                if (btnMural) btnMural.disabled = false;
             }
         }
     }
