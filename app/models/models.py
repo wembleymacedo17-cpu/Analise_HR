@@ -311,6 +311,9 @@ class ProgramacaoAssistencial(Base):
     qtd_colaboradores_novos = Column(Integer, default=0, nullable=False)
     pacientes_colaboradores_novos = Column(Integer, default=0, nullable=False)
     detalhe_colaboradores_novos = Column(Text, nullable=True)
+    tem_enfermeiros_novos = Column(Boolean, default=False, nullable=False)
+    qtd_enfermeiros_novos = Column(Integer, default=0, nullable=False)
+    detalhe_enfermeiros_novos = Column(Text, nullable=True)
 
     pacientes_internados = Column(Integer, default=0, nullable=False)
     leitos_operacionais = Column(Integer, default=0, nullable=False)

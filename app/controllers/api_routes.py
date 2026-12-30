@@ -2889,6 +2889,13 @@ def contexto_programacao_assistencial():
                 except Exception:
                     detalhes_novos = []
 
+            detalhes_enf_novos = []
+            if getattr(prog_existente, 'detalhe_enfermeiros_novos', None):
+                try:
+                    detalhes_enf_novos = json.loads(prog_existente.detalhe_enfermeiros_novos)
+                except Exception:
+                    detalhes_enf_novos = []
+
             sol_he_existente = (
                 db.query(SolicitacaoHoraExtra)
                 .filter(SolicitacaoHoraExtra.programacao_id == prog_existente.id)
@@ -2923,15 +2930,19 @@ def contexto_programacao_assistencial():
                 'eh_rascunho': eh_rascunho,
                 'turno': prog_existente.turno,
                 'qtd_colaboradores_programados': prog_existente.qtd_colaboradores_programados,
-                'qtd_aux_12h': prog_existente.qtd_aux_12h or prog_existente.qtd_colaboradores_programados,
-                'qtd_aux_6h_manha': prog_existente.qtd_aux_6h_manha or 0,
-                'qtd_aux_6h_tarde': prog_existente.qtd_aux_6h_tarde or 0,
+                'qtd_aux_12h': prog_existente.qtd_aux_12h if prog_existente.qtd_aux_12h is not None else prog_existente.qtd_colaboradores_programados,
+                'qtd_aux_6h_manha': prog_existente.qtd_aux_6h_manha if prog_existente.qtd_aux_6h_manha is not None else 0,
+                'qtd_aux_6h_tarde': prog_existente.qtd_aux_6h_tarde if prog_existente.qtd_aux_6h_tarde is not None else 0,
                 'tem_colaboradores_novos': bool(prog_existente.tem_colaboradores_novos),
                 'qtd_colaboradores_novos': prog_existente.qtd_colaboradores_novos or 0,
                 'pacientes_colaboradores_novos': prog_existente.pacientes_colaboradores_novos or 0,
                 'detalhe_colaboradores_novos': detalhes_novos,
+                'tem_enfermeiros_novos': bool(getattr(prog_existente, 'tem_enfermeiros_novos', False)),
+                'qtd_enfermeiros_novos': int(getattr(prog_existente, 'qtd_enfermeiros_novos', 0) or 0),
+                'detalhe_enfermeiros_novos': detalhes_enf_novos,
                 'leitos_fisicos': prog_existente.leitos_fisicos or leitos_sugeridos,
                 'leitos_bloqueados': prog_existente.leitos_bloqueados,
+                'pacientes_internados': prog_existente.pacientes_internados or 0,
                 'observacao': '' if eh_rascunho else (prog_existente.observacao or ''),
                 'atualizado_em': (
                     (prog_existente.atualizado_em - timedelta(hours=3)).strftime('%d/%m/%Y %H:%M')
@@ -2999,24 +3010,43 @@ def salvar_programacao_assistencial():
     if not nome_unidade or turno not in ('DIURNO', 'NOTURNO') or not data_str:
         return jsonify({'sucesso': False, 'mensagem': 'Informe unidade, data e turno (Diurno ou Noturno).'}), 400
 
+    def _parse_int_estrito(valor):
+        if valor is None:
+            return None
+        if isinstance(valor, bool):
+            return None
+        s = str(valor).strip()
+        if s == '':
+            return None
+        return int(s)
+
     try:
+        qtd_aux_12h = _parse_int_estrito(data.get('qtd_aux_12h'))
+        if qtd_aux_12h is None or qtd_aux_12h < 0:
+            return jsonify({'sucesso': False, 'mensagem': 'Informe a quantidade de Aux/Téc. Enfermagem (Plantão 12h), permitindo 0.'}), 400
+
         data_prog = datetime.strptime(data_str, '%Y-%m-%d').date()
-        qtd_aux_12h = max(0, int(data.get('qtd_aux_12h') or 0))
         if turno == 'NOTURNO':
             qtd_aux_6h_manha = 0
             qtd_aux_6h_tarde = 0
             qtd_prog = qtd_aux_12h
         else:
-            qtd_aux_6h_manha = max(0, int(data.get('qtd_aux_6h_manha') or 0))
-            qtd_aux_6h_tarde = max(0, int(data.get('qtd_aux_6h_tarde') or 0))
-            qtd_prog = int(data.get('qtd_colaboradores_programados') or (qtd_aux_12h + qtd_aux_6h_manha + qtd_aux_6h_tarde))
-        leitos_fisicos = int(data.get('leitos_fisicos') or 0)
-        leitos_bloqueados = int(data.get('leitos_bloqueados') or 0)
+            qtd_aux_6h_manha_raw = _parse_int_estrito(data.get('qtd_aux_6h_manha'))
+            qtd_aux_6h_tarde_raw = _parse_int_estrito(data.get('qtd_aux_6h_tarde'))
+            qtd_aux_6h_manha = 0 if qtd_aux_6h_manha_raw is None else qtd_aux_6h_manha_raw
+            qtd_aux_6h_tarde = 0 if qtd_aux_6h_tarde_raw is None else qtd_aux_6h_tarde_raw
+            if qtd_aux_6h_manha < 0 or qtd_aux_6h_tarde < 0:
+                return jsonify({'sucesso': False, 'mensagem': 'A quantidade de colaboradores não pode ser negativa.'}), 400
+            qtd_prog = qtd_aux_12h + qtd_aux_6h_manha + qtd_aux_6h_tarde
+
+        leitos_fisicos = _parse_int_estrito(data.get('leitos_fisicos'))
+        leitos_bloqueados_raw = _parse_int_estrito(data.get('leitos_bloqueados'))
+        leitos_bloqueados = 0 if leitos_bloqueados_raw is None else leitos_bloqueados_raw
     except (TypeError, ValueError):
         return jsonify({'sucesso': False, 'mensagem': 'Valores numéricos inválidos.'}), 400
 
-    if qtd_prog < 1 or leitos_fisicos < 1:
-        return jsonify({'sucesso': False, 'mensagem': 'Informe a equipe de Aux/Téc Enfermagem e os leitos disponíveis.'}), 400
+    if leitos_fisicos is None or leitos_fisicos < 1:
+        return jsonify({'sucesso': False, 'mensagem': 'Informe os leitos disponíveis.'}), 400
 
     if leitos_bloqueados < 0 or leitos_bloqueados > leitos_fisicos:
         return jsonify({'sucesso': False, 'mensagem': 'Leitos bloqueados não pode exceder os leitos disponíveis.'}), 400
@@ -3030,19 +3060,31 @@ def salvar_programacao_assistencial():
     if tem_colab_novos:
         for idx, item in enumerate(detalhes_novos_raw, start=1):
             try:
-                qtd_pac_item = int(item.get('pacientes') or 0)
+                qtd_pac_item = _parse_int_estrito(item.get('pacientes'))
             except (TypeError, ValueError):
-                qtd_pac_item = 0
-            if qtd_pac_item < 1:
+                qtd_pac_item = None
+            if qtd_pac_item is None or qtd_pac_item < 0:
                 return jsonify({
                     'sucesso': False,
-                    'mensagem': f'Informe a quantidade de pacientes do Colaborador {idx:02d}.'
+                    'mensagem': f'Informe a quantidade de pacientes do Colaborador Novo {idx:02d} (0 é permitido).'
                 }), 400
             detalhes_novos_limpos.append({'colaborador': idx, 'pacientes': qtd_pac_item})
             pac_colab_novos += qtd_pac_item
         qtd_colab_novos = len(detalhes_novos_limpos)
-        if qtd_colab_novos < 1:
-            return jsonify({'sucesso': False, 'mensagem': 'Informe a quantidade de colaboradores novos.'}), 400
+
+    tem_enf_novos = bool(data.get('tem_enfermeiros_novos'))
+    detalhes_enf_raw = data.get('detalhe_enfermeiros_novos') or []
+    qtd_enf_novos = 0
+    detalhes_enf_limpos = []
+
+    if tem_enf_novos:
+        for idx, item in enumerate(detalhes_enf_raw, start=1):
+            obs_item = str((item or {}).get('observacao') or '').strip()
+            detalhes_enf_limpos.append({
+                'enfermeiro': idx,
+                'observacao': obs_item,
+            })
+        qtd_enf_novos = len(detalhes_enf_limpos)
 
     remanejamentos_raw = data.get('remanejamentos') or []
     itens_proprios_dict = []
@@ -3131,7 +3173,8 @@ def salvar_programacao_assistencial():
 
     pacientes_internados = pacientes_censo if pacientes_censo > 0 else pacientes_manual
     observacao_txt = str(data.get('observacao') or '').strip() or None
-    detalhe_novos_json = json.dumps(detalhes_novos_limpos) if tem_colab_novos else None
+    detalhe_novos_json = json.dumps(detalhes_novos_limpos) if (tem_colab_novos and detalhes_novos_limpos) else None
+    detalhe_enf_json = json.dumps(detalhes_enf_limpos, ensure_ascii=False) if (tem_enf_novos and detalhes_enf_limpos) else None
 
     try:
         prog = (
@@ -3160,6 +3203,9 @@ def salvar_programacao_assistencial():
                 qtd_colaboradores_novos=qtd_colab_novos,
                 pacientes_colaboradores_novos=pac_colab_novos,
                 detalhe_colaboradores_novos=detalhe_novos_json,
+                tem_enfermeiros_novos=tem_enf_novos,
+                qtd_enfermeiros_novos=qtd_enf_novos,
+                detalhe_enfermeiros_novos=detalhe_enf_json,
                 leitos_fisicos=leitos_fisicos,
                 leitos_bloqueados=leitos_bloqueados,
                 qtd_emprestados=0,
@@ -3192,6 +3238,9 @@ def salvar_programacao_assistencial():
             prog.qtd_colaboradores_novos = qtd_colab_novos
             prog.pacientes_colaboradores_novos = pac_colab_novos
             prog.detalhe_colaboradores_novos = detalhe_novos_json
+            prog.tem_enfermeiros_novos = tem_enf_novos
+            prog.qtd_enfermeiros_novos = qtd_enf_novos
+            prog.detalhe_enfermeiros_novos = detalhe_enf_json
             prog.leitos_fisicos = leitos_fisicos
             prog.leitos_bloqueados = leitos_bloqueados
             prog.pacientes_internados = pacientes_internados
@@ -3223,10 +3272,6 @@ def salvar_programacao_assistencial():
         )
 
         _recalcular_saldos_programacao(db, prog)
-
-        if prog.qtd_colaboradores_efetivos < 1:
-            db.rollback()
-            return jsonify({'sucesso': False, 'mensagem': 'O total de colaboradores efetivos no turno não pode ser menor que 1.'}), 400
 
         sol_existente = (
             db.query(SolicitacaoHoraExtra)
@@ -3504,6 +3549,13 @@ def historico_programacao_assistencial():
             except Exception:
                 detalhe_novos = []
 
+        detalhe_enf_novos = []
+        if getattr(r, 'detalhe_enfermeiros_novos', None):
+            try:
+                detalhe_enf_novos = json.loads(r.detalhe_enfermeiros_novos)
+            except Exception:
+                detalhe_enf_novos = []
+
         conduta_obj = condutas_map.get((r.nome_unidade, r.data_programacao, (r.turno or '').strip().upper()))
         payload.append({
             'id': r.id,
@@ -3524,6 +3576,9 @@ def historico_programacao_assistencial():
             'qtd_colaboradores_novos': r.qtd_colaboradores_novos or 0,
             'pacientes_colaboradores_novos': r.pacientes_colaboradores_novos or 0,
             'detalhe_colaboradores_novos': detalhe_novos,
+            'tem_enfermeiros_novos': bool(getattr(r, 'tem_enfermeiros_novos', False)),
+            'qtd_enfermeiros_novos': int(getattr(r, 'qtd_enfermeiros_novos', 0) or 0),
+            'detalhe_enfermeiros_novos': detalhe_enf_novos,
             'leitos_fisicos': r.leitos_fisicos or 0,
             'leitos_bloqueados': r.leitos_bloqueados or 0,
             'leitos_operacionais': r.leitos_operacionais or 0,

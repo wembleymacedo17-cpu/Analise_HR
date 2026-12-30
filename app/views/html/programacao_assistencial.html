@@ -143,7 +143,7 @@
                                     class="prog-input-pill"
                                     min="0"
                                     step="1"
-                                    placeholder="Ex: 5"
+                                    placeholder="Ex: 5 (ou 0)"
                                     oninput="limparErroCampo(this); atualizarTotalAuxiliaresStep2()"
                                 >
                             </div>
@@ -249,10 +249,10 @@
                                         <line x1="20" y1="8" x2="20" y2="14"></line>
                                         <line x1="23" y1="11" x2="17" y2="11"></line>
                                     </svg>
-                                    <span>Equipe tem colaboradores novos? *</span>
+                                    <span>Técnicos e Auxiliares de Enfermagem em integração? *</span>
                                 </div>
                                 <span style="font-size:0.75rem; color:#64748b; display:block; margin-top:2px;">
-                                    Profissionais em integração que assumem quantidade reduzida de pacientes
+                                    Profissionais em integração (0 pacientes assumidos é permitido)
                                 </span>
                             </div>
 
@@ -275,15 +275,16 @@
                         <div id="box-colaboradores-novos" style="display:none; margin-top:14px; padding-top:14px; border-top:1px dashed #cbd5e1;">
                             <div class="prog-grid-2-step2" style="align-items:center; margin-bottom:12px;">
                                 <div class="prog-field">
-                                    <label for="prog-qtd-colab-novos">Quantos colaboradores novos estão no turno? *</label>
+                                    <label for="prog-qtd-colab-novos">Quantidade de técnicos/auxiliares novos *</label>
                                     <input
                                         type="number"
                                         id="prog-qtd-colab-novos"
                                         class="prog-input-pill"
-                                        min="1"
+                                        min="0"
                                         max="20"
                                         step="1"
                                         value="1"
+                                        placeholder="Ex: 1 (ou 0)"
                                         oninput="limparErroCampo(this); renderizarCamposColabNovos()"
                                     >
                                 </div>
@@ -295,6 +296,66 @@
                             </div>
 
                             <div id="grid-inputs-colab-novos" style="display:grid; grid-template-columns:repeat(auto-fill, minmax(220px, 1fr)); gap:10px;"></div>
+                        </div>
+                    </div>
+
+                    <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:14px; padding:16px 18px;">
+                        <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px;">
+                            <div>
+                                <div style="display:flex; align-items:center; gap:8px; font-size:0.88rem; font-weight:800; color:#0f172a;">
+                                    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#2563eb" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                                        <path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
+                                        <circle cx="8.5" cy="7" r="4"></circle>
+                                        <line x1="20" y1="8" x2="20" y2="14"></line>
+                                        <line x1="23" y1="11" x2="17" y2="11"></line>
+                                    </svg>
+                                    <span>Enfermeiros em integração? *</span>
+                                </div>
+                                <span style="font-size:0.75rem; color:#64748b; display:block; margin-top:2px;">
+                                    Registro informativo com observação individual (não altera o dimensionamento automaticamente)
+                                </span>
+                            </div>
+
+                            <div style="display:inline-flex; gap:8px;">
+                                <label class="prog-rem-choice-card choice-neutral" style="margin:0;">
+                                    <input type="radio" name="prog_tem_enf_novos" value="0" checked onchange="aoMudarTemEnfNovos()">
+                                    <div class="prog-rem-choice-body" style="padding: 7px 16px; border-radius:999px;">
+                                        <strong>Não</strong>
+                                    </div>
+                                </label>
+                                <label class="prog-rem-choice-card choice-in" style="margin:0;">
+                                    <input type="radio" name="prog_tem_enf_novos" value="1" onchange="aoMudarTemEnfNovos()">
+                                    <div class="prog-rem-choice-body" style="padding: 7px 16px; border-radius:999px;">
+                                        <strong>Sim</strong>
+                                    </div>
+                                </label>
+                            </div>
+                        </div>
+
+                        <div id="box-enfermeiros-novos" style="display:none; margin-top:14px; padding-top:14px; border-top:1px dashed #cbd5e1;">
+                            <div class="prog-grid-2-step2" style="align-items:center; margin-bottom:12px;">
+                                <div class="prog-field">
+                                    <label for="prog-qtd-enf-novos">Quantidade de enfermeiros novos *</label>
+                                    <input
+                                        type="number"
+                                        id="prog-qtd-enf-novos"
+                                        class="prog-input-pill"
+                                        min="0"
+                                        max="20"
+                                        step="1"
+                                        value="1"
+                                        placeholder="Ex: 1 (ou 0)"
+                                        oninput="limparErroCampo(this); renderizarCamposEnfNovos()"
+                                    >
+                                </div>
+
+                                <div style="background:#eff6ff; border:1px solid #bfdbfe; border-radius:12px; padding:10px 14px; display:flex; align-items:center; justify-content:space-between;">
+                                    <span style="font-size:0.78rem; font-weight:700; color:#1e40af;">Enfermeiros em integração</span>
+                                    <strong id="lbl-total-enf-novos" style="font-size:1.05rem; font-weight:800; color:#2563eb; font-variant-numeric:tabular-nums;">0 enfermeiros</strong>
+                                </div>
+                            </div>
+
+                            <div id="grid-inputs-enf-novos" style="display:grid; grid-template-columns:repeat(auto-fill, minmax(260px, 1fr)); gap:10px;"></div>
                         </div>
                     </div>
                 </div>
@@ -585,9 +646,16 @@
 
                         <div id="resumo-box-novos" style="display:none; margin-top: 12px; padding: 12px 14px; border-radius: 12px; background: #ffffff; border: 1px solid #a7f3d0;">
                             <div style="font-size:0.74rem; font-weight:800; text-transform:uppercase; color:#047857; margin-bottom:8px;" id="resumo-novos-titulo">
-                                Colaboradores Novos
+                                Técnicos/Auxiliares Novos
                             </div>
                             <div id="resumo-novos-cards" style="display:flex; flex-wrap:wrap; gap:8px;"></div>
+                        </div>
+
+                        <div id="resumo-box-enf-novos" style="display:none; margin-top: 12px; padding: 12px 14px; border-radius: 12px; background: #ffffff; border: 1px solid #bfdbfe;">
+                            <div style="font-size:0.74rem; font-weight:800; text-transform:uppercase; color:#1e40af; margin-bottom:8px;" id="resumo-enf-novos-titulo">
+                                Enfermeiros em Integração
+                            </div>
+                            <div id="resumo-enf-novos-cards" style="display:flex; flex-direction:column; gap:8px;"></div>
                         </div>
                     </div>
 
@@ -818,6 +886,18 @@
         4: { titulo: "Etapa 4 de 4 • Resumo", pct: 100 },
     };
 
+    function _parseIntCampoEstrito(id) {
+        const el = document.getElementById(id);
+        if (!el) return { vazio: true, invalido: false, valor: null };
+        const raw = String(el.value ?? "").trim();
+        if (raw === "") return { vazio: true, invalido: false, valor: null };
+        const num = Number(raw);
+        if (!Number.isInteger(num) || num < 0) {
+            return { vazio: false, invalido: true, valor: null };
+        }
+        return { vazio: false, invalido: false, valor: num };
+    }
+
     function _normProg(valor) {
         if (typeof window.normalizarTextoBusca === "function") {
             return window.normalizarTextoBusca(valor);
@@ -1015,12 +1095,15 @@
     }
 
     function obterTotalAuxiliaresStep2() {
-        const v12 = Math.max(0, parseInt(document.getElementById("prog-aux-12h")?.value || "0", 10));
+        const p12 = _parseIntCampoEstrito("prog-aux-12h");
+        const v12 = p12.valor !== null ? p12.valor : 0;
         if (progTurnoAtual === "NOTURNO") {
             return v12;
         }
-        const v6m = Math.max(0, parseInt(document.getElementById("prog-aux-6h-manha")?.value || "0", 10));
-        const v6t = Math.max(0, parseInt(document.getElementById("prog-aux-6h-tarde")?.value || "0", 10));
+        const p6m = _parseIntCampoEstrito("prog-aux-6h-manha");
+        const p6t = _parseIntCampoEstrito("prog-aux-6h-tarde");
+        const v6m = p6m.valor !== null ? p6m.valor : 0;
+        const v6t = p6t.valor !== null ? p6t.valor : 0;
         return v12 + v6m + v6t;
     }
 
@@ -1127,15 +1210,22 @@
     }
 
     function renderizarCamposColabNovos(valoresAnteriores = null) {
-        const qtd = Math.min(20, Math.max(1, parseInt(document.getElementById("prog-qtd-colab-novos")?.value || "1", 10)));
+        const parsedQtd = _parseIntCampoEstrito("prog-qtd-colab-novos");
         const grid = document.getElementById("grid-inputs-colab-novos");
         if (!grid) return;
 
+        if (parsedQtd.vazio || parsedQtd.invalido || parsedQtd.valor === 0) {
+            grid.innerHTML = "";
+            _setTextSafe("lbl-total-pac-novos", "0 pacientes");
+            return;
+        }
+
+        const qtd = Math.min(20, parsedQtd.valor);
         const valoresAtuais = valoresAnteriores || Array.from(grid.querySelectorAll("input[data-colab-novo-idx]")).map(inp => inp.value);
 
         grid.innerHTML = Array.from({ length: qtd }, (_, i) => {
             const num = String(i + 1).padStart(2, "0");
-            const valPrevio = valoresAtuais[i] !== undefined ? valoresAtuais[i] : "";
+            const valPrevio = (valoresAtuais[i] !== undefined && valoresAtuais[i] !== null) ? String(valoresAtuais[i]) : "";
             return `
                 <div style="background:#ffffff; border:1.5px solid #cbd5e1; border-radius:14px; padding:12px 14px;">
                     <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:8px;">
@@ -1151,10 +1241,10 @@
                         data-colab-novo-idx="${i}"
                         class="prog-input-pill"
                         style="padding: 8px 12px; font-size:0.88rem;"
-                        min="1"
+                        min="0"
                         step="1"
                         value="${_escaparHtmlProg(valPrevio)}"
-                        placeholder="Ex: 2"
+                        placeholder="Ex: 0"
                         oninput="limparErroCampo(this); atualizarSomaPacientesColabNovos()"
                     >
                 </div>
@@ -1168,7 +1258,11 @@
         const inputs = document.querySelectorAll("#grid-inputs-colab-novos input[data-colab-novo-idx]");
         let total = 0;
         inputs.forEach(inp => {
-            total += Math.max(0, parseInt(inp.value || "0", 10));
+            const raw = String(inp.value ?? "").trim();
+            if (raw !== "") {
+                const n = Number(raw);
+                if (Number.isInteger(n) && n >= 0) total += n;
+            }
         });
         _setTextSafe("lbl-total-pac-novos", `${total} ${total === 1 ? "paciente" : "pacientes"}`);
         return total;
@@ -1176,16 +1270,127 @@
 
     function obterDetalheColabNovos() {
         const temNovos = document.querySelector('input[name="prog_tem_novos"]:checked')?.value === "1";
-        if (!temNovos) return { tem_novos: false, lista: [], total_pacientes: 0 };
+        if (!temNovos) return { tem_novos: false, qtd_vazia: false, qtd_invalida: false, qtd: 0, lista: [], total_pacientes: 0 };
+
+        const parsedQtd = _parseIntCampoEstrito("prog-qtd-colab-novos");
+        if (parsedQtd.vazio) {
+            return { tem_novos: true, qtd_vazia: true, qtd_invalida: false, qtd: 0, lista: [], total_pacientes: 0 };
+        }
+        if (parsedQtd.invalido || parsedQtd.valor > 20) {
+            return { tem_novos: true, qtd_vazia: false, qtd_invalida: true, qtd: 0, lista: [], total_pacientes: 0 };
+        }
+        if (parsedQtd.valor === 0) {
+            return { tem_novos: true, qtd_vazia: false, qtd_invalida: false, qtd: 0, lista: [], total_pacientes: 0 };
+        }
 
         const inputs = Array.from(document.querySelectorAll("#grid-inputs-colab-novos input[data-colab-novo-idx]"));
-        const lista = inputs.map((inp, idx) => ({
-            colaborador: idx + 1,
-            pacientes: Math.max(0, parseInt(inp.value || "0", 10)),
-            input_id: inp.id,
+        const lista = inputs.map((inp, idx) => {
+            const raw = String(inp.value ?? "").trim();
+            const vazio = raw === "";
+            const num = vazio ? null : Number(raw);
+            const invalido = !vazio && (!Number.isInteger(num) || num < 0);
+            return {
+                colaborador: idx + 1,
+                pacientes: (vazio || invalido) ? null : num,
+                vazio,
+                invalido,
+                input_id: inp.id,
+            };
+        });
+        const totalPac = lista.reduce((acc, item) => acc + (item.pacientes || 0), 0);
+        return {
+            tem_novos: true,
+            qtd_vazia: false,
+            qtd_invalida: false,
+            qtd: parsedQtd.valor,
+            lista,
+            total_pacientes: totalPac,
+        };
+    }
+
+    function aoMudarTemEnfNovos() {
+        const val = document.querySelector('input[name="prog_tem_enf_novos"]:checked')?.value || "0";
+        const box = document.getElementById("box-enfermeiros-novos");
+        if (!box) return;
+        if (val === "1") {
+            box.style.display = "block";
+            renderizarCamposEnfNovos();
+        } else {
+            box.style.display = "none";
+            const grid = document.getElementById("grid-inputs-enf-novos");
+            if (grid) grid.innerHTML = "";
+            _setTextSafe("lbl-total-enf-novos", "0 enfermeiros");
+        }
+    }
+
+    function renderizarCamposEnfNovos(obsAnteriores = null) {
+        const parsedQtd = _parseIntCampoEstrito("prog-qtd-enf-novos");
+        const grid = document.getElementById("grid-inputs-enf-novos");
+        if (!grid) return;
+
+        if (parsedQtd.vazio || parsedQtd.invalido || parsedQtd.valor === 0) {
+            grid.innerHTML = "";
+            _setTextSafe("lbl-total-enf-novos", "0 enfermeiros");
+            return;
+        }
+
+        const qtd = Math.min(20, parsedQtd.valor);
+        const valoresAtuais = obsAnteriores || Array.from(grid.querySelectorAll("textarea[data-enf-novo-idx]")).map(t => t.value);
+
+        grid.innerHTML = Array.from({ length: qtd }, (_, i) => {
+            const num = String(i + 1).padStart(2, "0");
+            const valPrevio = (valoresAtuais[i] !== undefined && valoresAtuais[i] !== null) ? String(valoresAtuais[i]) : "";
+            return `
+                <div style="background:#ffffff; border:1.5px solid #bfdbfe; border-radius:14px; padding:12px 14px;">
+                    <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:8px;">
+                        <span style="font-size:0.82rem; font-weight:800; color:#0f172a;">Enfermeiro novo ${num}</span>
+                        <span style="font-size:0.68rem; font-weight:700; color:#1d4ed8; background:#eff6ff; padding:2px 8px; border-radius:999px;">Em integração</span>
+                    </div>
+                    <label for="inp-enf-novo-obs-${i}" style="display:block; font-size:0.75rem; font-weight:600; color:#475569; margin-bottom:5px;">
+                        Observação
+                    </label>
+                    <textarea
+                        id="inp-enf-novo-obs-${i}"
+                        data-enf-novo-idx="${i}"
+                        class="textarea-control"
+                        style="min-height:68px; font-size:0.82rem;"
+                        placeholder="Ex: Em acompanhamento com o enfermeiro responsável pelo plantão..."
+                        oninput="limparErroCampo(this)"
+                    >${_escaparHtmlProg(valPrevio)}</textarea>
+                </div>
+            `;
+        }).join("");
+
+        _setTextSafe("lbl-total-enf-novos", `${qtd} ${qtd === 1 ? "enfermeiro" : "enfermeiros"}`);
+    }
+
+    function obterDetalheEnfNovos() {
+        const temEnfNovos = document.querySelector('input[name="prog_tem_enf_novos"]:checked')?.value === "1";
+        if (!temEnfNovos) return { tem_enfermeiros_novos: false, qtd_vazia: false, qtd_invalida: false, qtd: 0, lista: [] };
+
+        const parsedQtd = _parseIntCampoEstrito("prog-qtd-enf-novos");
+        if (parsedQtd.vazio) {
+            return { tem_enfermeiros_novos: true, qtd_vazia: true, qtd_invalida: false, qtd: 0, lista: [] };
+        }
+        if (parsedQtd.invalido || parsedQtd.valor > 20) {
+            return { tem_enfermeiros_novos: true, qtd_vazia: false, qtd_invalida: true, qtd: 0, lista: [] };
+        }
+        if (parsedQtd.valor === 0) {
+            return { tem_enfermeiros_novos: true, qtd_vazia: false, qtd_invalida: false, qtd: 0, lista: [] };
+        }
+
+        const areas = Array.from(document.querySelectorAll("#grid-inputs-enf-novos textarea[data-enf-novo-idx]"));
+        const lista = areas.map((el, idx) => ({
+            enfermeiro: idx + 1,
+            observacao: String(el.value || "").trim(),
         }));
-        const totalPac = lista.reduce((acc, item) => acc + item.pacientes, 0);
-        return { tem_novos: true, lista, total_pacientes: totalPac };
+        return {
+            tem_enfermeiros_novos: true,
+            qtd_vazia: false,
+            qtd_invalida: false,
+            qtd: parsedQtd.valor,
+            lista,
+        };
     }
 
     function renderizarBannerMovimentacoesIntegradas() {
@@ -1702,6 +1907,12 @@
         if (radioNaoNovos) radioNaoNovos.checked = true;
         aoMudarTemColabNovos();
 
+        const inpQtdEnfNovos = document.getElementById("prog-qtd-enf-novos");
+        if (inpQtdEnfNovos) inpQtdEnfNovos.value = "1";
+        const radioNaoEnfNovos = document.querySelector('input[name="prog_tem_enf_novos"][value="0"]');
+        if (radioNaoEnfNovos) radioNaoEnfNovos.checked = true;
+        aoMudarTemEnfNovos();
+
         progRemanejamentosLista = [];
         renderizarListaRemanejamentos();
         renderizarBannerMovimentacoesIntegradas();
@@ -1764,8 +1975,7 @@
         }
 
         if (step === 2) {
-            const qtdProg = obterTotalAuxiliaresStep2();
-            const inp12 = document.getElementById("prog-aux-12h");
+            const parsed12 = _parseIntCampoEstrito("prog-aux-12h");
             const inpEnf = document.getElementById("prog-busca-enfermeiro");
             const inpLeitos = document.getElementById("prog-leitos-fisicos");
             const inpBloq = document.getElementById("prog-leitos-bloqueados");
@@ -1778,10 +1988,24 @@
                 mostrarToast("Selecione pelo menos um(a) Enfermeiro(a) pelo crachá.", true);
                 return false;
             }
-            if (qtdProg < 1) {
-                marcarErroCampo(inp12);
-                mostrarToast("Informe a quantidade de Aux/Téc. Enfermagem.", true);
+            if (parsed12.vazio || parsed12.invalido) {
+                marcarErroCampo("prog-aux-12h");
+                mostrarToast("Informe a quantidade de Aux/Téc. Enfermagem (Plantão 12h). Zero é permitido.", true);
                 return false;
+            }
+            if (progTurnoAtual !== "NOTURNO") {
+                const parsed6m = _parseIntCampoEstrito("prog-aux-6h-manha");
+                const parsed6t = _parseIntCampoEstrito("prog-aux-6h-tarde");
+                if (parsed6m.invalido) {
+                    marcarErroCampo("prog-aux-6h-manha");
+                    mostrarToast("Informe um número inteiro válido (ou 0) em 6h Manhã.", true);
+                    return false;
+                }
+                if (parsed6t.invalido) {
+                    marcarErroCampo("prog-aux-6h-tarde");
+                    mostrarToast("Informe um número inteiro válido (ou 0) em 6h Tarde.", true);
+                    return false;
+                }
             }
             if (leitosFisicos < 1) {
                 marcarErroCampo(inpLeitos);
@@ -1796,15 +2020,24 @@
 
             const infoNovos = obterDetalheColabNovos();
             if (infoNovos.tem_novos) {
-                if (!infoNovos.lista.length) {
+                if (infoNovos.qtd_vazia || infoNovos.qtd_invalida) {
                     marcarErroCampo("prog-qtd-colab-novos");
-                    mostrarToast("Informe a quantidade de colaboradores novos.", true);
+                    mostrarToast("Informe a quantidade de técnicos/auxiliares novos (0 a 20).", true);
                     return false;
                 }
-                const incompleto = infoNovos.lista.find(item => item.pacientes < 1);
+                const incompleto = infoNovos.lista.find(item => item.vazio || item.invalido);
                 if (incompleto) {
                     marcarErroCampo(incompleto.input_id);
-                    mostrarToast(`Informe a quantidade de pacientes do Colaborador Novo ${String(incompleto.colaborador).padStart(2, "0")}.`, true);
+                    mostrarToast(`Informe a quantidade de pacientes do Colaborador Novo ${String(incompleto.colaborador).padStart(2, "0")} (0 é permitido).`, true);
+                    return false;
+                }
+            }
+
+            const infoEnfNovos = obterDetalheEnfNovos();
+            if (infoEnfNovos.tem_enfermeiros_novos) {
+                if (infoEnfNovos.qtd_vazia || infoEnfNovos.qtd_invalida) {
+                    marcarErroCampo("prog-qtd-enf-novos");
+                    mostrarToast("Informe a quantidade de enfermeiros novos (0 a 20).", true);
                     return false;
                 }
             }
@@ -1823,8 +2056,8 @@
             const qtdProg = obterTotalAuxiliaresStep2();
             const emp = progRemanejamentosLista.filter(r => r.tipo === "EMPRESTIMO").reduce((a, b) => a + b.quantidade, 0);
             const rec = progRemanejamentosLista.filter(r => r.tipo === "RECEBIMENTO").reduce((a, b) => a + b.quantidade, 0);
-            if ((qtdProg - emp + rec) < 1) {
-                mostrarToast("O total do Quadro de Colaboradores não pode ser menor que 1.", true);
+            if ((qtdProg - emp + rec) < 0) {
+                mostrarToast("O total do Quadro de Colaboradores não pode ser negativo.", true);
                 return false;
             }
             return true;
@@ -1891,18 +2124,41 @@
             if (infoNovos.tem_novos && infoNovos.lista.length) {
                 _setTextSafe(
                     "resumo-novos-titulo",
-                    `Colaboradores Novos (${infoNovos.lista.length} colab. • ${infoNovos.total_pacientes} pacientes)`
+                    `Técnicos/Auxiliares em Integração (${infoNovos.lista.length} colab. • ${infoNovos.total_pacientes} pacientes)`
                 );
                 cardsNovosEl.innerHTML = infoNovos.lista
                     .map(c => `
                         <span style="display:inline-flex; align-items:center; gap:6px; padding:5px 11px; border-radius:999px; background:#ecfdf5; border:1px solid #a7f3d0; font-size:0.78rem; font-weight:700; color:#065f46;">
-                            Colaborador Novo ${String(c.colaborador).padStart(2, "0")}: <strong>${c.pacientes} pac.</strong>
+                            Colaborador Novo ${String(c.colaborador).padStart(2, "0")}: <strong>${c.pacientes ?? 0} pac.</strong>
                         </span>
                     `)
                     .join("");
                 boxNovos.style.display = "block";
             } else {
                 boxNovos.style.display = "none";
+            }
+        }
+
+        const boxEnfNovos = document.getElementById("resumo-box-enf-novos");
+        const cardsEnfNovosEl = document.getElementById("resumo-enf-novos-cards");
+        const infoEnfNovos = obterDetalheEnfNovos();
+        if (boxEnfNovos && cardsEnfNovosEl) {
+            if (infoEnfNovos.tem_enfermeiros_novos && infoEnfNovos.lista.length) {
+                _setTextSafe(
+                    "resumo-enf-novos-titulo",
+                    `Enfermeiros em Integração (${infoEnfNovos.lista.length})`
+                );
+                cardsEnfNovosEl.innerHTML = infoEnfNovos.lista
+                    .map(e => `
+                        <div style="padding:8px 12px; border-radius:10px; background:#eff6ff; border:1px solid #bfdbfe; font-size:0.79rem; color:#1e3a8a; line-height:1.45;">
+                            <strong>Enfermeiro novo ${String(e.enfermeiro).padStart(2, "0")}:</strong>
+                            ${_escaparHtmlProg(e.observacao || "Sem observação registrada.")}
+                        </div>
+                    `)
+                    .join("");
+                boxEnfNovos.style.display = "block";
+            } else {
+                boxEnfNovos.style.display = "none";
             }
         }
 
@@ -2148,7 +2404,9 @@
                 progEnfermeirosSelecionados = parsedObs.enfermeirosLista || [];
                 renderizarEnfermeirosSelecionados();
 
-                document.getElementById("prog-aux-12h").value = pe.eh_rascunho ? "" : (pe.qtd_aux_12h ?? pe.qtd_colaboradores_programados);
+                document.getElementById("prog-aux-12h").value = pe.eh_rascunho
+                    ? ""
+                    : (pe.qtd_aux_12h !== null && pe.qtd_aux_12h !== undefined ? pe.qtd_aux_12h : pe.qtd_colaboradores_programados);
                 document.getElementById("prog-aux-6h-manha").value = progTurnoAtual === "NOTURNO" ? 0 : (pe.qtd_aux_6h_manha ?? 0);
                 document.getElementById("prog-aux-6h-tarde").value = progTurnoAtual === "NOTURNO" ? 0 : (pe.qtd_aux_6h_tarde ?? 0);
                 aplicarVisibilidadeTurnoNoturno();
@@ -2157,9 +2415,27 @@
                 const radioNovos = document.querySelector(`input[name="prog_tem_novos"][value="${pe.tem_colaboradores_novos ? "1" : "0"}"]`);
                 if (radioNovos) radioNovos.checked = true;
                 aoMudarTemColabNovos();
-                if (pe.tem_colaboradores_novos && pe.detalhe_colaboradores_novos?.length) {
-                    document.getElementById("prog-qtd-colab-novos").value = pe.detalhe_colaboradores_novos.length;
-                    renderizarCamposColabNovos(pe.detalhe_colaboradores_novos.map(x => x.pacientes));
+                if (pe.tem_colaboradores_novos) {
+                    const qtdNovos = Array.isArray(pe.detalhe_colaboradores_novos)
+                        ? pe.detalhe_colaboradores_novos.length
+                        : (pe.qtd_colaboradores_novos ?? 0);
+                    document.getElementById("prog-qtd-colab-novos").value = String(qtdNovos);
+                    renderizarCamposColabNovos(
+                        (pe.detalhe_colaboradores_novos || []).map(x => (x.pacientes !== null && x.pacientes !== undefined ? String(x.pacientes) : ""))
+                    );
+                }
+
+                const radioEnfNovos = document.querySelector(`input[name="prog_tem_enf_novos"][value="${pe.tem_enfermeiros_novos ? "1" : "0"}"]`);
+                if (radioEnfNovos) radioEnfNovos.checked = true;
+                aoMudarTemEnfNovos();
+                if (pe.tem_enfermeiros_novos) {
+                    const qtdEnfNovos = Array.isArray(pe.detalhe_enfermeiros_novos)
+                        ? pe.detalhe_enfermeiros_novos.length
+                        : (pe.qtd_enfermeiros_novos ?? 0);
+                    document.getElementById("prog-qtd-enf-novos").value = String(qtdEnfNovos);
+                    renderizarCamposEnfNovos(
+                        (pe.detalhe_enfermeiros_novos || []).map(x => x.observacao || "")
+                    );
                 }
 
                 if (inpLeitosFisicos) inpLeitosFisicos.value = pe.leitos_fisicos || leitosCadastrados || "";
@@ -2291,9 +2567,13 @@
 
     function recalcularIndicadoresProgramacao() {
         const isNoturno = progTurnoAtual === "NOTURNO";
-        const qtd12h = Math.max(0, parseInt(document.getElementById("prog-aux-12h")?.value || "0", 10));
-        const qtd6m = isNoturno ? 0 : Math.max(0, parseInt(document.getElementById("prog-aux-6h-manha")?.value || "0", 10));
-        const qtd6t = isNoturno ? 0 : Math.max(0, parseInt(document.getElementById("prog-aux-6h-tarde")?.value || "0", 10));
+        const p12 = _parseIntCampoEstrito("prog-aux-12h");
+        const p6m = _parseIntCampoEstrito("prog-aux-6h-manha");
+        const p6t = _parseIntCampoEstrito("prog-aux-6h-tarde");
+
+        const qtd12h = p12.valor !== null ? p12.valor : 0;
+        const qtd6m = isNoturno ? 0 : (p6m.valor !== null ? p6m.valor : 0);
+        const qtd6t = isNoturno ? 0 : (p6t.valor !== null ? p6t.valor : 0);
         const qtdProg = qtd12h + qtd6m + qtd6t;
 
         const leitosFisicos = Math.max(0, parseInt(document.getElementById("prog-leitos-fisicos")?.value || "0", 10));
@@ -2359,17 +2639,46 @@
         const dataProg = document.getElementById("prog-data")?.value || "";
         const turnoSalvar = (progTurnoAtual || "").trim().toUpperCase();
         const isNoturno = turnoSalvar === "NOTURNO";
-        const qtd12h = Math.max(0, parseInt(document.getElementById("prog-aux-12h")?.value || "0", 10));
-        const qtd6m = isNoturno ? 0 : Math.max(0, parseInt(document.getElementById("prog-aux-6h-manha")?.value || "0", 10));
-        const qtd6t = isNoturno ? 0 : Math.max(0, parseInt(document.getElementById("prog-aux-6h-tarde")?.value || "0", 10));
+
+        const parsed12 = _parseIntCampoEstrito("prog-aux-12h");
+        const parsed6m = _parseIntCampoEstrito("prog-aux-6h-manha");
+        const parsed6t = _parseIntCampoEstrito("prog-aux-6h-tarde");
+
+        if (parsed12.vazio || parsed12.invalido) {
+            mostrarToast("Informe a quantidade de Aux/Téc. Enfermagem (Plantão 12h), permitindo 0.", true);
+            return;
+        }
+        const qtd12h = parsed12.valor;
+        const qtd6m = isNoturno ? 0 : (parsed6m.valor !== null ? parsed6m.valor : 0);
+        const qtd6t = isNoturno ? 0 : (parsed6t.valor !== null ? parsed6t.valor : 0);
         const qtdProg = qtd12h + qtd6m + qtd6t;
+
         const leitosFisicos = parseInt(document.getElementById("prog-leitos-fisicos")?.value || "0", 10);
         const leitosBloq = parseInt(document.getElementById("prog-leitos-bloqueados")?.value || "0", 10);
         const pacientesManual = Math.max(0, parseInt(document.getElementById("prog-pacientes-internados-manual")?.value || "0", 10));
         const obsLivre = (document.getElementById("prog-observacao")?.value || "").trim();
 
-        if (!nomeUnidade || !dataProg || (turnoSalvar !== "DIURNO" && turnoSalvar !== "NOTURNO") || qtdProg < 1 || leitosFisicos < 1) {
-            mostrarToast("Preencha unidade, data, turno, Aux/Téc. Enfermagem e leitos.", true);
+        if (!nomeUnidade || !dataProg || (turnoSalvar !== "DIURNO" && turnoSalvar !== "NOTURNO") || leitosFisicos < 1) {
+            mostrarToast("Preencha unidade, data, turno e leitos disponíveis.", true);
+            return;
+        }
+
+        const infoNovos = obterDetalheColabNovos();
+        if (infoNovos.tem_novos) {
+            if (infoNovos.qtd_vazia || infoNovos.qtd_invalida) {
+                mostrarToast("Informe a quantidade de técnicos/auxiliares novos (0 a 20).", true);
+                return;
+            }
+            const incompleto = infoNovos.lista.find(item => item.vazio || item.invalido);
+            if (incompleto) {
+                mostrarToast(`Informe a quantidade de pacientes do Colaborador Novo ${String(incompleto.colaborador).padStart(2, "0")} (0 é permitido).`, true);
+                return;
+            }
+        }
+
+        const infoEnfNovos = obterDetalheEnfNovos();
+        if (infoEnfNovos.tem_enfermeiros_novos && (infoEnfNovos.qtd_vazia || infoEnfNovos.qtd_invalida)) {
+            mostrarToast("Informe a quantidade de enfermeiros novos (0 a 20).", true);
             return;
         }
 
@@ -2391,7 +2700,6 @@
         const obsAdicional = obsLivre ? `Obs: ${obsLivre}` : "";
 
         const observacaoFinal = [enfResumo, heResumo, remResumo, obsAdicional].filter(Boolean).join(" | ");
-        const infoNovos = obterDetalheColabNovos();
 
         const payloadHE = heInfo.ativo
             ? {
@@ -2424,7 +2732,12 @@
                     qtd_aux_6h_manha: qtd6m,
                     qtd_aux_6h_tarde: qtd6t,
                     tem_colaboradores_novos: infoNovos.tem_novos,
-                    detalhe_colaboradores_novos: infoNovos.lista,
+                    detalhe_colaboradores_novos: infoNovos.lista.map(x => ({
+                        colaborador: x.colaborador,
+                        pacientes: x.pacientes,
+                    })),
+                    tem_enfermeiros_novos: infoEnfNovos.tem_enfermeiros_novos,
+                    detalhe_enfermeiros_novos: infoEnfNovos.lista,
                     leitos_fisicos: leitosFisicos,
                     leitos_bloqueados: leitosBloq,
                     pacientes_internados_manual: pacientesManual,
@@ -2764,13 +3077,29 @@
         const novosHtml = (r.tem_colaboradores_novos && r.detalhe_colaboradores_novos?.length)
             ? `<div style="margin-top: 12px; padding: 12px 14px; border-radius: 12px; background: #ffffff; border: 1px solid #a7f3d0;">
                    <div style="font-size:0.74rem; font-weight:800; text-transform:uppercase; color:#047857; margin-bottom:8px;">
-                       Colaboradores Novos (${r.qtd_colaboradores_novos} colab. • ${r.pacientes_colaboradores_novos} pacientes)
+                       Técnicos/Auxiliares Novos (${r.qtd_colaboradores_novos} colab. • ${r.pacientes_colaboradores_novos} pacientes)
                    </div>
                    <div style="display:flex; flex-wrap:wrap; gap:8px;">
                        ${r.detalhe_colaboradores_novos.map(c => `
                            <span style="display:inline-flex; align-items:center; gap:6px; padding:5px 11px; border-radius:999px; background:#ecfdf5; border:1px solid #a7f3d0; font-size:0.78rem; font-weight:700; color:#065f46;">
                                Colaborador Novo ${String(c.colaborador).padStart(2, "0")}: <strong>${c.pacientes} pac.</strong>
                            </span>
+                       `).join("")}
+                   </div>
+               </div>`
+            : "";
+
+        const enfNovosHtml = (r.tem_enfermeiros_novos && r.detalhe_enfermeiros_novos?.length)
+            ? `<div style="margin-top: 12px; padding: 12px 14px; border-radius: 12px; background: #ffffff; border: 1px solid #bfdbfe;">
+                   <div style="font-size:0.74rem; font-weight:800; text-transform:uppercase; color:#1e40af; margin-bottom:8px;">
+                       Enfermeiros em Integração (${r.qtd_enfermeiros_novos})
+                   </div>
+                   <div style="display:flex; flex-direction:column; gap:6px;">
+                       ${r.detalhe_enfermeiros_novos.map(e => `
+                           <div style="padding:7px 11px; border-radius:10px; background:#eff6ff; border:1px solid #bfdbfe; font-size:0.78rem; color:#1e3a8a; line-height:1.45;">
+                               <strong>Enfermeiro novo ${String(e.enfermeiro).padStart(2, "0")}:</strong>
+                               ${_escaparHtmlProg(e.observacao || "Sem observação registrada.")}
+                           </div>
                        `).join("")}
                    </div>
                </div>`
@@ -2909,6 +3238,7 @@
                     </div>
 
                     ${novosHtml}
+                    ${enfNovosHtml}
                 </div>
 
                 ${blocoSolicitacaoHeHtml}
