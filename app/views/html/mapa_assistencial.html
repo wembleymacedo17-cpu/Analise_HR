@@ -52,6 +52,10 @@
                     </button>
                 </div>
                 {% endif %}
+
+                <button type="button" id="btn-filtro-apenas-he" class="btn btn-outline mapa-touch-btn" onclick="toggleFiltroSolicitacaoHEMapa()">
+                    <span id="lbl-btn-filtro-he">Solicitações de HE (0)</span>
+                </button>
             </div>
         </div>
 
@@ -158,10 +162,6 @@
                     </svg>
                     <input type="search" id="mapa-filtro-busca" class="mapa-premium-search" placeholder="Filtrar unidade..." autocomplete="off" oninput="renderizarVisualizacaoMapa()">
                 </div>
-
-                <button type="button" id="btn-filtro-apenas-he" class="btn btn-outline mapa-touch-btn" style="min-height:44px;" onclick="toggleFiltroSolicitacaoHEMapa()">
-                    <span id="lbl-btn-filtro-he">Solicitações de HE (0)</span>
-                </button>
 
                 <button type="button" class="mapa-btn-refresh" onclick="carregarMapaAssistencial()">
                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
