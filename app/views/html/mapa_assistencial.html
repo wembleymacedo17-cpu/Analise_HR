@@ -285,13 +285,26 @@
                 --
             </div>
 
+            <div id="ar-qtd-he-wrap" class="field-group" style="display:none; margin:0;">
+                <label for="ar-qtd-he">Quantidade de Horas Extras a Cancelar *</label>
+                <input
+                    type="number"
+                    inputmode="numeric"
+                    id="ar-qtd-he"
+                    class="input-control mapa-touch-input"
+                    min="1"
+                    max="20"
+                    value="1"
+                >
+            </div>
+
             <div class="field-group" style="margin:0;">
-                <label for="ar-observacao">Observação (opcional)</label>
+                <label id="ar-obs-label" for="ar-observacao">Observação (opcional)</label>
                 <textarea
                     id="ar-observacao"
                     class="textarea-control mapa-touch-input"
                     style="min-height:84px; background:#ffffff;"
-                    placeholder="Informe uma breve observação para o histórico e aviso no Chat..."
+                    placeholder="Informe o motivo para o histórico, relatório e aviso no Chat..."
                 ></textarea>
             </div>
 
@@ -812,6 +825,12 @@
         if (!unidadeModalAtual || !mapaAssistencialData) return;
 
         const ehCancelHe = acao === "CANCELAR_HE_PRE";
+        const solHe = unidadeModalAtual.solicitacao_hora_extra;
+        const qtdDisp = Math.max(
+            1,
+            Number(solHe?.qtd_aprovadas || 0) + Number(solHe?.qtd_pendentes || 0) || Number(unidadeModalAtual.qtd_he_incorporadas || 1)
+        );
+
         _acaoRapidaPendente = {
             acao,
             nome_unidade: unidadeModalAtual.nome_unidade,
@@ -825,11 +844,25 @@
         document.getElementById("ar-subtitulo").innerText =
             `${unidadeModalAtual.nome_unidade} • ${mapaAssistencialData.data_br} (${mapaAssistencialData.turno})`;
         document.getElementById("ar-descricao").innerText = ehCancelHe
-            ? "O sistema registrará o cancelamento da hora extra pré-programada, recalculará o quadro efetivo da unidade e enviará aviso automático no Chat para o responsável."
+            ? "Informe a quantidade de horas extras a cancelar e o motivo. O sistema atualizará o status para CANCELADA, recalculará o quadro e avisará o responsável no Chat."
             : "O sistema registrará a autorização do RH para retirada/banco de horas, recalculará o quadro efetivo e enviará aviso automático no Chat para o responsável.";
 
+        const qtdWrap = document.getElementById("ar-qtd-he-wrap");
+        const qtdInp = document.getElementById("ar-qtd-he");
+        const obsLbl = document.getElementById("ar-obs-label");
         const obsInp = document.getElementById("ar-observacao");
-        if (obsInp) obsInp.value = "";
+
+        if (qtdWrap) qtdWrap.style.display = ehCancelHe ? "block" : "none";
+        if (qtdInp) {
+            qtdInp.required = ehCancelHe;
+            qtdInp.max = String(Math.max(qtdDisp, 20));
+            qtdInp.value = "1";
+        }
+        if (obsLbl) obsLbl.innerText = ehCancelHe ? "Motivo do cancelamento *" : "Observação (opcional)";
+        if (obsInp) {
+            obsInp.required = ehCancelHe;
+            obsInp.value = "";
+        }
 
         const btn = document.getElementById("btn-confirmar-ar-mapa");
         if (btn) {
@@ -841,7 +874,7 @@
         if (modal) {
             modal.style.display = "flex";
             _registrarEstadoModalMobile("modal-acao-rapida-mapa");
-            setTimeout(() => obsInp?.focus(), 40);
+            setTimeout(() => (ehCancelHe ? qtdInp : obsInp)?.focus(), 40);
         }
     }
 
@@ -857,8 +890,22 @@
 
         const payloadBase = { ..._acaoRapidaPendente };
         const observacao = (document.getElementById("ar-observacao")?.value || "").trim();
-        const btn = document.getElementById("btn-confirmar-ar-mapa");
+        const quantidadeHe = parseInt(document.getElementById("ar-qtd-he")?.value || "1", 10);
 
+        if (payloadBase.acao === "CANCELAR_HE_PRE") {
+            if (!Number.isFinite(quantidadeHe) || quantidadeHe < 1) {
+                mostrarToast("Informe uma quantidade de horas extras válida.", true);
+                document.getElementById("ar-qtd-he")?.focus();
+                return;
+            }
+            if (!observacao) {
+                mostrarToast("Informe o motivo do cancelamento da Hora Extra.", true);
+                document.getElementById("ar-observacao")?.focus();
+                return;
+            }
+        }
+
+        const btn = document.getElementById("btn-confirmar-ar-mapa");
         _acaoRapidaEnviando = true;
         if (btn) {
             btn.disabled = true;
@@ -873,6 +920,7 @@
                     ...payloadBase,
                     jornada: "12H",
                     categoria_profissional: "TEC_AUX",
+                    quantidade_he: quantidadeHe,
                     justificativa: observacao,
                 }),
             });
@@ -902,9 +950,21 @@
         const itens = Array.isArray(solHe.justificativas) ? solHe.justificativas : [];
         const qtdAprov = itens.filter(i => String(i.status || "").toUpperCase() === "APROVADA").length;
         const qtdRec = itens.filter(i => String(i.status || "").toUpperCase() === "RECUSADA").length;
+        const qtdCanc = itens.filter(i => String(i.status || "").toUpperCase() === "CANCELADA").length;
         const qtdPend = itens.filter(i => String(i.status || "PENDENTE").toUpperCase() === "PENDENTE").length;
 
         const st = String(solHe.status || "PENDENTE").toUpperCase();
+        if (st === "CANCELADA" || (itens.length > 0 && qtdCanc === itens.length)) {
+            return { label: "CANCELADA", bg: "#fef2f2", border: "#fca5a5", color: "#b91c1c" };
+        }
+        if (itens.length > 0 && qtdCanc > 0) {
+            return {
+                label: `${qtdCanc} CANCELADA • ${qtdAprov} APROVADA`,
+                bg: "#fef2f2",
+                border: "#fca5a5",
+                color: "#b91c1c",
+            };
+        }
         if (itens.length > 0 && qtdPend === 0 && qtdAprov > 0 && qtdRec > 0) {
             return {
                 label: `${qtdAprov} APROVADA • ${qtdRec} RECUSADA`,
@@ -917,7 +977,7 @@
             return { label: "APROVADA", bg: "#f0fdf4", border: "#86efac", color: "#15803d" };
         }
         if (st === "RECUSADA") {
-            return { label: "RECUSADA / CANCELADA", bg: "#fef2f2", border: "#fca5a5", color: "#b91c1c" };
+            return { label: "RECUSADA", bg: "#fef2f2", border: "#fca5a5", color: "#b91c1c" };
         }
         return { label: "AGUARDANDO APROVAÇÃO", bg: "#fffbeb", border: "#fcd34d", color: "#b45309" };
     }
@@ -979,7 +1039,8 @@
             linhas.push(`Aprovador: ${solHe.aprovador_nome || "--"}`);
             (solHe.justificativas || []).forEach((j, idx) => {
                 const num = String(j.numero || String(idx + 1).padStart(2, "0")).padStart(2, "0");
-                linhas.push(`- Solicitação ${num}: ${j.justificativa || ""} [${String(j.status || "PENDENTE").toUpperCase()}]`);
+                const motivoTxt = j.motivo_resposta ? ` • Motivo: ${j.motivo_resposta}` : "";
+                linhas.push(`- Solicitação ${num}: ${j.justificativa || ""} [${String(j.status || "PENDENTE").toUpperCase()}]${motivoTxt}`);
             });
         }
 
@@ -2265,8 +2326,8 @@
             const itensHtml = itensHe.map((j, idxJ) => {
                 const numItem = String(j.numero || String(idxJ + 1).padStart(2, "0")).padStart(2, "0");
                 const stJ = String(j.status || "PENDENTE").toUpperCase();
-                const pillCls = stJ === "APROVADA" ? "pill-analisada" : (stJ === "RECUSADA" ? "pill-expirado" : "pill-pendente");
-                const pillTxt = stJ === "APROVADA" ? "Aprovada (+1)" : (stJ === "RECUSADA" ? "Recusada" : "Aguardando");
+                const pillCls = stJ === "APROVADA" ? "pill-analisada" : ((stJ === "RECUSADA" || stJ === "CANCELADA") ? "pill-expirado" : "pill-pendente");
+                const pillTxt = stJ === "APROVADA" ? "Aprovada (+1)" : (stJ === "CANCELADA" ? "Cancelada" : (stJ === "RECUSADA" ? "Recusada" : "Aguardando"));
                 return `
                     <div style="background:#ffffff; border:1px solid #cbd5e1; border-radius:9px; padding:8px 10px; margin-top:6px; display:flex; align-items:flex-start; justify-content:space-between; gap:8px; flex-wrap:wrap; font-size:0.79rem;">
                         <div style="flex:1; min-width:190px;">

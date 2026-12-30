@@ -7721,11 +7721,17 @@ def acao_rapida_mapa_assistencial():
     jornada = '12H' if turno == 'NOTURNO' else _normalizar_jornada(data.get('jornada') or '12H')
     categoria_prof = _normalizar_categoria_profissional(data.get('categoria_profissional') or 'TEC_AUX')
     justificativa = str(data.get('justificativa') or '').strip()
+    quantidade_he = int(data.get('quantidade_he') or 1)
 
     if not nome_unidade or not data_str or turno not in ('DIURNO', 'NOTURNO'):
         return jsonify({'sucesso': False, 'mensagem': 'Unidade, data e turno são obrigatórios.'}), 400
     if acao not in ('CANCELAR_HE_PRE', 'AUTORIZADO_RH'):
         return jsonify({'sucesso': False, 'mensagem': 'Ação rápida inválida.'}), 400
+    if acao == 'CANCELAR_HE_PRE':
+        if quantidade_he < 1:
+            return jsonify({'sucesso': False, 'mensagem': 'Informe uma quantidade de horas extras maior que zero.'}), 400
+        if not justificativa:
+            return jsonify({'sucesso': False, 'mensagem': 'Informe o motivo do cancelamento da Hora Extra.'}), 400
 
     try:
         data_prog = datetime.strptime(data_str, '%Y-%m-%d').date()
@@ -7736,6 +7742,7 @@ def acao_rapida_mapa_assistencial():
     try:
         _garantir_tabela_ocorrencia_conduta(db)
         agora_utc = datetime.now(timezone.utc)
+        dt_br_fmt = (agora_utc - timedelta(hours=3)).strftime('%d/%m/%Y %H:%M')
         autor_nome = session.get('usuario_nome') or 'Administrador'
 
         prog = _obter_ou_criar_rascunho_contraparte(
@@ -7749,12 +7756,54 @@ def acao_rapida_mapa_assistencial():
 
         if acao == 'CANCELAR_HE_PRE':
             conduta_tipo = 'CANCELAMENTO_HE_PRE'
-            conduta_label = 'Cancelamento HE pré-programada'
+            conduta_label = f'Cancelamento HE pré-programada ({quantidade_he})'
             ocorr_canc_he_pre = True
             ocorr_autorizado_rh = False
-            titulo_chat = f"HE pré-programada cancelada • {nome_unidade}"
-            detalhe = justificativa or f"Cancelamento de HE pré-programada ({jornada})"
-            msg_ok = "Cancelamento de HE pré-programada registrado, quadro recalculado e responsável avisado no Chat!"
+            titulo_chat = f"HE cancelada ({quantidade_he}) • {nome_unidade}"
+            detalhe = f"Qtd: {quantidade_he} • Motivo: {justificativa}"
+
+            restantes_cancelar = quantidade_he
+            sols_he = (
+                db.query(SolicitacaoHoraExtra)
+                .filter(SolicitacaoHoraExtra.programacao_id == prog.id)
+                .order_by(SolicitacaoHoraExtra.id.desc())
+                .all()
+            )
+            for sol in sols_he:
+                if restantes_cancelar <= 0:
+                    break
+                itens = _normalizar_itens_solicitacao_he(sol)
+                alterou_sol = False
+                for it in itens:
+                    if restantes_cancelar <= 0:
+                        break
+                    st_atual = str(it.get('status') or 'PENDENTE').upper()
+                    if st_atual in ('APROVADA', 'PENDENTE'):
+                        it['status'] = 'CANCELADA'
+                        it['motivo_resposta'] = justificativa
+                        it['respondido_por'] = autor_nome
+                        it['respondido_em'] = dt_br_fmt
+                        restantes_cancelar -= 1
+                        alterou_sol = True
+                if alterou_sol:
+                    sol.justificativas_json = json.dumps(itens, ensure_ascii=False)
+                    sol.motivo_resposta = justificativa
+                    sol.respondido_por_id = int(id_user)
+                    sol.respondido_em = agora_utc
+                    sol.atualizado_em = agora_utc
+                    qtd_aprov = sum(1 for i in itens if str(i.get('status') or '').upper() == 'APROVADA')
+                    qtd_pend = sum(1 for i in itens if str(i.get('status') or '').upper() == 'PENDENTE')
+                    qtd_canc = sum(1 for i in itens if str(i.get('status') or '').upper() == 'CANCELADA')
+                    if qtd_canc == len(itens):
+                        sol.status = 'CANCELADA'
+                    elif qtd_pend > 0:
+                        sol.status = 'PENDENTE'
+                    elif qtd_aprov > 0:
+                        sol.status = 'APROVADA'
+                    else:
+                        sol.status = 'CANCELADA'
+
+            msg_ok = f"Cancelamento de {quantidade_he} HE registrado, quadro recalculado e responsável avisado no Chat!"
         else:
             conduta_tipo = 'AUTORIZADO_RH'
             conduta_label = 'Autorizado RH (retirada/banco)'
@@ -7811,12 +7860,12 @@ def acao_rapida_mapa_assistencial():
                 destinatario_id=dest_uid,
                 titulo=titulo_chat,
                 descricao=f"{autor_nome} registrou em {data_br} ({turno} • {jornada}): {detalhe}. O quadro efetivo foi recalculado.",
-                link_aba="MAPA",
-                link_texto="Ver no Mapa Assistencial",
+                link_aba="MAPA_HE",
+                link_texto="Analisar cenário",
             )
 
         db.commit()
         return jsonify({'sucesso': True, 'mensagem': msg_ok}), 201
     except Exception as e:
         db.rollback()
-        return jsonify({'sucesso': False, 'mensagem': f'Erro ao executar ação rápida: {str(e)}'}), 500        
+        return jsonify({'sucesso': False, 'mensagem': f'Erro ao executar ação rápida: {str(e)}'}), 500
