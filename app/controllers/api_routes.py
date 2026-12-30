@@ -3778,10 +3778,6 @@ def _garantir_colunas_censo_extras(db):
 
 
 def _montar_payload_mapa_assistencial(db, data_str: str, turno_raw: str) -> dict:
-    """
-    Consolida o Censo em tempo real (CENSO_FUNFARME.XLSX) com os resumos enviados
-    na Programação Assistencial por Data e Turno.
-    """
     _garantir_colunas_censo_extras(db)
 
     turno = turno_raw if turno_raw in ('DIURNO', 'NOTURNO') else 'DIURNO'
@@ -3833,6 +3829,9 @@ def _montar_payload_mapa_assistencial(db, data_str: str, turno_raw: str) -> dict
         SELECT
             oc.id,
             oc.nome_unidade,
+            COALESCE(oc.categoria_ocorrencia, 'ADMINISTRATIVA') AS categoria_ocorrencia,
+            COALESCE(oc.jornada, '12H') AS jornada,
+            oc.relato_assistencial,
             oc.ocorrencia_ausencia,
             oc.ocorrencia_cancelamento_emprestimo,
             oc.conduta_tipo,
@@ -3845,19 +3844,28 @@ def _montar_payload_mapa_assistencial(db, data_str: str, turno_raw: str) -> dict
         LEFT JOIN colaboradores c ON c.id = u.colaborador_id
         WHERE oc.data_programacao = :data_ref
           AND oc.turno = :turno
+        ORDER BY oc.atualizado_em DESC, oc.id DESC
     """), {'data_ref': data_ref, 'turno': turno}).fetchall()
 
     condutas_por_unidade = {}
+    ocorrencias_dia_por_unidade = {}
     for row in condutas_sql:
+        cat = (row.categoria_ocorrencia or 'ADMINISTRATIVA').upper()
         ocorr_lista = []
-        if row.ocorrencia_ausencia:
-            ocorr_lista.append('Ausência')
-        if row.ocorrencia_cancelamento_emprestimo:
-            ocorr_lista.append('Cancelamento de empréstimo')
-        resumo_txt = f"{row.conduta_label} ({row.conduta_detalhe})" if row.conduta_detalhe else row.conduta_label
+        if cat == 'ASSISTENCIAL':
+            ocorr_lista.append('Ocorrência Assistencial')
+            resumo_txt = row.relato_assistencial or row.conduta_detalhe or row.conduta_label
+        else:
+            if row.ocorrencia_ausencia:
+                ocorr_lista.append('Ausência')
+            if row.ocorrencia_cancelamento_emprestimo:
+                ocorr_lista.append('Cancelamento de empréstimo')
+            resumo_txt = f"{row.conduta_label} ({row.conduta_detalhe})" if row.conduta_detalhe else row.conduta_label
         dt_fmt = (row.atualizado_em - timedelta(hours=3)).strftime('%d/%m/%Y %H:%M') if row.atualizado_em else '--'
-        condutas_por_unidade[row.nome_unidade] = {
+        item_oc = {
             'id': row.id,
+            'categoria_ocorrencia': cat,
+            'jornada': _normalizar_jornada(row.jornada),
             'ocorrencia_ausencia': bool(row.ocorrencia_ausencia),
             'ocorrencia_cancelamento_emprestimo': bool(row.ocorrencia_cancelamento_emprestimo),
             'ocorrencias_lista': ocorr_lista,
@@ -3868,6 +3876,9 @@ def _montar_payload_mapa_assistencial(db, data_str: str, turno_raw: str) -> dict
             'registrado_por': row.autor_nome,
             'atualizado_em': dt_fmt,
         }
+        ocorrencias_dia_por_unidade.setdefault(row.nome_unidade, []).append(item_oc)
+        if row.nome_unidade not in condutas_por_unidade:
+            condutas_por_unidade[row.nome_unidade] = item_oc
 
     todos_nomes = sorted(
         {u.nome_unidade for u in unidades_censo} | set(prog_por_unidade.keys())
@@ -3905,18 +3916,22 @@ def _montar_payload_mapa_assistencial(db, data_str: str, turno_raw: str) -> dict
 
         if prog_obj:
             resumo_geral['unidades_programadas'] += 1
+            comp_j = _calcular_composicao_jornada(db, prog_obj)
+
             internados = prog_obj.pacientes_internados
             leitos_fisicos = prog_obj.leitos_fisicos
             leitos_bloq = prog_obj.leitos_bloqueados
             leitos_op = prog_obj.leitos_operacionais
             leitos_vagos = prog_obj.leitos_vagos
             taxa_ocup = float(prog_obj.taxa_ocupacao or 0)
-            qtd_prog = prog_obj.qtd_colaboradores_programados
-            qtd_emp = prog_obj.qtd_emprestados
-            qtd_rec = prog_obj.qtd_recebidos
-            qtd_efet = prog_obj.qtd_colaboradores_efetivos
-            pac_colab = float(prog_obj.pacientes_por_colaborador or 0)
-            leitos_colab = float(prog_obj.leitos_por_colaborador or 0)
+            qtd_prog = comp_j["programado"]["total"]
+            qtd_aus = comp_j["ausencias"]["total"]
+            qtd_emp = comp_j["emprestados"]["total"]
+            qtd_rec = comp_j["recebidos"]["total"]
+            qtd_he_inc = comp_j["he_incorporadas"]
+            qtd_efet = comp_j["efetivo"]["total"]
+            pac_colab = round((internados or 0) / qtd_efet, 2) if qtd_efet > 0 else 0
+            leitos_colab = round((leitos_op or 0) / qtd_efet, 2) if qtd_efet > 0 else 0
 
             resumo_geral['total_leitos_fisicos'] += leitos_fisicos
             resumo_geral['total_leitos_bloqueados'] += leitos_bloq
@@ -3943,9 +3958,12 @@ def _montar_payload_mapa_assistencial(db, data_str: str, turno_raw: str) -> dict
                     if prog_obj.atualizado_em else '--'
                 ),
                 'qtd_programados': qtd_prog,
+                'qtd_ausencias': qtd_aus,
                 'qtd_emprestados': qtd_emp,
                 'qtd_recebidos': qtd_rec,
+                'qtd_he_incorporadas': qtd_he_inc,
                 'qtd_efetivos': qtd_efet,
+                'composicao_jornada': comp_j,
                 'leitos_fisicos': leitos_fisicos,
                 'leitos_bloqueados': leitos_bloq,
                 'leitos_operacionais': leitos_op,
@@ -3956,9 +3974,12 @@ def _montar_payload_mapa_assistencial(db, data_str: str, turno_raw: str) -> dict
                 'observacao': prog_obj.observacao or '',
                 'remanejamentos': [
                     {
+                        'id': r.id,
                         'tipo': r.tipo,
                         'quantidade': r.quantidade,
+                        'jornada': _normalizar_jornada(getattr(r, 'jornada', '12H')),
                         'unidade_contraparte': r.unidade_contraparte,
+                        'justificativa': r.justificativa or '',
                     }
                     for r in prog_obj.remanejamentos
                 ],
@@ -3972,9 +3993,12 @@ def _montar_payload_mapa_assistencial(db, data_str: str, turno_raw: str) -> dict
                 'gestor_nome': None,
                 'atualizado_em': None,
                 'qtd_programados': 0,
+                'qtd_ausencias': 0,
                 'qtd_emprestados': 0,
                 'qtd_recebidos': 0,
+                'qtd_he_incorporadas': 0,
                 'qtd_efetivos': 0,
+                'composicao_jornada': None,
                 'leitos_fisicos': 0,
                 'leitos_bloqueados': 0,
                 'leitos_operacionais': 0,
@@ -3999,6 +4023,7 @@ def _montar_payload_mapa_assistencial(db, data_str: str, turno_raw: str) -> dict
             'bloco_cod': meta['bloco_cod'],
             'bloco_label': meta['bloco_label'],
             'conduta_assistencial': condutas_por_unidade.get(nome_un),
+            'ocorrencias_dia': ocorrencias_dia_por_unidade.get(nome_un, []),
             **detalhe_prog,
         }
 
@@ -4064,6 +4089,115 @@ def _montar_payload_mapa_assistencial(db, data_str: str, turno_raw: str) -> dict
         'todas_unidades_nomes': [u.nome_unidade for u in unidades_censo_todas],
         'condutas_catalogo': condutas_catalogo,
     }
+
+def _normalizar_jornada(valor: str | None) -> str:
+    j = str(valor or "12H").strip().upper()
+    if j in ("12H", "6H_MANHA", "6H_TARDE"):
+        return j
+    if "MANHA" in j or "MANHÃ" in j:
+        return "6H_MANHA"
+    if "TARDE" in j:
+        return "6H_TARDE"
+    return "12H"
+
+
+def _calcular_composicao_jornada(db, prog: ProgramacaoAssistencial) -> dict:
+    turno = (prog.turno or "DIURNO").strip().upper()
+    is_noturno = turno == "NOTURNO"
+
+    prog_12h = int(prog.qtd_aux_12h or 0)
+    prog_6hm = 0 if is_noturno else int(prog.qtd_aux_6h_manha or 0)
+    prog_6ht = 0 if is_noturno else int(prog.qtd_aux_6h_tarde or 0)
+
+    if prog_12h == 0 and prog_6hm == 0 and prog_6ht == 0 and int(prog.qtd_colaboradores_programados or 0) > 0:
+        prog_12h = int(prog.qtd_colaboradores_programados or 0)
+
+    rems = (
+        db.query(RemanejamentoAssistencial)
+        .filter(RemanejamentoAssistencial.programacao_id == prog.id)
+        .all()
+    )
+
+    emp = {"12H": 0, "6H_MANHA": 0, "6H_TARDE": 0}
+    rec = {"12H": 0, "6H_MANHA": 0, "6H_TARDE": 0}
+    for r in rems:
+        j = _normalizar_jornada(getattr(r, "jornada", "12H"))
+        if is_noturno:
+            j = "12H"
+        q = int(r.quantidade or 0)
+        if r.tipo == "EMPRESTIMO":
+            emp[j] += q
+        elif r.tipo == "RECEBIMENTO":
+            rec[j] += q
+
+    aus = {"12H": 0, "6H_MANHA": 0, "6H_TARDE": 0}
+    try:
+        rows_aus = db.execute(text("""
+            SELECT COALESCE(jornada, '12H') AS jornada, COUNT(*) AS qtd
+            FROM ocorrencias_condutas_assistenciais
+            WHERE nome_unidade = :nome_unidade
+              AND data_programacao = :data_prog
+              AND UPPER(turno) = :turno
+              AND COALESCE(categoria_ocorrencia, 'ADMINISTRATIVA') = 'ADMINISTRATIVA'
+              AND ocorrencia_ausencia IS TRUE
+            GROUP BY COALESCE(jornada, '12H')
+        """), {
+            "nome_unidade": prog.nome_unidade,
+            "data_prog": prog.data_programacao,
+            "turno": turno,
+        }).fetchall()
+        for row in rows_aus:
+            j = _normalizar_jornada(row.jornada)
+            if is_noturno:
+                j = "12H"
+            aus[j] += int(row.qtd or 0)
+    except Exception:
+        pass
+
+    qtd_he_inc = int(getattr(prog, "qtd_he_incorporadas", 0) or 0)
+
+    efet_12h = max(0, prog_12h - aus["12H"] - emp["12H"] + rec["12H"] + qtd_he_inc)
+    efet_6hm = 0 if is_noturno else max(0, prog_6hm - aus["6H_MANHA"] - emp["6H_MANHA"] + rec["6H_MANHA"])
+    efet_6ht = 0 if is_noturno else max(0, prog_6ht - aus["6H_TARDE"] - emp["6H_TARDE"] + rec["6H_TARDE"])
+
+    total_prog = prog_12h + prog_6hm + prog_6ht
+    total_aus = aus["12H"] + aus["6H_MANHA"] + aus["6H_TARDE"]
+    total_emp = emp["12H"] + emp["6H_MANHA"] + emp["6H_TARDE"]
+    total_rec = rec["12H"] + rec["6H_MANHA"] + rec["6H_TARDE"]
+    total_efet = max(0, total_prog - total_aus - total_emp + total_rec + qtd_he_inc)
+
+    return {
+        "programado": {"12H": prog_12h, "6H_MANHA": prog_6hm, "6H_TARDE": prog_6ht, "total": total_prog},
+        "ausencias": {"12H": aus["12H"], "6H_MANHA": aus["6H_MANHA"], "6H_TARDE": aus["6H_TARDE"], "total": total_aus},
+        "emprestados": {"12H": emp["12H"], "6H_MANHA": emp["6H_MANHA"], "6H_TARDE": emp["6H_TARDE"], "total": total_emp},
+        "recebidos": {"12H": rec["12H"], "6H_MANHA": rec["6H_MANHA"], "6H_TARDE": rec["6H_TARDE"], "total": total_rec},
+        "he_incorporadas": qtd_he_inc,
+        "efetivo": {"12H": efet_12h, "6H_MANHA": efet_6hm, "6H_TARDE": efet_6ht, "total": total_efet},
+        "disponibilidade_periodo": {
+            "manha": efet_12h + efet_6hm,
+            "tarde": efet_12h + efet_6ht,
+        },
+    }
+
+
+def _recalcular_saldos_programacao(db, prog: ProgramacaoAssistencial):
+    comp = _calcular_composicao_jornada(db, prog)
+
+    prog.qtd_ausencias = comp["ausencias"]["total"]
+    prog.qtd_emprestados = comp["emprestados"]["total"]
+    prog.qtd_recebidos = comp["recebidos"]["total"]
+    prog.qtd_colaboradores_efetivos = comp["efetivo"]["total"]
+
+    leitos_op = max(0, (prog.leitos_fisicos or 0) - (prog.leitos_bloqueados or 0))
+    prog.leitos_operacionais = leitos_op
+    prog.leitos_vagos = max(0, leitos_op - (prog.pacientes_internados or 0))
+    prog.taxa_ocupacao = round(((prog.pacientes_internados or 0) / leitos_op) * 100, 2) if leitos_op > 0 else 0
+
+    efetivos = prog.qtd_colaboradores_efetivos
+    prog.pacientes_por_colaborador = round((prog.pacientes_internados or 0) / efetivos, 2) if efetivos > 0 else 0
+    prog.leitos_por_colaborador = round(leitos_op / efetivos, 2) if efetivos > 0 else 0
+    return comp
+
 @api_bp.route('/root/mapa-assistencial', methods=['GET'])
 @requer_permissao('mapa_executivo', 'mapa_integrada')
 def root_mapa_assistencial():
@@ -5561,6 +5695,7 @@ def salvar_ocorrencia_conduta_mapa():
     data_str = str(data.get('data_programacao') or '').strip()
     turno = str(data.get('turno') or '').strip().upper()
     categoria = str(data.get('categoria_ocorrencia') or 'ADMINISTRATIVA').strip().upper()
+    jornada = '12H' if turno == 'NOTURNO' else _normalizar_jornada(data.get('jornada'))
 
     if not nome_unidade or not data_str or turno not in ('DIURNO', 'NOTURNO'):
         return jsonify({'sucesso': False, 'mensagem': 'Unidade, data e turno são obrigatórios.'}), 400
@@ -5585,6 +5720,10 @@ def salvar_ocorrencia_conduta_mapa():
             ALTER TABLE ocorrencias_condutas_assistenciais
             ADD COLUMN IF NOT EXISTS relato_assistencial TEXT NULL
         """))
+        db.execute(text("""
+            ALTER TABLE ocorrencias_condutas_assistenciais
+            ADD COLUMN IF NOT EXISTS jornada VARCHAR(20) NOT NULL DEFAULT '12H'
+        """))
 
         agora_utc = datetime.now(timezone.utc)
         dt_fmt = (agora_utc - timedelta(hours=3)).strftime('%d/%m/%Y %H:%M')
@@ -5598,13 +5737,13 @@ def salvar_ocorrencia_conduta_mapa():
             db.execute(text("""
                 INSERT INTO ocorrencias_condutas_assistenciais (
                     nome_unidade, data_programacao, turno,
-                    categoria_ocorrencia, relato_assistencial,
+                    categoria_ocorrencia, jornada, relato_assistencial,
                     ocorrencia_ausencia, ocorrencia_cancelamento_emprestimo,
                     conduta_tipo, conduta_label, conduta_detalhe,
                     registrado_por_id, criado_em, atualizado_em
                 ) VALUES (
                     :nome_unidade, :data_programacao, :turno,
-                    'ASSISTENCIAL', :relato,
+                    'ASSISTENCIAL', :jornada, :relato,
                     FALSE, FALSE,
                     'OCORRENCIA_ASSISTENCIAL', 'Ocorrência Assistencial', :relato,
                     :registrado_por_id, :agora, :agora
@@ -5613,6 +5752,7 @@ def salvar_ocorrencia_conduta_mapa():
                 'nome_unidade': nome_unidade,
                 'data_programacao': data_prog,
                 'turno': turno,
+                'jornada': jornada,
                 'relato': relato,
                 'registrado_por_id': int(id_user),
                 'agora': agora_utc,
@@ -5649,6 +5789,7 @@ def salvar_ocorrencia_conduta_mapa():
                 'mensagem': 'Ocorrência assistencial registrada com sucesso!',
                 'registro': {
                     'categoria_ocorrencia': 'ASSISTENCIAL',
+                    'jornada': jornada,
                     'relato_assistencial': relato,
                     'resumo_completo': relato,
                     'registrado_por': autor_nome,
@@ -5701,7 +5842,6 @@ def salvar_ocorrencia_conduta_mapa():
         unidades_estornadas = []
         progs_recalcular = set()
 
-        # PASSO A — Estorno do empréstimo (total ou parcial)
         if eh_cancelamento_emp:
             modo_canc = str(data.get('modo_cancelamento_emprestimo') or 'TOTAL').strip().upper()
             try:
@@ -5801,7 +5941,6 @@ def salvar_ocorrencia_conduta_mapa():
                 else detalhe_estorno
             )
 
-        # PASSO B — Execução atômica do novo Remanejamento entre Setores (partida dobrada)
         qtd_remanejados_aplicados = 0
         if 'REMANEJAMENTO' in conduta_obj.codigo and setores_limpos:
             try:
@@ -5831,15 +5970,16 @@ def salvar_ocorrencia_conduta_mapa():
                 progs_recalcular.add(prog_cedente.id)
 
                 just_rem = (
-                    f"Cancelamento de empréstimo premeditado • Remanejamento de {setor_orig} para {nome_unidade}"
+                    f"Cancelamento de empréstimo premeditado • Remanejamento de {setor_orig} para {nome_unidade} ({jornada})"
                     if eh_cancelamento_emp
-                    else f"Remanejamento entre setores de {setor_orig} para {nome_unidade}"
+                    else f"Remanejamento entre setores de {setor_orig} para {nome_unidade} ({jornada})"
                 )
                 db.add(RemanejamentoAssistencial(
                     programacao_id=prog_destino.id,
                     origem_programacao_id=None,
                     tipo='RECEBIMENTO',
                     quantidade=qtd_rem_cmd,
+                    jornada=jornada,
                     unidade_contraparte=setor_orig,
                     justificativa=just_rem,
                 ))
@@ -5848,10 +5988,50 @@ def salvar_ocorrencia_conduta_mapa():
                     origem_programacao_id=prog_destino.id,
                     tipo='EMPRESTIMO',
                     quantidade=qtd_rem_cmd,
+                    jornada=jornada,
                     unidade_contraparte=nome_unidade,
                     justificativa=just_rem,
                 ))
                 qtd_remanejados_aplicados += qtd_rem_cmd
+
+        if ocorr_ausencia:
+            prog_aus = _obter_ou_criar_rascunho_contraparte(
+                db=db,
+                nome_unidade_contra=nome_unidade,
+                data_prog=data_prog,
+                turno=turno,
+                usuario_id=int(id_user),
+                agora_utc=agora_utc,
+            )
+            progs_recalcular.add(prog_aus.id)
+
+        db.execute(text("""
+            INSERT INTO ocorrencias_condutas_assistenciais (
+                nome_unidade, data_programacao, turno,
+                categoria_ocorrencia, jornada, relato_assistencial,
+                ocorrencia_ausencia, ocorrencia_cancelamento_emprestimo,
+                conduta_tipo, conduta_label, conduta_detalhe,
+                registrado_por_id, criado_em, atualizado_em
+            ) VALUES (
+                :nome_unidade, :data_programacao, :turno,
+                'ADMINISTRATIVA', :jornada, NULL,
+                :ocorr_ausencia, :ocorr_canc_emp,
+                :conduta_tipo, :conduta_label, :conduta_detalhe,
+                :registrado_por_id, :agora, :agora
+            )
+        """), {
+            'nome_unidade': nome_unidade,
+            'data_programacao': data_prog,
+            'turno': turno,
+            'jornada': jornada,
+            'ocorr_ausencia': ocorr_ausencia,
+            'ocorr_canc_emp': ocorr_canc_emp,
+            'conduta_tipo': conduta_obj.codigo,
+            'conduta_label': conduta_label,
+            'conduta_detalhe': conduta_detalhe,
+            'registrado_por_id': int(id_user),
+            'agora': agora_utc,
+        })
 
         db.flush()
         for pid in progs_recalcular:
@@ -5864,34 +6044,6 @@ def salvar_ocorrencia_conduta_mapa():
             if p_rec:
                 _recalcular_saldos_programacao(db, p_rec)
 
-        db.execute(text("""
-            INSERT INTO ocorrencias_condutas_assistenciais (
-                nome_unidade, data_programacao, turno,
-                categoria_ocorrencia, relato_assistencial,
-                ocorrencia_ausencia, ocorrencia_cancelamento_emprestimo,
-                conduta_tipo, conduta_label, conduta_detalhe,
-                registrado_por_id, criado_em, atualizado_em
-            ) VALUES (
-                :nome_unidade, :data_programacao, :turno,
-                'ADMINISTRATIVA', NULL,
-                :ocorr_ausencia, :ocorr_canc_emp,
-                :conduta_tipo, :conduta_label, :conduta_detalhe,
-                :registrado_por_id, :agora, :agora
-            )
-        """), {
-            'nome_unidade': nome_unidade,
-            'data_programacao': data_prog,
-            'turno': turno,
-            'ocorr_ausencia': ocorr_ausencia,
-            'ocorr_canc_emp': ocorr_canc_emp,
-            'conduta_tipo': conduta_obj.codigo,
-            'conduta_label': conduta_label,
-            'conduta_detalhe': conduta_detalhe,
-            'registrado_por_id': int(id_user),
-            'agora': agora_utc,
-        })
-
-        # PASSO C — Notificação no Chatbox para todos os envolvidos
         resumo_texto = f"{conduta_label} ({conduta_detalhe})" if conduta_detalhe else conduta_label
         destinatarios = set(_buscar_usuarios_gestores_da_unidade(db, nome_unidade))
         for setor_orig in setores_limpos:
@@ -5919,7 +6071,7 @@ def salvar_ocorrencia_conduta_mapa():
                 remetente_id=int(id_user),
                 destinatario_id=dest_uid,
                 titulo=f"Conduta Declarada • {nome_unidade}",
-                descricao=f"{autor_nome} declarou em conduta ({data_prog.strftime('%d/%m/%Y')} • {turno}): {resumo_texto}",
+                descricao=f"{autor_nome} declarou em conduta ({data_prog.strftime('%d/%m/%Y')} • {turno} • {jornada}): {resumo_texto}",
                 link_aba="MAPA",
                 link_texto="Ver no Mapa Assistencial",
                 acao_conduta=None,
@@ -5951,6 +6103,7 @@ def salvar_ocorrencia_conduta_mapa():
             'mensagem': msg_sucesso,
             'registro': {
                 'categoria_ocorrencia': 'ADMINISTRATIVA',
+                'jornada': jornada,
                 'ocorrencia_ausencia': ocorr_ausencia,
                 'ocorrencia_cancelamento_emprestimo': ocorr_canc_emp,
                 'ocorrencias_lista': ocorrencias_lista,
@@ -7294,6 +7447,7 @@ def remanejamento_mapa_integrado():
     tipo = str(data.get('tipo') or '').strip().upper()
     contraparte = str(data.get('unidade_contraparte') or '').strip()
     justificativa = str(data.get('justificativa') or '').strip() or 'Movimentação via Mapa Assistencial'
+    jornada = '12H' if turno == 'NOTURNO' else _normalizar_jornada(data.get('jornada'))
 
     try:
         qtd = int(data.get('quantidade') or 0)
@@ -7343,6 +7497,7 @@ def remanejamento_mapa_integrado():
             origem_programacao_id=None,
             tipo=tipo,
             quantidade=qtd,
+            jornada=jornada,
             unidade_contraparte=contraparte,
             justificativa=justificativa,
         ))
@@ -7351,6 +7506,7 @@ def remanejamento_mapa_integrado():
             origem_programacao_id=prog_atual.id,
             tipo=tipo_inverso,
             quantidade=qtd,
+            jornada=jornada,
             unidade_contraparte=nome_unidade,
             justificativa=justificativa,
         ))
@@ -7372,13 +7528,13 @@ def remanejamento_mapa_integrado():
         if tipo == 'EMPRESTIMO':
             titulo_chat = f"Empréstimo Registrado • {nome_unidade} → {contraparte}"
             desc_chat = (
-                f"{autor_nome} registrou empréstimo de {qtd} colaborador(es) de {nome_unidade} "
+                f"{autor_nome} registrou empréstimo de {qtd} colaborador(es) ({jornada}) de {nome_unidade} "
                 f"para {contraparte} ({data_br} • {turno}). Motivo: {justificativa}."
             )
         else:
             titulo_chat = f"Recebimento Registrado • {contraparte} → {nome_unidade}"
             desc_chat = (
-                f"{autor_nome} registrou recebimento de {qtd} colaborador(es) de {contraparte} "
+                f"{autor_nome} registrou recebimento de {qtd} colaborador(es) ({jornada}) de {contraparte} "
                 f"para {nome_unidade} ({data_br} • {turno}). Motivo: {justificativa}."
             )
 
@@ -7396,7 +7552,7 @@ def remanejamento_mapa_integrado():
         db.commit()
         return jsonify({
             'sucesso': True,
-            'mensagem': f'Movimentação registrada com sucesso ({qtd} colab. entre {nome_unidade} e {contraparte})!',
+            'mensagem': f'Movimentação registrada com sucesso ({qtd} colab. • {jornada} entre {nome_unidade} e {contraparte})!',
         }), 201
     except Exception as e:
         db.rollback()

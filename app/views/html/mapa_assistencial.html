@@ -212,7 +212,7 @@
 </div>
 
 <div id="modal-detalhe-unidade-mapa" class="modal-backdrop" onclick="fecharModalUnidadeMapa()">
-    <div class="modal-card" style="max-width: 630px;" onclick="event.stopPropagation()">
+    <div class="modal-card" style="max-width: 650px;" onclick="event.stopPropagation()">
         <div class="modal-header">
             <div>
                 <h3 id="mu-titulo">--</h3>
@@ -281,10 +281,19 @@
                 </div>
             </div>
 
-            <div style="display:grid; grid-template-columns: 1fr 2fr; gap:12px;">
+            <div style="display:grid; grid-template-columns: 1fr 1fr 2fr; gap:12px;">
                 <div class="field-group" style="margin:0;">
                     <label for="rem-int-qtd">Quantidade *</label>
                     <input type="number" id="rem-int-qtd" class="input-control" style="min-height:40px;" min="1" max="15" value="1" required>
+                </div>
+
+                <div class="field-group" style="margin:0;">
+                    <label for="rem-int-jornada">Jornada *</label>
+                    <select id="rem-int-jornada" class="select-control" style="min-height:40px;" required>
+                        <option value="12H">12 horas</option>
+                        <option value="6H_MANHA">6h Manhã</option>
+                        <option value="6H_TARDE">6h Tarde</option>
+                    </select>
                 </div>
 
                 <div class="field-group" style="margin:0;">
@@ -306,7 +315,7 @@
             </div>
 
             <div style="background:#eff6ff; border:1px solid #bfdbfe; border-radius:10px; padding:10px 12px; font-size:0.78rem; color:#1e40af; line-height:1.45;">
-                <strong>Sincronização automática:</strong> O sistema atualizará imediatamente o quadro efetivo e os relatórios de Programação Assistencial de ambas as unidades envolvidas.
+                <strong>Sincronização automática:</strong> O sistema atualizará imediatamente o quadro efetivo por jornada e os relatórios de Programação Assistencial de ambas as unidades envolvidas.
             </div>
 
             <div class="modal-actions" style="justify-content:space-between; margin-top:4px;">
@@ -362,6 +371,17 @@
             </div>
 
             <div id="ro-bloco-administrativa" style="display:none; flex-direction:column; gap:14px;">
+                <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:14px; padding:14px 16px;">
+                    <div style="font-size:0.84rem; font-weight:800; color:#0f172a; margin-bottom:8px;">
+                        Jornada da Ocorrência *
+                    </div>
+                    <select id="ro-jornada" class="select-control" style="min-height:40px; max-width:240px;">
+                        <option value="12H">Plantão 12 horas</option>
+                        <option value="6H_MANHA">Plantão 6h – Manhã</option>
+                        <option value="6H_TARDE">Plantão 6h – Tarde</option>
+                    </select>
+                </div>
+
                 <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:14px; padding:14px 16px;">
                     <div style="font-size:0.84rem; font-weight:800; color:#0f172a; margin-bottom:4px;">
                         Ocorrências *
@@ -443,6 +463,28 @@
     let unidadesMapaIndex = new Map();
     let unidadeModalAtual = null;
     let _equipeMapeadaCache = [];
+
+    function _labelJornadaMapa(j) {
+        const cod = String(j || "12H").toUpperCase();
+        if (cod === "6H_MANHA") return "6h Manhã";
+        if (cod === "6H_TARDE") return "6h Tarde";
+        return "12h";
+    }
+
+    function _renderResumoJornadaCurto(u) {
+        const cj = u?.composicao_jornada;
+        if (!cj || !cj.efetivo) return "";
+        const ef = cj.efetivo;
+        const isNoturno = String(mapaAssistencialData?.turno || "").toUpperCase() === "NOTURNO";
+        if (isNoturno) {
+            return `<div style="font-size:0.68rem; color:#334155; background:#f1f5f9; border-radius:6px; padding:3px 7px; font-weight:700;">12h: <strong>${ef["12H"] ?? 0}</strong></div>`;
+        }
+        return `<div style="font-size:0.67rem; color:#334155; background:#f1f5f9; border-radius:6px; padding:3px 7px; font-weight:700; display:flex; justify-content:space-between; gap:4px; flex-wrap:wrap;">
+            <span>12h: <strong>${ef["12H"] ?? 0}</strong></span>
+            <span>6hM: <strong>${ef["6H_MANHA"] ?? 0}</strong></span>
+            <span>6hT: <strong>${ef["6H_TARDE"] ?? 0}</strong></span>
+        </div>`;
+    }
 
     function _renderSkeletonMapa() {
         return `
@@ -1118,8 +1160,9 @@
                         const unidadeAttr = _escaparJsMapa(u.nome_unidade);
                         const enfNome = _extrairEnfermeirosDaObservacaoMapa(u.observacao);
                         const enfStrip = enfNome
-                            ? `<div style="font-size:0.71rem; font-weight:700; color:#065f46; background:#ecfdf5; border:1px solid #a7f3d0; border-radius:7px; padding:3px 8px; margin-bottom:6px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" title="Enfermeiro(a): ${_escaparHtmlMapa(enfNome)}">Enf.: ${_escaparHtmlMapa(enfNome)}</div>`
+                            ? `<div style="font-size:0.71rem; font-weight:700; color:#065f46; background:#ecfdf5; border:1px solid #a7f3d0; border-radius:7px; padding:3px 8px; margin-bottom:2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" title="Enfermeiro(a): ${_escaparHtmlMapa(enfNome)}">Enf.: ${_escaparHtmlMapa(enfNome)}</div>`
                             : "";
+                        const jornadaStrip = u.programado ? _renderResumoJornadaCurto(u) : "";
                         const condutaStrip = ca
                             ? `<div class="room-conduta-badge" title="${_escaparHtmlMapa(ca.resumo_completo)}">✓ Conduta Aplicada: <strong>${_escaparHtmlMapa(ca.conduta_label)}</strong></div>`
                             : "";
@@ -1139,6 +1182,7 @@
                                         <span class="room-badge ${il.badgeCls}">${_escaparHtmlMapa(badgeGestor)}</span>
                                     </div>
                                     ${enfStrip}
+                                    ${jornadaStrip}
                                     ${condutaStrip}
                                     <div class="room-metrics-grid">
                                         <div class="room-metric-cell">
@@ -1188,6 +1232,7 @@
                                     <span class="room-badge ${indicadorAtivo.badgeCls}">${_escaparHtmlMapa(badgeTxt)}</span>
                                 </div>
                                 ${enfStrip}
+                                ${jornadaStrip}
                                 ${condutaStrip}
                                 <div class="room-metrics-grid">
                                     <div class="room-metric-cell">
@@ -1262,6 +1307,7 @@
 
         unidadeModalAtual = u;
         const isIntegrada = _isModoIntegradaAtivo();
+        const isNoturno = String(mapaAssistencialData?.turno || "").toUpperCase() === "NOTURNO";
         const av = u.avaliacao || avaliarIndicadoresUnidade(u);
         const il = av.indiceLeitos;
         const rp = av.riscoPac;
@@ -1278,6 +1324,81 @@
                    <strong>Enfermeiro(a) Responsável:</strong> ${_escaparHtmlMapa(enfNome)}
                </div>`
             : "";
+
+        let blocoJornadaHtml = "";
+        if (u.programado && u.composicao_jornada) {
+            const cj = u.composicao_jornada;
+            const linhasJornada = isNoturno
+                ? `<tr>
+                       <td><strong>Plantão 12h</strong></td>
+                       <td style="text-align:center;">${cj.programado["12H"]}</td>
+                       <td style="text-align:center;">-${cj.ausencias["12H"]}</td>
+                       <td style="text-align:center;">-${cj.emprestados["12H"]}</td>
+                       <td style="text-align:center;">+${cj.recebidos["12H"]}</td>
+                       <td style="text-align:center;"><strong>${cj.efetivo["12H"]}</strong></td>
+                   </tr>`
+                : `<tr>
+                       <td><strong>Plantão 12h</strong></td>
+                       <td style="text-align:center;">${cj.programado["12H"]}</td>
+                       <td style="text-align:center;">-${cj.ausencias["12H"]}</td>
+                       <td style="text-align:center;">-${cj.emprestados["12H"]}</td>
+                       <td style="text-align:center;">+${cj.recebidos["12H"]}</td>
+                       <td style="text-align:center;"><strong>${cj.efetivo["12H"]}</strong></td>
+                   </tr>
+                   <tr>
+                       <td><strong>6h Manhã</strong></td>
+                       <td style="text-align:center;">${cj.programado["6H_MANHA"]}</td>
+                       <td style="text-align:center;">-${cj.ausencias["6H_MANHA"]}</td>
+                       <td style="text-align:center;">-${cj.emprestados["6H_MANHA"]}</td>
+                       <td style="text-align:center;">+${cj.recebidos["6H_MANHA"]}</td>
+                       <td style="text-align:center;"><strong>${cj.efetivo["6H_MANHA"]}</strong></td>
+                   </tr>
+                   <tr>
+                       <td><strong>6h Tarde</strong></td>
+                       <td style="text-align:center;">${cj.programado["6H_TARDE"]}</td>
+                       <td style="text-align:center;">-${cj.ausencias["6H_TARDE"]}</td>
+                       <td style="text-align:center;">-${cj.emprestados["6H_TARDE"]}</td>
+                       <td style="text-align:center;">+${cj.recebidos["6H_TARDE"]}</td>
+                       <td style="text-align:center;"><strong>${cj.efetivo["6H_TARDE"]}</strong></td>
+                   </tr>`;
+
+            const dispHtml = isNoturno
+                ? ""
+                : `<div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:8px;">
+                       <div style="background:#ffffff; border:1px solid #cbd5e1; border-radius:8px; padding:7px 10px; font-size:0.78rem; display:flex; justify-content:space-between;">
+                           <span style="color:#475569;">Disponíveis Manhã (12h+6hM)</span>
+                           <strong style="color:#0f172a;">${cj.disponibilidade_periodo.manha}</strong>
+                       </div>
+                       <div style="background:#ffffff; border:1px solid #cbd5e1; border-radius:8px; padding:7px 10px; font-size:0.78rem; display:flex; justify-content:space-between;">
+                           <span style="color:#475569;">Disponíveis Tarde (12h+6hT)</span>
+                           <strong style="color:#0f172a;">${cj.disponibilidade_periodo.tarde}</strong>
+                       </div>
+                   </div>`;
+
+            blocoJornadaHtml = `
+                <div style="margin-bottom:14px; background:#f8fafc; border:1px solid #dbe4f0; border-radius:12px; padding:11px 13px;">
+                    <div style="font-size:0.72rem; font-weight:800; color:#475569; text-transform:uppercase; letter-spacing:0.04em; margin-bottom:8px;">
+                        Composição da Equipe por Jornada
+                    </div>
+                    <div style="overflow-x:auto;">
+                        <table style="width:100%; border-collapse:collapse; font-size:0.78rem;">
+                            <thead>
+                                <tr style="color:#64748b; border-bottom:1px solid #cbd5e1;">
+                                    <th style="text-align:left; padding:4px 6px;">Jornada</th>
+                                    <th style="text-align:center; padding:4px 6px;">Prog.</th>
+                                    <th style="text-align:center; padding:4px 6px;">Ausên.</th>
+                                    <th style="text-align:center; padding:4px 6px;">Empr.</th>
+                                    <th style="text-align:center; padding:4px 6px;">Receb.</th>
+                                    <th style="text-align:center; padding:4px 6px;">Efetivo</th>
+                                </tr>
+                            </thead>
+                            <tbody>${linhasJornada}</tbody>
+                        </table>
+                    </div>
+                    ${dispHtml}
+                </div>
+            `;
+        }
 
         const qtdAltas = Number(u.qtd_altas || 0);
         const qtdLeitosCedidos = Number(u.qtd_leitos_cedidos || 0);
@@ -1308,7 +1429,7 @@
         const remsHtml = (u.remanejamentos && u.remanejamentos.length)
             ? u.remanejamentos.map(r => `
                 <div style="display:flex; justify-content:space-between; align-items:center; padding:7px 10px; border-radius:8px; background:#f8fafc; border:1px solid #e2e8f0; font-size:0.8rem;">
-                    <span><strong>${r.tipo === "EMPRESTIMO" ? "Emprestou para" : "Recebeu de"}:</strong> ${_escaparHtmlMapa(r.unidade_contraparte)}</span>
+                    <span><strong>${r.tipo === "EMPRESTIMO" ? "Emprestou para" : "Recebeu de"}:</strong> ${_escaparHtmlMapa(r.unidade_contraparte)} <span style="color:#64748b;">(${_escaparHtmlMapa(_labelJornadaMapa(r.jornada))})</span></span>
                     <span class="status-pill ${r.tipo === "EMPRESTIMO" ? "pill-pendente" : "pill-analisada"}">${r.quantidade} colab.</span>
                 </div>
             `).join("")
@@ -1327,7 +1448,7 @@
                        return `
                            <div style="padding:11px 14px; border-radius:12px; background:${corBg}; border:1.5px solid ${corBorda}; font-size:0.82rem; color:#0f172a; line-height:1.45;">
                                <div style="font-size:0.7rem; font-weight:800; text-transform:uppercase; color:${corTitulo}; margin-bottom:3px;">
-                                   ${_escaparHtmlMapa(isAssist ? "Ocorrência Assistencial" : "Conduta Aplicada • Administrativa")}
+                                   ${_escaparHtmlMapa(isAssist ? "Ocorrência Assistencial" : "Conduta Aplicada • Administrativa")} • ${_escaparHtmlMapa(_labelJornadaMapa(item.jornada))}
                                </div>
                                <div>${_escaparHtmlMapa(item.resumo_completo || "")}</div>
                                <div style="font-size:0.72rem; color:#475569; margin-top:4px;">Por ${_escaparHtmlMapa(item.registrado_por || "")} em ${_escaparHtmlMapa(item.atualizado_em || "")}</div>
@@ -1388,6 +1509,8 @@
                 ${enfCardModalHtml}
 
                 ${gridMetricasModal}
+
+                ${blocoJornadaHtml}
 
                 ${blocoCensoNirHtml}
 
@@ -1468,6 +1591,7 @@
 
         const tipo = document.querySelector('input[name="rem_int_tipo"]:checked')?.value || "EMPRESTIMO";
         const qtd = parseInt(document.getElementById("rem-int-qtd")?.value || "0", 10);
+        const jornada = document.getElementById("rem-int-jornada")?.value || "12H";
         const contraparte = (document.getElementById("rem-int-contraparte")?.value || "").trim();
         const justSel = (document.getElementById("rem-int-justificativa-sel")?.value || "").trim();
         const justOutro = (document.getElementById("rem-int-justificativa-outro")?.value || "").trim();
@@ -1504,6 +1628,7 @@
                     turno: mapaAssistencialData.turno,
                     tipo,
                     quantidade: qtd,
+                    jornada,
                     unidade_contraparte: contraparte,
                     justificativa: justificativaFinal,
                 }),
@@ -1726,6 +1851,7 @@
             data_programacao: mapaAssistencialData.data_iso,
             turno: mapaAssistencialData.turno,
             categoria_ocorrencia: categoria,
+            jornada: document.getElementById("ro-jornada")?.value || "12H",
         };
 
         if (categoria === "ASSISTENCIAL") {

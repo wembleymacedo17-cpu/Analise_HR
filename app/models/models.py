@@ -301,8 +301,10 @@ class ProgramacaoAssistencial(Base):
     qtd_colaboradores_programados = Column(Integer, nullable=False)
     leitos_fisicos = Column(Integer, nullable=False)
     leitos_bloqueados = Column(Integer, default=0, nullable=False)
+    qtd_ausencias = Column(Integer, default=0, nullable=False)
     qtd_emprestados = Column(Integer, default=0, nullable=False)
     qtd_recebidos = Column(Integer, default=0, nullable=False)
+    qtd_he_incorporadas = Column(Integer, default=0, nullable=False)
     qtd_colaboradores_efetivos = Column(Integer, nullable=False)
     qtd_aux_12h = Column(Integer, default=0, nullable=False)
     qtd_aux_6h_manha = Column(Integer, default=0, nullable=False)
@@ -356,6 +358,7 @@ class RemanejamentoAssistencial(Base):
     )
     tipo = Column(String(20), nullable=False)
     quantidade = Column(Integer, nullable=False)
+    jornada = Column(String(20), default="12H", server_default="12H", nullable=False)
     unidade_contraparte = Column(String(180), nullable=False)
     justificativa = Column(Text, nullable=True)
 
@@ -493,6 +496,7 @@ class OcorrenciaCondutaAssistencial(Base):
     turno = Column(String(15), nullable=False)
 
     categoria_ocorrencia = Column(String(20), default="ADMINISTRATIVA", server_default="ADMINISTRATIVA", nullable=False)
+    jornada = Column(String(20), default="12H", server_default="12H", nullable=False)
     relato_assistencial = Column(Text, nullable=True)
 
     ocorrencia_ausencia = Column(Boolean, default=False, nullable=False)
