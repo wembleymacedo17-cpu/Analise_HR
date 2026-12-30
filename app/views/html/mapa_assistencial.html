@@ -159,6 +159,10 @@
                     <input type="search" id="mapa-filtro-busca" class="mapa-premium-search" placeholder="Filtrar unidade..." autocomplete="off" oninput="renderizarVisualizacaoMapa()">
                 </div>
 
+                <button type="button" id="btn-filtro-apenas-he" class="btn btn-outline mapa-touch-btn" style="min-height:44px;" onclick="toggleFiltroSolicitacaoHEMapa()">
+                    <span id="lbl-btn-filtro-he">Solicitações de HE (0)</span>
+                </button>
+
                 <button type="button" class="mapa-btn-refresh" onclick="carregarMapaAssistencial()">
                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
                         <polyline points="23 4 23 10 17 10"></polyline>
@@ -228,6 +232,12 @@
                         <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path>
                     </svg>
                     <span>Registro de Ocorrência</span>
+                </button>
+                <button type="button" class="btn btn-outline mapa-touch-btn" onclick="executarAcaoRapidaMapa('CANCELAR_HE_PRE')">
+                    <span>Cancelar HE pré-prog.</span>
+                </button>
+                <button type="button" class="btn btn-outline mapa-touch-btn" onclick="executarAcaoRapidaMapa('AUTORIZADO_RH')">
+                    <span>Autorizado RH</span>
                 </button>
                 {% endif %}
                 {% if tem_perm('mapa_integrada') %}
@@ -526,14 +536,6 @@
                             <input type="checkbox" id="ro-chk-cancelamento" onchange="aoMudarCancelamentoEmprestimoRO()">
                             <span>Cancelamento de empréstimo</span>
                         </label>
-                        <label class="ro-check-card">
-                            <input type="checkbox" id="ro-chk-cancel-he-pre">
-                            <span>Cancelamento HE pré-programada</span>
-                        </label>
-                        <label class="ro-check-card">
-                            <input type="checkbox" id="ro-chk-autorizado-rh">
-                            <span>Autorizado RH (retirada/banco)</span>
-                        </label>
                     </div>
 
                     <div id="ro-box-cancelamento-parcial" style="display:none; margin-top:12px; padding:12px 14px; border-radius:12px; background:#eff6ff; border:1.5px solid #93c5fd;">
@@ -569,6 +571,7 @@
     let modoVisualizacaoMapa = "PREDIO";
     let focoMetricaMapa = "AMBOS";
     let filtroPillAtivo = "TODOS";
+    let filtroApenasHEAtivo = false;
     let unidadesMapaIndex = new Map();
     let unidadeModalAtual = null;
     let _equipeMapeadaCache = [];
@@ -667,6 +670,139 @@
             _fecharModaisMapaAbertos();
         }
     });
+
+    function _atualizarContadorBotaoHE() {
+        const lbl = document.getElementById("lbl-btn-filtro-he");
+        const btn = document.getElementById("btn-filtro-apenas-he");
+        if (!lbl || !mapaAssistencialData) return;
+
+        let totalHE = 0;
+        (mapaAssistencialData.complexos || []).forEach(comp => {
+            (comp.andares || []).forEach(andar => {
+                (andar.blocos || []).forEach(bloco => {
+                    (bloco.unidades || []).forEach(u => {
+                        if (u.solicitacao_hora_extra) totalHE++;
+                    });
+                });
+            });
+        });
+
+        lbl.innerText = filtroApenasHEAtivo
+            ? `Mostrando HE (${totalHE}) • Voltar`
+            : `Solicitações de HE (${totalHE})`;
+
+        if (btn) {
+            btn.className = filtroApenasHEAtivo
+                ? "btn btn-primary mapa-touch-btn"
+                : "btn btn-outline mapa-touch-btn";
+        }
+    }
+
+    function toggleFiltroSolicitacaoHEMapa(forcarValor = null) {
+        filtroApenasHEAtivo = forcarValor !== null ? Boolean(forcarValor) : !filtroApenasHEAtivo;
+        _atualizarContadorBotaoHE();
+        renderizarVisualizacaoMapa();
+    }
+
+    window.ativarVisaoSolicitacoesHEMapa = function () {
+        filtroApenasHEAtivo = true;
+        _atualizarContadorBotaoHE();
+        renderizarVisualizacaoMapa();
+    };
+
+    function renderizarGradeSolicitacoesHE() {
+        const container = document.getElementById("mapa-predios-container");
+        if (!container || !mapaAssistencialData) return;
+
+        unidadesMapaIndex.clear();
+        const listaHE = [];
+        (mapaAssistencialData.complexos || []).forEach(comp => {
+            (comp.andares || []).forEach(andar => {
+                (andar.blocos || []).forEach(bloco => {
+                    (bloco.unidades || []).forEach(u => {
+                        if (!u.solicitacao_hora_extra) return;
+                        const avaliacao = avaliarIndicadoresUnidade(u);
+                        const enriquecida = { ...u, avaliacao };
+                        unidadesMapaIndex.set(u.nome_unidade, enriquecida);
+                        listaHE.push(enriquecida);
+                    });
+                });
+            });
+        });
+
+        if (!listaHE.length) {
+            container.innerHTML = '<div style="text-align:center; padding:32px; color:#64748b;">Nenhum centro de custo possui solicitação de Hora Extra neste turno.</div>';
+            return;
+        }
+
+        container.innerHTML = `
+            <div class="predio-wrapper" style="padding:16px;">
+                <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px; margin-bottom:14px;">
+                    <div>
+                        <strong style="font-size:1rem; color:#0f172a;">Centros de Custo com Solicitação de Hora Extra (${listaHE.length})</strong>
+                        <div style="font-size:0.76rem; color:#64748b;">Comparação lado a lado para decisão rápida • ${mapaAssistencialData.data_br} (${mapaAssistencialData.turno})</div>
+                    </div>
+                    <button type="button" class="btn btn-outline btn-sm" onclick="toggleFiltroSolicitacaoHEMapa(false)">Voltar ao Mapa Completo</button>
+                </div>
+                <div style="display:grid; grid-template-columns:repeat(auto-fill, minmax(260px, 1fr)); gap:12px;">
+                    ${listaHE.map(u => {
+                        const resHe = _resumoStatusSolicitacaoHE(u.solicitacao_hora_extra);
+                        const unidadeAttr = _escaparJsMapa(u.nome_unidade);
+                        return `
+                            <div class="unidade-room-card" style="border-left-color:${resHe.color}; background:${resHe.bg};" tabindex="0" role="button" onclick="abrirDetalheUnidadeMapa('${unidadeAttr}')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();abrirDetalheUnidadeMapa('${unidadeAttr}');}">
+                                <div class="room-top-line">
+                                    <div class="room-name">${_escaparHtmlMapa(u.nome_unidade)}</div>
+                                    <span class="room-badge" style="background:#ffffff; color:${resHe.color}; border:1px solid ${resHe.border};">${resHe.label}</span>
+                                </div>
+                                <div style="font-size:0.74rem; color:#334155;">
+                                    <strong>${u.solicitacao_hora_extra.qtd_horas_extras} HE</strong> solicitada(s) • Aprov.: ${_escaparHtmlMapa(u.solicitacao_hora_extra.aprovador_nome || "--")}
+                                </div>
+                                <div class="room-metrics-grid">
+                                    <div class="room-metric-cell"><span>Ocupação</span><strong>${u.taxa_ocupacao}%</strong></div>
+                                    <div class="room-metric-cell"><span>Efetivo</span><strong>${u.qtd_efetivos}</strong></div>
+                                    <div class="room-metric-cell"><span>Pac/Colab</span><strong>${u.pacientes_por_colaborador}</strong></div>
+                                </div>
+                            </div>
+                        `;
+                    }).join("")}
+                </div>
+            </div>
+        `;
+    }
+
+    async function executarAcaoRapidaMapa(acao) {
+        if (!unidadeModalAtual || !mapaAssistencialData) return;
+        const titulo = acao === "CANCELAR_HE_PRE"
+            ? "Cancelar HE pré-programada"
+            : "Autorizado RH (retirada/banco)";
+        const just = window.prompt(`${titulo}\nUnidade: ${unidadeModalAtual.nome_unidade}\n\nInforme uma breve observação (opcional):`);
+        if (just === null) return;
+
+        try {
+            const res = await fetch("/api/root/mapa-assistencial/acao-rapida", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    nome_unidade: unidadeModalAtual.nome_unidade,
+                    data_programacao: mapaAssistencialData.data_iso,
+                    turno: mapaAssistencialData.turno,
+                    acao,
+                    jornada: "12H",
+                    categoria_profissional: "TEC_AUX",
+                    justificativa: just.trim(),
+                }),
+            });
+            const d = await res.json();
+            mostrarToast(d.mensagem, !d.sucesso);
+            if (d.sucesso) {
+                const nomeUn = unidadeModalAtual.nome_unidade;
+                await carregarMapaAssistencial();
+                abrirDetalheUnidadeMapa(nomeUn);
+            }
+        } catch (_) {
+            mostrarToast("Erro de conexão ao executar ação.", true);
+        }
+    }
 
     function _resumoStatusSolicitacaoHE(solHe) {
         if (!solHe) return null;
@@ -1527,6 +1663,12 @@
 
     function renderizarVisualizacaoMapa() {
         if (!mapaAssistencialData) return;
+
+        _atualizarContadorBotaoHE();
+        if (filtroApenasHEAtivo) {
+            renderizarGradeSolicitacoesHE();
+            return;
+        }
 
         const complexosDoEscopo = (mapaAssistencialData.complexos || []).filter(c =>
             complexoSelecionadoMapa === "TODOS" || c.complexo === complexoSelecionadoMapa
@@ -2534,13 +2676,11 @@
         } else {
             const ocorrAusencia = document.getElementById("ro-chk-ausencia").checked;
             const ocorrCancelamento = document.getElementById("ro-chk-cancelamento").checked;
-            const ocorrCancHePre = Boolean(document.getElementById("ro-chk-cancel-he-pre")?.checked);
-            const ocorrAutorizadoRh = Boolean(document.getElementById("ro-chk-autorizado-rh")?.checked);
             const radioMarcado = document.querySelector('input[name="ro_conduta"]:checked');
             const condutaTipo = radioMarcado?.value || "";
             const tipoComp = radioMarcado?.getAttribute("data-complemento") || "NENHUM";
 
-            if (!ocorrAusencia && !ocorrCancelamento && !ocorrCancHePre && !ocorrAutorizadoRh) {
+            if (!ocorrAusencia && !ocorrCancelamento) {
                 mostrarToast("Marque pelo menos uma ocorrência.", true);
                 document.getElementById("ro-chk-ausencia")?.scrollIntoView({ behavior: "smooth", block: "center" });
                 return;
@@ -2573,8 +2713,6 @@
                 ...payload,
                 ocorrencia_ausencia: ocorrAusencia,
                 ocorrencia_cancelamento_emprestimo: ocorrCancelamento,
-                ocorrencia_cancelamento_he_pre: ocorrCancHePre,
-                ocorrencia_autorizado_rh: ocorrAutorizadoRh,
                 remanejamentos_ids_cancelar: remIdsCancelar,
                 conduta_tipo: condutaTipo,
                 setores_origem: setoresOrigem,

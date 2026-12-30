@@ -7708,3 +7708,115 @@ def excluir_conversa_chat(outro_usuario_id: int):
     except Exception as e:
         db.rollback()
         return jsonify({'sucesso': False, 'mensagem': f'Erro ao excluir conversa: {str(e)}'}), 500        
+
+@api_bp.route('/root/mapa-assistencial/acao-rapida', methods=['POST'])
+@requer_permissao('mapa_registrar_ocorrencia')
+def acao_rapida_mapa_assistencial():
+    id_user = session.get('usuario_id')
+    data = request.json or {}
+    nome_unidade = str(data.get('nome_unidade') or '').strip()
+    data_str = str(data.get('data_programacao') or '').strip()
+    turno = str(data.get('turno') or 'DIURNO').strip().upper()
+    acao = str(data.get('acao') or '').strip().upper()
+    jornada = '12H' if turno == 'NOTURNO' else _normalizar_jornada(data.get('jornada') or '12H')
+    categoria_prof = _normalizar_categoria_profissional(data.get('categoria_profissional') or 'TEC_AUX')
+    justificativa = str(data.get('justificativa') or '').strip()
+
+    if not nome_unidade or not data_str or turno not in ('DIURNO', 'NOTURNO'):
+        return jsonify({'sucesso': False, 'mensagem': 'Unidade, data e turno são obrigatórios.'}), 400
+    if acao not in ('CANCELAR_HE_PRE', 'AUTORIZADO_RH'):
+        return jsonify({'sucesso': False, 'mensagem': 'Ação rápida inválida.'}), 400
+
+    try:
+        data_prog = datetime.strptime(data_str, '%Y-%m-%d').date()
+    except ValueError:
+        return jsonify({'sucesso': False, 'mensagem': 'Data inválida.'}), 400
+
+    db = get_db()
+    try:
+        _garantir_tabela_ocorrencia_conduta(db)
+        agora_utc = datetime.now(timezone.utc)
+        autor_nome = session.get('usuario_nome') or 'Administrador'
+
+        prog = _obter_ou_criar_rascunho_contraparte(
+            db=db,
+            nome_unidade_contra=nome_unidade,
+            data_prog=data_prog,
+            turno=turno,
+            usuario_id=int(id_user),
+            agora_utc=agora_utc,
+        )
+
+        if acao == 'CANCELAR_HE_PRE':
+            conduta_tipo = 'CANCELAMENTO_HE_PRE'
+            conduta_label = 'Cancelamento HE pré-programada'
+            ocorr_canc_he_pre = True
+            ocorr_autorizado_rh = False
+            titulo_chat = f"HE pré-programada cancelada • {nome_unidade}"
+            detalhe = justificativa or f"Cancelamento de HE pré-programada ({jornada})"
+            msg_ok = "Cancelamento de HE pré-programada registrado, quadro recalculado e responsável avisado no Chat!"
+        else:
+            conduta_tipo = 'AUTORIZADO_RH'
+            conduta_label = 'Autorizado RH (retirada/banco)'
+            ocorr_canc_he_pre = False
+            ocorr_autorizado_rh = True
+            titulo_chat = f"Autorizado RH (retirada/banco) • {nome_unidade}"
+            detalhe = justificativa or f"Autorizado RH - retirada/banco de horas ({jornada})"
+            msg_ok = "Autorizado RH registrado e responsável avisado no Chat!"
+
+        db.execute(text("""
+            INSERT INTO ocorrencias_condutas_assistenciais (
+                nome_unidade, data_programacao, turno,
+                categoria_ocorrencia, categoria_profissional, jornada, relato_assistencial,
+                ocorrencia_ausencia, ocorrencia_cancelamento_emprestimo,
+                ocorrencia_cancelamento_he_pre, ocorrencia_autorizado_rh,
+                conduta_tipo, conduta_label, conduta_detalhe,
+                registrado_por_id, criado_em, atualizado_em
+            ) VALUES (
+                :nome_unidade, :data_programacao, :turno,
+                'ADMINISTRATIVA', :categoria_profissional, :jornada, NULL,
+                FALSE, FALSE,
+                :ocorr_canc_he_pre, :ocorr_autorizado_rh,
+                :conduta_tipo, :conduta_label, :conduta_detalhe,
+                :registrado_por_id, :agora, :agora
+            )
+        """), {
+            'nome_unidade': nome_unidade,
+            'data_programacao': data_prog,
+            'turno': turno,
+            'categoria_profissional': categoria_prof,
+            'jornada': jornada,
+            'ocorr_canc_he_pre': ocorr_canc_he_pre,
+            'ocorr_autorizado_rh': ocorr_autorizado_rh,
+            'conduta_tipo': conduta_tipo,
+            'conduta_label': conduta_label,
+            'conduta_detalhe': detalhe,
+            'registrado_por_id': int(id_user),
+            'agora': agora_utc,
+        })
+
+        db.flush()
+        _recalcular_saldos_programacao(db, prog)
+
+        destinatarios = set(_buscar_usuarios_gestores_da_unidade(db, nome_unidade))
+        if prog.gestor_id:
+            destinatarios.add(int(prog.gestor_id))
+        destinatarios.discard(int(id_user))
+
+        data_br = data_prog.strftime('%d/%m/%Y')
+        for dest_uid in sorted(destinatarios):
+            enviar_notificacao_chat_sistema(
+                db=db,
+                remetente_id=int(id_user),
+                destinatario_id=dest_uid,
+                titulo=titulo_chat,
+                descricao=f"{autor_nome} registrou em {data_br} ({turno} • {jornada}): {detalhe}. O quadro efetivo foi recalculado.",
+                link_aba="MAPA",
+                link_texto="Ver no Mapa Assistencial",
+            )
+
+        db.commit()
+        return jsonify({'sucesso': True, 'mensagem': msg_ok}), 201
+    except Exception as e:
+        db.rollback()
+        return jsonify({'sucesso': False, 'mensagem': f'Erro ao executar ação rápida: {str(e)}'}), 500        
