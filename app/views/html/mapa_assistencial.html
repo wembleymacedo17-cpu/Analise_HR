@@ -185,7 +185,7 @@
                 <h3>Mapear Equipe Programada</h3>
                 <div class="modal-info" id="mapear-equipe-subtitulo">Enfermeiros responsáveis e equipes programadas por unidade e turno</div>
             </div>
-            <button type="button" class="btn btn-secondary mapa-touch-btn" onclick="fecharModalMapearEquipe()">Fechar</button>
+            <button type="button" class="btn btn-danger mapa-touch-btn" style="min-width:44px; padding:0 12px;" onclick="fecharModalMapearEquipe()" title="Fechar" aria-label="Fechar">✕</button>
         </div>
 
         <div style="margin-bottom:12px;">
@@ -251,17 +251,16 @@
                     <span>Emprestar / Receber Colaborador</span>
                 </button>
                 {% endif %}
-                <button type="button" class="mapa-share-trigger" onclick="abrirModalCompartilharUnidade()">
-                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <button type="button" class="mapa-share-trigger" onclick="abrirModalCompartilharUnidade()" title="Compartilhar" aria-label="Compartilhar">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
                         <circle cx="18" cy="5" r="3"></circle>
                         <circle cx="6" cy="12" r="3"></circle>
                         <circle cx="18" cy="19" r="3"></circle>
                         <line x1="8.59" y1="13.51" x2="15.42" y2="17.49"></line>
                         <line x1="15.41" y1="6.51" x2="8.59" y2="10.49"></line>
                     </svg>
-                    <span>Compartilhar</span>
                 </button>
-                <button type="button" class="btn btn-secondary mapa-touch-btn" onclick="fecharModalUnidadeMapa()">Fechar</button>
+                <button type="button" class="btn btn-danger mapa-touch-btn" style="min-width:44px; padding:0 12px;" onclick="fecharModalUnidadeMapa()" title="Fechar" aria-label="Fechar">✕</button>
             </div>
         </div>
 
@@ -277,7 +276,7 @@
                 <h3 id="ar-titulo">Ação Rápida</h3>
                 <div class="modal-info" id="ar-subtitulo">--</div>
             </div>
-            <button type="button" class="btn btn-secondary mapa-touch-btn" onclick="fecharModalAcaoRapidaMapa()">Fechar</button>
+            <button type="button" class="btn btn-danger mapa-touch-btn" style="min-width:44px; padding:0 12px;" onclick="fecharModalAcaoRapidaMapa()" title="Fechar" aria-label="Fechar">✕</button>
         </div>
 
         <form id="form-acao-rapida-mapa" onsubmit="confirmarAcaoRapidaMapa(event)" class="modal-body-scroll" style="display:flex; flex-direction:column; gap:14px;">
@@ -324,7 +323,7 @@
                 <h3>Compartilhar relatório</h3>
                 <div class="modal-info" id="share-modal-subtitulo">--</div>
             </div>
-            <button type="button" class="btn btn-secondary mapa-touch-btn" onclick="fecharModalCompartilharUnidade()">Fechar</button>
+            <button type="button" class="btn btn-danger mapa-touch-btn" style="min-width:44px; padding:0 12px;" onclick="fecharModalCompartilharUnidade()" title="Fechar" aria-label="Fechar">✕</button>
         </div>
 
         <div class="modal-body-scroll" style="display:flex; flex-direction:column; gap:14px;">
@@ -422,7 +421,7 @@
                 <h3>Emprestar / Receber Colaborador</h3>
                 <div class="modal-info" id="rem-int-subtitulo">--</div>
             </div>
-            <button type="button" class="btn btn-secondary mapa-touch-btn" onclick="fecharModalRemanejamentoIntegrada()">Fechar</button>
+            <button type="button" class="btn btn-danger mapa-touch-btn" style="min-width:44px; padding:0 12px;" onclick="fecharModalRemanejamentoIntegrada()" title="Fechar" aria-label="Fechar">✕</button>
         </div>
 
         <form id="form-remanejamento-integrada" onsubmit="salvarRemanejamentoIntegrada(event)" class="modal-body-scroll" style="display:flex; flex-direction:column; gap:14px;">
@@ -503,7 +502,7 @@
                 <h3>Registro de Ocorrência</h3>
                 <div class="modal-info" id="ro-subtitulo">--</div>
             </div>
-            <button type="button" class="btn btn-secondary mapa-touch-btn" onclick="fecharModalRegistroOcorrenciaMapa()">Fechar</button>
+            <button type="button" class="btn btn-danger mapa-touch-btn" style="min-width:44px; padding:0 12px;" onclick="fecharModalRegistroOcorrenciaMapa()" title="Fechar" aria-label="Fechar">✕</button>
         </div>
 
         <form id="form-registro-ocorrencia-mapa" onsubmit="salvarRegistroOcorrenciaMapa(event)" class="modal-body-scroll" style="display:flex; flex-direction:column; gap:14px;">
@@ -826,10 +825,12 @@
 
         const ehCancelHe = acao === "CANCELAR_HE_PRE";
         const solHe = unidadeModalAtual.solicitacao_hora_extra;
-        const qtdDisp = Math.max(
-            1,
-            Number(solHe?.qtd_aprovadas || 0) + Number(solHe?.qtd_pendentes || 0) || Number(unidadeModalAtual.qtd_he_incorporadas || 1)
-        );
+        const qtdAprovadas = Number(solHe?.qtd_aprovadas || 0);
+
+        if (ehCancelHe && qtdAprovadas < 1) {
+            mostrarToast("Este centro de custo não possui hora extra aprovada para cancelar.", true);
+            return;
+        }
 
         _acaoRapidaPendente = {
             acao,
@@ -844,8 +845,8 @@
         document.getElementById("ar-subtitulo").innerText =
             `${unidadeModalAtual.nome_unidade} • ${mapaAssistencialData.data_br} (${mapaAssistencialData.turno})`;
         document.getElementById("ar-descricao").innerText = ehCancelHe
-            ? "Informe a quantidade de horas extras a cancelar e o motivo. O sistema atualizará o status para CANCELADA, recalculará o quadro e avisará o responsável no Chat."
-            : "O sistema registrará a autorização do RH para retirada/banco de horas, recalculará o quadro efetivo e enviará aviso automático no Chat para o responsável.";
+            ? `HE aprovadas disponíveis para cancelamento: ${qtdAprovadas}. Informe a quantidade e o motivo para atualizar o status para CANCELADA, recalcular o quadro e avisar no Chat.`
+            : "Registra a autorização do RH no relatório, reajusta o quadro de colaboradores e envia aviso automático no Chat para o responsável.";
 
         const qtdWrap = document.getElementById("ar-qtd-he-wrap");
         const qtdInp = document.getElementById("ar-qtd-he");
@@ -855,7 +856,7 @@
         if (qtdWrap) qtdWrap.style.display = ehCancelHe ? "block" : "none";
         if (qtdInp) {
             qtdInp.required = ehCancelHe;
-            qtdInp.max = String(Math.max(qtdDisp, 20));
+            qtdInp.max = String(Math.max(qtdAprovadas, 1));
             qtdInp.value = "1";
         }
         if (obsLbl) obsLbl.innerText = ehCancelHe ? "Motivo do cancelamento *" : "Observação (opcional)";
@@ -893,8 +894,13 @@
         const quantidadeHe = parseInt(document.getElementById("ar-qtd-he")?.value || "1", 10);
 
         if (payloadBase.acao === "CANCELAR_HE_PRE") {
-            if (!Number.isFinite(quantidadeHe) || quantidadeHe < 1) {
-                mostrarToast("Informe uma quantidade de horas extras válida.", true);
+            const qtdAprovadas = Number(unidadeModalAtual?.solicitacao_hora_extra?.qtd_aprovadas || 0);
+            if (qtdAprovadas < 1) {
+                mostrarToast("Este centro de custo não possui hora extra aprovada para cancelar.", true);
+                return;
+            }
+            if (!Number.isFinite(quantidadeHe) || quantidadeHe < 1 || quantidadeHe > qtdAprovadas) {
+                mostrarToast(`Informe uma quantidade entre 1 e ${qtdAprovadas}.`, true);
                 document.getElementById("ar-qtd-he")?.focus();
                 return;
             }
