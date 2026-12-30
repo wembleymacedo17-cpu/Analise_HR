@@ -269,6 +269,40 @@
     </div>
 </div>
 
+<div id="modal-acao-rapida-mapa" class="modal-backdrop modal-top mapa-mobile-sheet" onclick="fecharModalAcaoRapidaMapa()">
+    <div class="modal-card mapa-sheet-card" style="max-width: 480px;" onclick="event.stopPropagation()">
+        <div class="mapa-sheet-handle" aria-hidden="true"></div>
+        <div class="modal-header">
+            <div style="min-width:0;">
+                <h3 id="ar-titulo">Ação Rápida</h3>
+                <div class="modal-info" id="ar-subtitulo">--</div>
+            </div>
+            <button type="button" class="btn btn-secondary mapa-touch-btn" onclick="fecharModalAcaoRapidaMapa()">Fechar</button>
+        </div>
+
+        <form id="form-acao-rapida-mapa" onsubmit="confirmarAcaoRapidaMapa(event)" class="modal-body-scroll" style="display:flex; flex-direction:column; gap:14px;">
+            <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:12px; padding:12px 14px; font-size:0.82rem; color:#334155; line-height:1.45;" id="ar-descricao">
+                --
+            </div>
+
+            <div class="field-group" style="margin:0;">
+                <label for="ar-observacao">Observação (opcional)</label>
+                <textarea
+                    id="ar-observacao"
+                    class="textarea-control mapa-touch-input"
+                    style="min-height:84px; background:#ffffff;"
+                    placeholder="Informe uma breve observação para o histórico e aviso no Chat..."
+                ></textarea>
+            </div>
+
+            <div class="modal-actions mapa-modal-footer-actions">
+                <button type="button" class="btn btn-secondary mapa-touch-btn" onclick="fecharModalAcaoRapidaMapa()">Cancelar</button>
+                <button type="submit" id="btn-confirmar-ar-mapa" class="btn btn-primary mapa-touch-btn">Confirmar e Avisar no Chat</button>
+            </div>
+        </form>
+    </div>
+</div>
+
 <div id="modal-compartilhar-unidade" class="modal-backdrop modal-top mapa-mobile-sheet" onclick="fecharModalCompartilharUnidade()">
     <div class="modal-card mapa-sheet-card mapa-share-modal-card" onclick="event.stopPropagation()">
         <div class="mapa-sheet-handle" aria-hidden="true"></div>
@@ -574,6 +608,8 @@
     let filtroApenasHEAtivo = false;
     let unidadesMapaIndex = new Map();
     let unidadeModalAtual = null;
+    let _acaoRapidaPendente = null;
+    let _acaoRapidaEnviando = false;
     let _equipeMapeadaCache = [];
     let _shareContatosChatCache = [];
 
@@ -645,6 +681,7 @@
 
     function _fecharModaisMapaAbertos() {
         const ids = [
+            "modal-acao-rapida-mapa",
             "modal-compartilhar-unidade",
             "modal-registro-ocorrencia-mapa",
             "modal-remanejamento-integrada",
@@ -655,6 +692,7 @@
             const el = document.getElementById(id);
             if (el && el.style.display === "flex") {
                 el.style.display = "none";
+                if (id === "modal-acao-rapida-mapa") _acaoRapidaPendente = null;
                 return true;
             }
         }
@@ -770,37 +808,92 @@
         `;
     }
 
-    async function executarAcaoRapidaMapa(acao) {
+    function executarAcaoRapidaMapa(acao) {
         if (!unidadeModalAtual || !mapaAssistencialData) return;
-        const titulo = acao === "CANCELAR_HE_PRE"
+
+        const ehCancelHe = acao === "CANCELAR_HE_PRE";
+        _acaoRapidaPendente = {
+            acao,
+            nome_unidade: unidadeModalAtual.nome_unidade,
+            data_programacao: mapaAssistencialData.data_iso,
+            turno: mapaAssistencialData.turno,
+        };
+
+        document.getElementById("ar-titulo").innerText = ehCancelHe
             ? "Cancelar HE pré-programada"
             : "Autorizado RH (retirada/banco)";
-        const just = window.prompt(`${titulo}\nUnidade: ${unidadeModalAtual.nome_unidade}\n\nInforme uma breve observação (opcional):`);
-        if (just === null) return;
+        document.getElementById("ar-subtitulo").innerText =
+            `${unidadeModalAtual.nome_unidade} • ${mapaAssistencialData.data_br} (${mapaAssistencialData.turno})`;
+        document.getElementById("ar-descricao").innerText = ehCancelHe
+            ? "O sistema registrará o cancelamento da hora extra pré-programada, recalculará o quadro efetivo da unidade e enviará aviso automático no Chat para o responsável."
+            : "O sistema registrará a autorização do RH para retirada/banco de horas, recalculará o quadro efetivo e enviará aviso automático no Chat para o responsável.";
+
+        const obsInp = document.getElementById("ar-observacao");
+        if (obsInp) obsInp.value = "";
+
+        const btn = document.getElementById("btn-confirmar-ar-mapa");
+        if (btn) {
+            btn.disabled = false;
+            btn.innerText = "Confirmar e Avisar no Chat";
+        }
+
+        const modal = document.getElementById("modal-acao-rapida-mapa");
+        if (modal) {
+            modal.style.display = "flex";
+            _registrarEstadoModalMobile("modal-acao-rapida-mapa");
+            setTimeout(() => obsInp?.focus(), 40);
+        }
+    }
+
+    function fecharModalAcaoRapidaMapa() {
+        const modal = document.getElementById("modal-acao-rapida-mapa");
+        if (modal) modal.style.display = "none";
+        _acaoRapidaPendente = null;
+    }
+
+    async function confirmarAcaoRapidaMapa(e) {
+        e.preventDefault();
+        if (!_acaoRapidaPendente || _acaoRapidaEnviando) return;
+
+        const payloadBase = { ..._acaoRapidaPendente };
+        const observacao = (document.getElementById("ar-observacao")?.value || "").trim();
+        const btn = document.getElementById("btn-confirmar-ar-mapa");
+
+        _acaoRapidaEnviando = true;
+        if (btn) {
+            btn.disabled = true;
+            btn.innerText = "Processando...";
+        }
 
         try {
             const res = await fetch("/api/root/mapa-assistencial/acao-rapida", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({
-                    nome_unidade: unidadeModalAtual.nome_unidade,
-                    data_programacao: mapaAssistencialData.data_iso,
-                    turno: mapaAssistencialData.turno,
-                    acao,
+                    ...payloadBase,
                     jornada: "12H",
                     categoria_profissional: "TEC_AUX",
-                    justificativa: just.trim(),
+                    justificativa: observacao,
                 }),
             });
             const d = await res.json();
             mostrarToast(d.mensagem, !d.sucesso);
             if (d.sucesso) {
-                const nomeUn = unidadeModalAtual.nome_unidade;
+                fecharModalAcaoRapidaMapa();
                 await carregarMapaAssistencial();
-                abrirDetalheUnidadeMapa(nomeUn);
+                abrirDetalheUnidadeMapa(payloadBase.nome_unidade);
+            } else if (btn) {
+                btn.disabled = false;
+                btn.innerText = "Confirmar e Avisar no Chat";
             }
         } catch (_) {
             mostrarToast("Erro de conexão ao executar ação.", true);
+            if (btn) {
+                btn.disabled = false;
+                btn.innerText = "Confirmar e Avisar no Chat";
+            }
+        } finally {
+            _acaoRapidaEnviando = false;
         }
     }
 
