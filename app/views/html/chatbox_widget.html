@@ -182,6 +182,24 @@
         gap: 8px;
     }
 
+    .chatbox-date-sep {
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        margin: 6px 0 4px;
+        flex-shrink: 0;
+    }
+    .chatbox-date-sep span {
+        background: #e2e8f0;
+        color: #334155;
+        font-size: 0.68rem;
+        font-weight: 800;
+        padding: 3px 11px;
+        border-radius: 999px;
+        letter-spacing: 0.02em;
+        box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
+    }
+
     .chatbox-avatar-circle {
         width: 40px;
         height: 40px;
@@ -836,6 +854,15 @@
         }
     }
 
+    function _separarDataHoraChat(horaStr) {
+        const s = String(horaStr || "").trim();
+        const m = s.match(/^(\d{2}\/\d{2}(?:\/\d{4})?)\s+(\d{2}:\d{2})$/);
+        if (m) {
+            return { data: m[1], hora: m[2] };
+        }
+        return { data: "", hora: s };
+    }
+
     function selecionarRespostaChat(msgId, autor, textoResumo) {
         _chatRespostaAtiva = {
             id: msgId,
@@ -1402,24 +1429,34 @@
             return '<div class="chatbox-empty">Nenhuma mensagem ainda.<br>Envie uma mensagem para começar.</div>';
         }
 
+        let ultimaData = "";
+
         const htmlConfirmadas = msgs.map(m => {
             const rawTxt = m.texto || "";
+            const { data: dataMsg, hora: horaMsg } = _separarDataHoraChat(m.hora || "");
+            const sepDataHtml = (dataMsg && dataMsg !== ultimaData)
+                ? `<div class="chatbox-date-sep"><span>${_escChat(dataMsg)}</span></div>`
+                : "";
+            if (dataMsg) ultimaData = dataMsg;
+
+            const msgComHora = { ...m, hora: horaMsg || m.hora || "" };
+
             if (rawTxt.startsWith(PREFIXO_CARD_CHAT)) {
                 try {
                     const card = JSON.parse(rawTxt.slice(PREFIXO_CARD_CHAT.length));
                     if (card.tipo === "RELATORIO_MAPA") {
-                        return _renderizarCardRelatorioMapa(card, m);
+                        return sepDataHtml + _renderizarCardRelatorioMapa(card, msgComHora);
                     }
 
                     const isAplicada = card.status_conduta === "APLICADA";
 
                     if (m.minha) {
                         const tituloEnv = String(card.titulo || "Aviso enviado").replace(/^Nova\s+/i, "Enviada: ");
-                        return `
+                        return sepDataHtml + `
                             <div class="chatbox-card-notificacao minha" data-chat-msg-id="${m.id}">
                                 <div class="chatbox-card-title">${_escChat(tituloEnv)}</div>
                                 <div class="chatbox-card-desc">Você enviou esta solicitação/aviso para <strong>${_escChat(_chatboxPessoaAtiva?.nome || "o destinatário")}</strong>.</div>
-                                <span class="chatbox-bubble-time">${_escChat(m.hora || "")}</span>
+                                <span class="chatbox-bubble-time">${_escChat(horaMsg)}</span>
                             </div>
                         `;
                     }
@@ -1437,15 +1474,33 @@
                         btnsLinks = `<button type="button" class="btn btn-primary btn-sm" onclick="navegarPeloLinkChat('${_escChat(card.link_aba)}')">${_escChat(card.link_texto || "Abrir")}</button>`;
                     }
 
-                    return `
+                    return sepDataHtml + `
                         <div class="chatbox-card-notificacao ${isAplicada ? "aplicada" : ""}" data-chat-msg-id="${m.id}">
                             <div class="chatbox-card-title">${_escChat(card.titulo || "Aviso")}</div>
                             <div class="chatbox-card-desc">${_escChat(card.descricao || "")}</div>
                             ${(btnConduta || btnsLinks) ? `<div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:2px;">${btnConduta}${btnsLinks}</div>` : ""}
-                            <span class="chatbox-bubble-time">${_escChat(m.hora || "")}</span>
+                            <span class="chatbox-bubble-time">${_escChat(horaMsg)}</span>
                         </div>
                     `;
                 } catch (_) {}
+            }
+
+            if (rawTxt.trim().startsWith("RELATÓRIO DO MAPA ASSISTENCIAL")) {
+                return sepDataHtml + `
+                    <div class="chat-rel-card ${m.minha ? "minha" : ""}" data-chat-msg-id="${m.id}">
+                        <div class="chat-rel-head">
+                            <div class="chat-rel-title">Relatório do Mapa Assistencial</div>
+                            <div class="chat-rel-sub">${_escChat(dataMsg || "")}${horaMsg ? ` • ${horaMsg}` : ""}</div>
+                        </div>
+                        <div class="chat-rel-body">
+                            <div class="chat-rel-item" style="white-space:pre-line; font-size:0.72rem; line-height:1.45;">${_escChat(rawTxt.replace(/^RELATÓRIO DO MAPA ASSISTENCIAL\s*/i, ""))}</div>
+                        </div>
+                        <div class="chat-rel-foot">
+                            <span>${_escChat(horaMsg)}</span>
+                            <button type="button" class="btn btn-outline btn-sm" style="min-height:28px; padding:2px 9px; font-size:0.68rem;" onclick="navegarPeloLinkChat('MAPA')">Abrir no Mapa</button>
+                        </div>
+                    </div>
+                `;
             }
 
             const { reply, texto } = _extrairReply(rawTxt);
@@ -1462,12 +1517,12 @@
             const autorEsc = _escChat(autorLabel).replace(/'/g, "\\'");
             const txtEsc = _escChat(texto).replace(/'/g, "\\'").replace(/\n/g, " ");
 
-            return `
+            return sepDataHtml + `
                 <div class="chatbox-msg-wrap ${m.minha ? "minha" : "deles"}" data-chat-msg-id="${m.id}">
                     <div class="chatbox-bubble ${m.minha ? "minha" : "deles"}">
                         ${quoteHtml}
                         <div>${_escChat(texto)}</div>
-                        <span class="chatbox-bubble-time">${_escChat(m.hora || "")}</span>
+                        <span class="chatbox-bubble-time">${_escChat(horaMsg)}</span>
                     </div>
                     <button type="button" class="chatbox-reply-btn" onclick="selecionarRespostaChat(${m.id}, '${autorEsc}', '${txtEsc}')" title="Responder mensagem">
                         ${_iconeResponderSvg()}

@@ -756,6 +756,65 @@
         return linhas.join("\n");
     }
 
+    function _montarPayloadCardRelatorioUnidade(u) {
+        const av = u.avaliacao || avaliarIndicadoresUnidade(u);
+        const il = av.indiceLeitos;
+        const rp = av.riscoPac;
+        const enfNome = _extrairEnfermeirosDaObservacaoMapa(u.observacao);
+        const obsLimpa = _limparObsGestorDuplicada(u.observacao);
+
+        return {
+            tipo: "RELATORIO_MAPA",
+            titulo: `Relatório • ${u.nome_unidade}`,
+            link_aba: "MAPA",
+            dados: {
+                nome_unidade: u.nome_unidade,
+                bloco_label: u.bloco_label || "--",
+                data_br: mapaAssistencialData.data_br,
+                turno: mapaAssistencialData.turno,
+                programado: Boolean(u.programado),
+                gestor_nome: u.gestor_nome || "--",
+                atualizado_em: u.atualizado_em || "--",
+                enfermeiro: enfNome || "",
+                observacao: obsLimpa || "",
+                risco_label: u.programado ? rp.label : "",
+                risco_cls: u.programado ? rp.badgeCls : "",
+                indice_label: u.programado ? il.label : "",
+                indice_cls: u.programado ? il.badgeCls : "",
+                pacientes_internados: u.pacientes_internados ?? 0,
+                internados_censo_atual: u.internados_censo_atual ?? 0,
+                taxa_ocupacao: u.taxa_ocupacao ?? 0,
+                leitos_fisicos: u.leitos_fisicos ?? 0,
+                leitos_bloqueados: u.leitos_bloqueados ?? 0,
+                leitos_operacionais: u.leitos_operacionais ?? 0,
+                leitos_vagos: u.leitos_vagos ?? 0,
+                qtd_programados: u.qtd_programados ?? 0,
+                qtd_efetivos: u.qtd_efetivos ?? 0,
+                pacientes_por_colaborador: u.pacientes_por_colaborador ?? 0,
+                leitos_por_colaborador: il.valorFmt || u.leitos_por_colaborador || 0,
+                qtd_altas: Number(u.qtd_altas || 0),
+                qtd_leitos_cedidos: Number(u.qtd_leitos_cedidos || 0),
+                qtd_leitos_regulados: Number(u.qtd_leitos_regulados || 0),
+                composicao_jornada: u.composicao_jornada || null,
+                remanejamentos: (u.remanejamentos || []).map(r => ({
+                    tipo: r.tipo,
+                    status: r.status || "ATIVO",
+                    quantidade: r.quantidade,
+                    unidade_contraparte: r.unidade_contraparte,
+                    categoria_label: _labelCategoriaProfMapa(r.categoria_profissional),
+                    jornada_label: _labelJornadaMapa(r.jornada),
+                })),
+                ocorrencias: (u.ocorrencias_dia || []).map(it => ({
+                    natureza: (it.categoria_ocorrencia || "ADMINISTRATIVA").toUpperCase() === "ASSISTENCIAL" ? "Assistencial" : "Administrativa",
+                    categoria_label: _labelCategoriaProfMapa(it.categoria_profissional),
+                    jornada_label: _labelJornadaMapa(it.jornada),
+                    ocorrencia: (it.ocorrencias_lista && it.ocorrencias_lista.length) ? it.ocorrencias_lista.join(" + ") : "Ocorrência",
+                    resumo: it.resumo_completo || "",
+                })),
+            },
+        };
+    }
+
     function abrirModalCompartilharUnidade() {
         if (!unidadeModalAtual || !mapaAssistencialData) return;
         const sub = document.getElementById("share-modal-subtitulo");
@@ -841,7 +900,8 @@
 
     async function enviarRelatorioParaContatoChat(usuarioId, nomeContato, btnEl) {
         if (!unidadeModalAtual || !mapaAssistencialData) return;
-        const texto = _montarRelatorioCompletoUnidade(unidadeModalAtual);
+        const cardPayload = _montarPayloadCardRelatorioUnidade(unidadeModalAtual);
+        const texto = "__CARD_JSON__:" + JSON.stringify(cardPayload);
         const pill = btnEl?.querySelector(".mapa-share-send-pill");
         if (btnEl) btnEl.disabled = true;
         if (pill) pill.innerText = "Enviando...";
@@ -854,7 +914,7 @@
             });
             const d = await res.json();
             if (res.ok && d.sucesso) {
-                mostrarToast(`Relatório completo enviado no Chat para ${nomeContato}!`);
+                mostrarToast(`Relatório formatado enviado no Chat para ${nomeContato}!`);
                 fecharModalCompartilharUnidade();
                 if (typeof carregarConversasChatbox === "function") carregarConversasChatbox(true);
             } else {
