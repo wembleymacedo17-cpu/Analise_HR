@@ -3823,6 +3823,48 @@ def _montar_payload_mapa_assistencial(db, data_str: str, turno_raw: str) -> dict
         if configs_mapa.get(p.nome_unidade, True)
     ]
     prog_por_unidade = {p.nome_unidade: p for p in programacoes}
+    prog_ids = [p.id for p in programacoes if p.id]
+
+    sols_he_por_prog = {}
+    if prog_ids:
+        sols_rows = (
+            db.query(SolicitacaoHoraExtra)
+            .options(joinedload(SolicitacaoHoraExtra.respondido_por).joinedload(Usuario.colaborador))
+            .filter(SolicitacaoHoraExtra.programacao_id.in_(prog_ids))
+            .order_by(SolicitacaoHoraExtra.id.desc())
+            .all()
+        )
+        for s in sols_rows:
+            if s.programacao_id not in sols_he_por_prog:
+                resp_nome = ''
+                if s.respondido_por:
+                    resp_nome = (
+                        s.respondido_por.colaborador.nome
+                        if s.respondido_por.colaborador
+                        else f"Usuário #{s.respondido_por.id}"
+                    )
+                resp_em_br = (
+                    (s.respondido_em - timedelta(hours=3)).strftime('%d/%m/%Y %H:%M')
+                    if s.respondido_em
+                    else ''
+                )
+                itens_he = _normalizar_itens_solicitacao_he(s)
+                qtd_aprov = sum(1 for it in itens_he if it['status'] == 'APROVADA')
+                qtd_rec = sum(1 for it in itens_he if it['status'] == 'RECUSADA')
+                qtd_pend = sum(1 for it in itens_he if it['status'] == 'PENDENTE')
+                sols_he_por_prog[s.programacao_id] = {
+                    'id': s.id,
+                    'status': s.status,
+                    'qtd_horas_extras': len(itens_he),
+                    'qtd_aprovadas': qtd_aprov,
+                    'qtd_recusadas': qtd_rec,
+                    'qtd_pendentes': qtd_pend,
+                    'aprovador_nome': s.aprovador_nome,
+                    'motivo_resposta': s.motivo_resposta or '',
+                    'respondido_por': resp_nome,
+                    'respondido_em': resp_em_br,
+                    'justificativas': itens_he,
+                }
 
     _garantir_tabela_ocorrencia_conduta(db)
     condutas_sql = db.execute(text("""
@@ -3975,6 +4017,7 @@ def _montar_payload_mapa_assistencial(db, data_str: str, turno_raw: str) -> dict
                 'qtd_he_incorporadas': qtd_he_inc,
                 'qtd_efetivos': qtd_efet,
                 'composicao_jornada': comp_j,
+                'solicitacao_hora_extra': sols_he_por_prog.get(prog_obj.id),
                 'leitos_fisicos': leitos_fisicos,
                 'leitos_bloqueados': leitos_bloq,
                 'leitos_operacionais': leitos_op,
@@ -4012,6 +4055,7 @@ def _montar_payload_mapa_assistencial(db, data_str: str, turno_raw: str) -> dict
                 'qtd_he_incorporadas': 0,
                 'qtd_efetivos': 0,
                 'composicao_jornada': None,
+                'solicitacao_hora_extra': None,
                 'leitos_fisicos': 0,
                 'leitos_bloqueados': 0,
                 'leitos_operacionais': 0,
@@ -4188,7 +4232,20 @@ def _calcular_composicao_jornada(db, prog: ProgramacaoAssistencial) -> dict:
     except Exception:
         pass
 
-    qtd_he_inc = int(getattr(prog, "qtd_he_incorporadas", 0) or 0)
+    qtd_he_inc = 0
+    try:
+        sols_he = (
+            db.query(SolicitacaoHoraExtra)
+            .filter(SolicitacaoHoraExtra.programacao_id == prog.id)
+            .all()
+        )
+        for s_he in sols_he:
+            itens_he = _normalizar_itens_solicitacao_he(s_he)
+            qtd_he_inc += sum(1 for it in itens_he if str(it.get("status") or "").upper() == "APROVADA")
+    except Exception:
+        qtd_he_inc = int(getattr(prog, "qtd_he_incorporadas", 0) or 0)
+
+    prog.qtd_he_incorporadas = qtd_he_inc
 
     efet_12h = max(0, prog_12h - aus["12H"] - emp["12H"] + rec["12H"] + qtd_he_inc)
     efet_6hm = 0 if is_noturno else max(0, prog_6hm - aus["6H_MANHA"] - emp["6H_MANHA"] + rec["6H_MANHA"])
@@ -5477,8 +5534,8 @@ def responder_solicitacao_hora_extra_root(sol_id):
     conduta_recusa = str(data.get('conduta_recusa') or '').strip().upper()
     unidade_origem_rem = str(data.get('unidade_origem_remanejamento') or '').strip()
 
-    if decisao not in ('APROVADA', 'RECUSADA'):
-        return jsonify({'sucesso': False, 'mensagem': 'Decisão inválida. Escolha APROVADA ou RECUSADA.'}), 400
+    if decisao not in ('APROVADA', 'RECUSADA', 'CANCELADA'):
+        return jsonify({'sucesso': False, 'mensagem': 'Decisão inválida. Escolha APROVADA, RECUSADA ou CANCELADA.'}), 400
 
     if decisao == 'RECUSADA':
         if conduta_recusa not in ('REDIVIDIR_SETOR', 'REMANEJAMENTO_SETORES'):
@@ -5526,8 +5583,11 @@ def responder_solicitacao_hora_extra_root(sol_id):
                 texto_conduta_parecer = 'Hora Extra Recusada • Redividir equipe no setor'
             else:
                 texto_conduta_parecer = f'Hora Extra Recusada • Remanejar colaborador de: {unidade_origem_rem}'
+        elif decisao == 'CANCELADA':
+            texto_conduta_parecer = 'Hora Extra Cancelada'
 
         parecer_completo = ' • '.join(p for p in [texto_conduta_parecer, motivo] if p)
+        status_item_gravar = 'RECUSADA' if decisao == 'CANCELADA' else decisao
 
         for it in itens:
             num_item = str(it['numero']).strip()
@@ -5535,7 +5595,7 @@ def responder_solicitacao_hora_extra_root(sol_id):
                 if num_item == item_numero or num_item.zfill(2) == item_numero.zfill(2):
                     if it['status'] == 'PENDENTE' and decisao == 'RECUSADA':
                         qtd_recusada_agora += 1
-                    it['status'] = decisao
+                    it['status'] = status_item_gravar
                     it['motivo_resposta'] = parecer_completo
                     it['conduta_recusa'] = conduta_recusa if decisao == 'RECUSADA' else ''
                     it['unidade_origem_remanejamento'] = unidade_origem_rem if (decisao == 'RECUSADA' and conduta_recusa == 'REMANEJAMENTO_SETORES') else ''
@@ -5543,10 +5603,10 @@ def responder_solicitacao_hora_extra_root(sol_id):
                     it['respondido_em'] = dt_br_fmt
                     encontrou_alvo = True
             else:
-                if it['status'] == 'PENDENTE':
-                    if decisao == 'RECUSADA':
+                if decisao == 'CANCELADA' or it['status'] == 'PENDENTE':
+                    if it['status'] == 'PENDENTE' and decisao == 'RECUSADA':
                         qtd_recusada_agora += 1
-                    it['status'] = decisao
+                    it['status'] = status_item_gravar
                     it['motivo_resposta'] = parecer_completo
                     it['conduta_recusa'] = conduta_recusa if decisao == 'RECUSADA' else ''
                     it['unidade_origem_remanejamento'] = unidade_origem_rem if (decisao == 'RECUSADA' and conduta_recusa == 'REMANEJAMENTO_SETORES') else ''
@@ -5577,19 +5637,23 @@ def responder_solicitacao_hora_extra_root(sol_id):
         else:
             sol.status = 'APROVADA'
 
-        if decisao == 'RECUSADA' and conduta_recusa == 'REMANEJAMENTO_SETORES' and qtd_recusada_agora > 0:
-            prog_destino = (
-                db.query(ProgramacaoAssistencial)
-                .filter(ProgramacaoAssistencial.id == sol.programacao_id)
-                .first()
-            )
-            if prog_destino:
+        db.flush()
+
+        prog_destino = (
+            db.query(ProgramacaoAssistencial)
+            .filter(ProgramacaoAssistencial.id == sol.programacao_id)
+            .with_for_update()
+            .first()
+        )
+        if prog_destino:
+            if decisao == 'RECUSADA' and conduta_recusa == 'REMANEJAMENTO_SETORES' and qtd_recusada_agora > 0:
                 prog_cedente = _obter_ou_criar_rascunho_contraparte(
                     db=db,
-                    nome_unidade=unidade_origem_rem,
+                    nome_unidade_contra=unidade_origem_rem,
                     data_prog=sol.data_programacao,
                     turno=sol.turno,
-                    gestor_id_fallback=int(id_user),
+                    usuario_id=int(id_user),
+                    agora_utc=agora_utc,
                 )
                 just_rem = f"Recusa HE #{sol.id} • Remanejamento determinado por {autor_nome}"
                 if motivo:
@@ -5612,10 +5676,10 @@ def responder_solicitacao_hora_extra_root(sol_id):
                     justificativa=just_rem,
                 ))
                 db.flush()
-                _recalcular_saldos_programacao(db, prog_destino)
                 _recalcular_saldos_programacao(db, prog_cedente)
 
-        # ---> NOTIFICAÇÃO AUTOMÁTICA NO CHATBOX <---
+            _recalcular_saldos_programacao(db, prog_destino)
+
         alvo_txt = f"Solicitação {item_numero}" if item_numero is not None else "Todas as solicitações pendentes"
         data_br_sol = sol.data_programacao.strftime('%d/%m/%Y') if sol.data_programacao else '--'
         desc_chat = f"{alvo_txt} ({sol.nome_unidade} • {data_br_sol} {sol.turno}) foi {decisao} por {autor_nome}."
@@ -5642,7 +5706,7 @@ def responder_solicitacao_hora_extra_root(sol_id):
         )
         return jsonify({
             'sucesso': True,
-            'mensagem': f'{alvo_txt} ({sol.nome_unidade}) marcada como {decisao}!{extra_rem}'
+            'mensagem': f'{alvo_txt} ({sol.nome_unidade}) marcada como {decisao}! Quadro efetivo recalculado.{extra_rem}'
         }), 200
     except Exception as e:
         db.rollback()

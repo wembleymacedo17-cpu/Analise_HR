@@ -587,9 +587,13 @@
             : "Téc./Aux. Enfermagem";
     }
 
-    function _limparObsGestorDuplicada(obsRaw) {
+    function _limparObsGestorDuplicada(obsRaw, temSolHeEstruturada = false) {
         const partes = String(obsRaw || "").split("|").map(s => s.trim()).filter(Boolean);
-        return partes.filter(p => !p.startsWith("Enfermeiro(a):")).join(" | ");
+        return partes.filter(p => {
+            if (p.startsWith("Enfermeiro(a):")) return false;
+            if (temSolHeEstruturada && (p.startsWith("Solicitação Hora Extra") || p.startsWith("Hora Extra"))) return false;
+            return true;
+        }).join(" | ");
     }
 
     function _renderResumoJornadaCurto(u) {
@@ -664,12 +668,37 @@
         }
     });
 
+    function _resumoStatusSolicitacaoHE(solHe) {
+        if (!solHe) return null;
+        const itens = Array.isArray(solHe.justificativas) ? solHe.justificativas : [];
+        const qtdAprov = itens.filter(i => String(i.status || "").toUpperCase() === "APROVADA").length;
+        const qtdRec = itens.filter(i => String(i.status || "").toUpperCase() === "RECUSADA").length;
+        const qtdPend = itens.filter(i => String(i.status || "PENDENTE").toUpperCase() === "PENDENTE").length;
+
+        const st = String(solHe.status || "PENDENTE").toUpperCase();
+        if (itens.length > 0 && qtdPend === 0 && qtdAprov > 0 && qtdRec > 0) {
+            return {
+                label: `${qtdAprov} APROVADA • ${qtdRec} RECUSADA`,
+                bg: "#eff6ff",
+                border: "#93c5fd",
+                color: "#1e40af",
+            };
+        }
+        if (st === "APROVADA") {
+            return { label: "APROVADA", bg: "#f0fdf4", border: "#86efac", color: "#15803d" };
+        }
+        if (st === "RECUSADA") {
+            return { label: "RECUSADA / CANCELADA", bg: "#fef2f2", border: "#fca5a5", color: "#b91c1c" };
+        }
+        return { label: "AGUARDANDO APROVAÇÃO", bg: "#fffbeb", border: "#fcd34d", color: "#b45309" };
+    }
+
     function _montarRelatorioCompletoUnidade(u) {
         const av = u.avaliacao || avaliarIndicadoresUnidade(u);
         const il = av.indiceLeitos;
         const rp = av.riscoPac;
         const enfNome = _extrairEnfermeirosDaObservacaoMapa(u.observacao);
-        const obsLimpa = _limparObsGestorDuplicada(u.observacao);
+        const obsLimpa = _limparObsGestorDuplicada(u.observacao, Boolean(u.solicitacao_hora_extra));
         const isNoturno = String(mapaAssistencialData?.turno || "").toUpperCase() === "NOTURNO";
 
         const linhas = [
@@ -705,12 +734,24 @@
             const cj = u.composicao_jornada;
             linhas.push(``);
             linhas.push(`COMPOSIÇÃO DA EQUIPE POR JORNADA`);
-            linhas.push(`12h: Prog. ${cj.programado["12H"]} | Ausên. -${cj.ausencias["12H"]} | Empr. -${cj.emprestados["12H"]} | Receb. +${cj.recebidos["12H"]} | Efetivo ${cj.efetivo["12H"]}`);
+            linhas.push(`12h: Prog. ${cj.programado["12H"]} | Ausên. -${cj.ausencias["12H"]} | Empr. -${cj.emprestados["12H"]} | Receb. +${cj.recebidos["12H"]} | HE +${cj.he_incorporadas || 0} | Efetivo ${cj.efetivo["12H"]}`);
             if (!isNoturno) {
                 linhas.push(`6h Manhã: Prog. ${cj.programado["6H_MANHA"]} | Ausên. -${cj.ausencias["6H_MANHA"]} | Empr. -${cj.emprestados["6H_MANHA"]} | Receb. +${cj.recebidos["6H_MANHA"]} | Efetivo ${cj.efetivo["6H_MANHA"]}`);
                 linhas.push(`6h Tarde: Prog. ${cj.programado["6H_TARDE"]} | Ausên. -${cj.ausencias["6H_TARDE"]} | Empr. -${cj.emprestados["6H_TARDE"]} | Receb. +${cj.recebidos["6H_TARDE"]} | Efetivo ${cj.efetivo["6H_TARDE"]}`);
                 linhas.push(`Disponíveis Manhã (12h+6hM): ${cj.disponibilidade_periodo.manha} | Disponíveis Tarde (12h+6hT): ${cj.disponibilidade_periodo.tarde}`);
             }
+        }
+
+        if (u.solicitacao_hora_extra) {
+            const solHe = u.solicitacao_hora_extra;
+            const resHe = _resumoStatusSolicitacaoHE(solHe);
+            linhas.push(``);
+            linhas.push(`SOLICITAÇÃO DE HORA EXTRA (${solHe.qtd_horas_extras} func.) • STATUS: ${resHe ? resHe.label : solHe.status}`);
+            linhas.push(`Aprovador: ${solHe.aprovador_nome || "--"}`);
+            (solHe.justificativas || []).forEach((j, idx) => {
+                const num = String(j.numero || String(idx + 1).padStart(2, "0")).padStart(2, "0");
+                linhas.push(`- Solicitação ${num}: ${j.justificativa || ""} [${String(j.status || "PENDENTE").toUpperCase()}]`);
+            });
         }
 
         linhas.push(``);
@@ -761,7 +802,7 @@
         const il = av.indiceLeitos;
         const rp = av.riscoPac;
         const enfNome = _extrairEnfermeirosDaObservacaoMapa(u.observacao);
-        const obsLimpa = _limparObsGestorDuplicada(u.observacao);
+        const obsLimpa = _limparObsGestorDuplicada(u.observacao, Boolean(u.solicitacao_hora_extra));
 
         return {
             tipo: "RELATORIO_MAPA",
@@ -796,6 +837,7 @@
                 qtd_leitos_cedidos: Number(u.qtd_leitos_cedidos || 0),
                 qtd_leitos_regulados: Number(u.qtd_leitos_regulados || 0),
                 composicao_jornada: u.composicao_jornada || null,
+                solicitacao_hora_extra: u.solicitacao_hora_extra || null,
                 remanejamentos: (u.remanejamentos || []).map(r => ({
                     tipo: r.tipo,
                     status: r.status || "ATIVO",
@@ -976,7 +1018,7 @@
         if (canal === "EXCEL") {
             const cj = u.composicao_jornada || {};
             const enfNome = _extrairEnfermeirosDaObservacaoMapa(u.observacao);
-            const obsLimpa = _limparObsGestorDuplicada(u.observacao);
+            const obsLimpa = _limparObsGestorDuplicada(u.observacao, Boolean(u.solicitacao_hora_extra));
             const linhas = [
                 ["SEÇÃO", "CAMPO", "DETALHE", "VALOR", "COMPLEMENTO"],
                 ["IDENTIFICAÇÃO", "Unidade", u.nome_unidade, mapaAssistencialData.data_br, mapaAssistencialData.turno],
@@ -987,6 +1029,7 @@
                 ["LEITOS E OCUPAÇÃO", "Leitos Operacionais", String(u.leitos_operacionais ?? 0), "Leitos Vagos", String(u.leitos_vagos ?? 0)],
                 ["EQUIPE", "Programada", String(u.qtd_programados ?? 0), "Efetiva", String(u.qtd_efetivos ?? 0)],
                 ["EQUIPE", "Ausências", String(u.qtd_ausencias ?? 0), "Emprestados / Recebidos", `${u.qtd_emprestados ?? 0} / ${u.qtd_recebidos ?? 0}`],
+                ["EQUIPE", "HE Incorporadas", String(u.qtd_he_incorporadas ?? 0), "", ""],
                 ["INDICADORES", "Pacientes / Colaborador", String(u.pacientes_por_colaborador ?? 0), "Leitos / Colaborador", String(u.leitos_por_colaborador ?? 0)],
                 ["CENSO MV / NIR", "Altas Médicas", String(u.qtd_altas ?? 0), "Cedidos / Regulados", `${u.qtd_leitos_cedidos ?? 0} / ${u.qtd_leitos_regulados ?? 0}`],
             ];
@@ -1004,6 +1047,19 @@
                 if (cj.disponibilidade_periodo) {
                     linhas.push(["DISPONIBILIDADE", "Manhã (12h+6hM)", String(cj.disponibilidade_periodo.manha), "Tarde (12h+6hT)", String(cj.disponibilidade_periodo.tarde)]);
                 }
+            }
+
+            if (u.solicitacao_hora_extra) {
+                const solHe = u.solicitacao_hora_extra;
+                (solHe.justificativas || []).forEach((it, idx) => {
+                    linhas.push([
+                        "HORA EXTRA",
+                        `Solicitação ${String(it.numero || idx + 1).padStart(2, "0")}`,
+                        String(it.status || solHe.status || "PENDENTE").toUpperCase(),
+                        it.justificativa || "",
+                        it.respondido_por || solHe.aprovador_nome || "",
+                    ]);
+                });
             }
 
             (u.remanejamentos || []).forEach(r => {
@@ -1881,9 +1937,10 @@
         const il = av.indiceLeitos;
         const rp = av.riscoPac;
         const ca = u.conduta_assistencial;
+        const solHe = u.solicitacao_hora_extra;
         const listaOcorr = Array.isArray(u.ocorrencias_dia) ? u.ocorrencias_dia : [];
         const enfNome = _extrairEnfermeirosDaObservacaoMapa(u.observacao);
-        const obsLimpa = _limparObsGestorDuplicada(u.observacao);
+        const obsLimpa = _limparObsGestorDuplicada(u.observacao, Boolean(solHe));
 
         document.getElementById("mu-titulo").innerText = u.nome_unidade;
         document.getElementById("mu-subtitulo").innerText =
@@ -1898,23 +1955,25 @@
         let blocoJornadaHtml = "";
         if (u.programado && u.composicao_jornada) {
             const cj = u.composicao_jornada;
-            const _linhaJornada = (label, chave) => `
+            const heInc12h = Number(cj.he_incorporadas || 0);
+            const _linhaJornada = (label, chave, heVal = 0) => `
                 <tr>
                     <td><strong>${label}</strong></td>
                     <td style="text-align:center;">${cj.programado[chave]}</td>
                     <td style="text-align:center; color:#b91c1c; font-weight:800;">-${cj.ausencias[chave]}</td>
                     <td style="text-align:center; color:#1d4ed8; font-weight:800;">-${cj.emprestados[chave]}</td>
                     <td style="text-align:center; color:#047857; font-weight:800;">+${cj.recebidos[chave]}</td>
+                    <td style="text-align:center; color:#0f766e; font-weight:800;">+${heVal}</td>
                     <td style="text-align:center;"><strong>${cj.efetivo[chave]}</strong></td>
                 </tr>
             `;
 
             const linhasJornada = isNoturno
-                ? _linhaJornada("Plantão 12h", "12H")
+                ? _linhaJornada("Plantão 12h", "12H", heInc12h)
                 : (
-                    _linhaJornada("Plantão 12h", "12H") +
-                    _linhaJornada("6h Manhã", "6H_MANHA") +
-                    _linhaJornada("6h Tarde", "6H_TARDE")
+                    _linhaJornada("Plantão 12h", "12H", heInc12h) +
+                    _linhaJornada("6h Manhã", "6H_MANHA", 0) +
+                    _linhaJornada("6h Tarde", "6H_TARDE", 0)
                 );
 
             const dispHtml = isNoturno
@@ -1940,6 +1999,7 @@
                             <span style="color:#b91c1c;">● Ausência</span>
                             <span style="color:#1d4ed8;">● Empréstimo</span>
                             <span style="color:#047857;">● Recebimento</span>
+                            <span style="color:#0f766e;">● HE</span>
                         </div>
                     </div>
                     <div style="overflow-x:auto;">
@@ -1951,6 +2011,7 @@
                                     <th style="text-align:center; padding:4px 6px; color:#b91c1c;">Ausên.</th>
                                     <th style="text-align:center; padding:4px 6px; color:#1d4ed8;">Empr.</th>
                                     <th style="text-align:center; padding:4px 6px; color:#047857;">Receb.</th>
+                                    <th style="text-align:center; padding:4px 6px; color:#0f766e;">+HE</th>
                                     <th style="text-align:center; padding:4px 6px;">Efetivo</th>
                                 </tr>
                             </thead>
@@ -1958,6 +2019,43 @@
                         </table>
                     </div>
                     ${dispHtml}
+                </div>
+            `;
+        }
+
+        let blocoHoraExtraHtml = "";
+        if (solHe) {
+            const resHe = _resumoStatusSolicitacaoHE(solHe);
+            const itensHe = Array.isArray(solHe.justificativas) ? solHe.justificativas : [];
+            const itensHtml = itensHe.map((j, idxJ) => {
+                const numItem = String(j.numero || String(idxJ + 1).padStart(2, "0")).padStart(2, "0");
+                const stJ = String(j.status || "PENDENTE").toUpperCase();
+                const pillCls = stJ === "APROVADA" ? "pill-analisada" : (stJ === "RECUSADA" ? "pill-expirado" : "pill-pendente");
+                const pillTxt = stJ === "APROVADA" ? "Aprovada (+1)" : (stJ === "RECUSADA" ? "Recusada" : "Aguardando");
+                return `
+                    <div style="background:#ffffff; border:1px solid #cbd5e1; border-radius:9px; padding:8px 10px; margin-top:6px; display:flex; align-items:flex-start; justify-content:space-between; gap:8px; flex-wrap:wrap; font-size:0.79rem;">
+                        <div style="flex:1; min-width:190px;">
+                            <strong>Solicitação ${_escaparHtmlMapa(numItem)} • ${_escaparHtmlMapa(j.justificativa || "")}</strong>
+                            ${j.motivo_resposta ? `<div style="font-size:0.73rem; color:#475569; margin-top:2px;">Parecer: ${_escaparHtmlMapa(j.motivo_resposta)}</div>` : ""}
+                        </div>
+                        <span class="status-pill ${pillCls}">${pillTxt}</span>
+                    </div>
+                `;
+            }).join("");
+
+            blocoHoraExtraHtml = `
+                <div style="margin-bottom:14px; background:${resHe.bg}; border:1.5px solid ${resHe.border}; border-radius:12px; padding:11px 13px;">
+                    <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:6px; margin-bottom:4px;">
+                        <span style="font-size:0.72rem; font-weight:800; text-transform:uppercase; letter-spacing:0.04em; color:${resHe.color};">
+                            Solicitação de Hora Extra (${solHe.qtd_horas_extras} func.)
+                        </span>
+                        <span style="font-size:0.71rem; font-weight:900; color:${resHe.color};">${resHe.label}</span>
+                    </div>
+                    <div style="font-size:0.78rem; color:#1e293b;">
+                        <strong>Aprovador:</strong> ${_escaparHtmlMapa(solHe.aprovador_nome || "--")}
+                        ${solHe.respondido_por ? ` • <strong>Última resposta:</strong> ${_escaparHtmlMapa(solHe.respondido_por)} (${_escaparHtmlMapa(solHe.respondido_em || "")})` : ""}
+                    </div>
+                    ${itensHtml}
                 </div>
             `;
         }
@@ -2089,6 +2187,8 @@
                 ${gridMetricasModal}
 
                 ${blocoJornadaHtml}
+
+                ${blocoHoraExtraHtml}
 
                 ${blocoCensoNirHtml}
 
