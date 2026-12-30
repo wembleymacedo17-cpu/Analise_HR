@@ -359,6 +359,10 @@ class RemanejamentoAssistencial(Base):
     tipo = Column(String(20), nullable=False)
     quantidade = Column(Integer, nullable=False)
     jornada = Column(String(20), default="12H", server_default="12H", nullable=False)
+    categoria_profissional = Column(String(20), default="TEC_AUX", server_default="TEC_AUX", nullable=False)
+    status = Column(String(20), default="ATIVO", server_default="ATIVO", nullable=False)
+    cancelado_em = Column(DateTime(timezone=True), nullable=True)
+    cancelado_por_id = Column(Integer, ForeignKey("usuarios.id", ondelete="SET NULL"), nullable=True)
     unidade_contraparte = Column(String(180), nullable=False)
     justificativa = Column(Text, nullable=True)
 
@@ -496,11 +500,14 @@ class OcorrenciaCondutaAssistencial(Base):
     turno = Column(String(15), nullable=False)
 
     categoria_ocorrencia = Column(String(20), default="ADMINISTRATIVA", server_default="ADMINISTRATIVA", nullable=False)
+    categoria_profissional = Column(String(20), default="TEC_AUX", server_default="TEC_AUX", nullable=False)
     jornada = Column(String(20), default="12H", server_default="12H", nullable=False)
     relato_assistencial = Column(Text, nullable=True)
 
     ocorrencia_ausencia = Column(Boolean, default=False, nullable=False)
     ocorrencia_cancelamento_emprestimo = Column(Boolean, default=False, nullable=False)
+    ocorrencia_cancelamento_he_pre = Column(Boolean, default=False, server_default=text("false"), nullable=False)
+    ocorrencia_autorizado_rh = Column(Boolean, default=False, server_default=text("false"), nullable=False)
 
     conduta_tipo = Column(String(60), nullable=False)
     conduta_label = Column(String(120), nullable=False)

@@ -10,8 +10,8 @@
                 </div>
             </div>
 
-            <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;" id="mapa-header-actions-exec">
-                <button type="button" class="btn btn-outline" style="min-height:40px;" onclick="abrirModalMapearEquipe()">
+            <div class="mapa-header-actions" id="mapa-header-actions-exec">
+                <button type="button" class="btn btn-outline mapa-touch-btn" onclick="abrirModalMapearEquipe()">
                     <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
                         <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
                         <circle cx="9" cy="7" r="4"></circle>
@@ -22,7 +22,7 @@
                 </button>
 
                 {% if tem_perm('historico_ocorrencias') %}
-                <button type="button" class="btn btn-outline" style="min-height:40px;" onclick="abrirHistoricoOcorrenciasMapa()">
+                <button type="button" class="btn btn-outline mapa-touch-btn" onclick="abrirHistoricoOcorrenciasMapa()">
                     Histórico de Ocorrência
                 </button>
                 {% endif %}
@@ -56,64 +56,64 @@
         </div>
 
         {% if tem_perm('mapa_executivo') %}
-        <div id="mapa-indice-pills-executivo" style="display:flex; flex-wrap:wrap; align-items:center; gap:8px; padding:8px 12px; border-radius:12px; background:#f1f5f9; border:1px solid #dbe4f0; font-size:0.74rem; font-weight:700;">
-            <span style="color:#475569; text-transform:uppercase; letter-spacing:0.04em; margin-right:4px;">Criticidade (Pac / Colab):</span>
+        <div id="mapa-indice-pills-executivo" class="mapa-pills-bar">
+            <span class="mapa-pills-label">Criticidade (Pac / Colab):</span>
 
             <button type="button" class="mapa-indice-pill" data-faixa="BAIXO" onclick="toggleFiltroPillMapa('BAIXO')"
-                style="display:inline-flex; align-items:center; gap:6px; min-height:34px; padding:5px 12px; border-radius:999px; background:#dcfce7; color:#15803d; border:1.5px solid #86efac; cursor:pointer; font-weight:700; font-size:0.74rem; transition:all 0.15s ease;">
+                style="display:inline-flex; align-items:center; gap:6px; min-height:36px; padding:5px 12px; border-radius:999px; background:#dcfce7; color:#15803d; border:1.5px solid #86efac; cursor:pointer; font-weight:700; font-size:0.74rem; transition:all 0.15s ease;">
                 <span style="width:8px; height:8px; border-radius:50%; background:#16a34a;"></span>
                 <span>Risco Baixo (≤ 6)</span>
             </button>
 
             <button type="button" class="mapa-indice-pill" data-faixa="MEDIO" onclick="toggleFiltroPillMapa('MEDIO')"
-                style="display:inline-flex; align-items:center; gap:6px; min-height:34px; padding:5px 12px; border-radius:999px; background:#fef3c7; color:#b45309; border:1.5px solid #fcd34d; cursor:pointer; font-weight:700; font-size:0.74rem; transition:all 0.15s ease;">
+                style="display:inline-flex; align-items:center; gap:6px; min-height:36px; padding:5px 12px; border-radius:999px; background:#fef3c7; color:#b45309; border:1.5px solid #fcd34d; cursor:pointer; font-weight:700; font-size:0.74rem; transition:all 0.15s ease;">
                 <span style="width:8px; height:8px; border-radius:50%; background:#f59e0b;"></span>
                 <span>Risco Médio (&gt; 6 e &lt; 8)</span>
             </button>
 
             <button type="button" class="mapa-indice-pill" data-faixa="ALTO" onclick="toggleFiltroPillMapa('ALTO')"
-                style="display:inline-flex; align-items:center; gap:6px; min-height:34px; padding:5px 12px; border-radius:999px; background:#fee2e2; color:#b91c1c; border:1.5px solid #fca5a5; cursor:pointer; font-weight:700; font-size:0.74rem; transition:all 0.15s ease;">
+                style="display:inline-flex; align-items:center; gap:6px; min-height:36px; padding:5px 12px; border-radius:999px; background:#fee2e2; color:#b91c1c; border:1.5px solid #fca5a5; cursor:pointer; font-weight:700; font-size:0.74rem; transition:all 0.15s ease;">
                 <span style="width:8px; height:8px; border-radius:50%; background:#dc2626;"></span>
                 <span>Risco Alto (≥ 8)</span>
             </button>
 
             <button type="button" class="btn-limpar-filtro-indice-js" onclick="limparFiltroPillMapa()"
-                style="display:none; align-items:center; gap:4px; min-height:34px; padding:5px 12px; border-radius:999px; background:#334155; color:#ffffff; border:none; cursor:pointer; font-weight:700; font-size:0.72rem; margin-left:auto;">
+                style="display:none; align-items:center; gap:4px; min-height:36px; padding:5px 12px; border-radius:999px; background:#334155; color:#ffffff; border:none; cursor:pointer; font-weight:700; font-size:0.72rem; margin-left:auto;">
                 <span>× Limpar filtro</span>
             </button>
         </div>
         {% endif %}
 
         {% if tem_perm('mapa_integrada') %}
-        <div id="mapa-indice-pills-integrada" {% if tem_perm('mapa_executivo') %}hidden{% endif %} style="display:flex; flex-wrap:wrap; align-items:center; gap:8px; padding:8px 12px; border-radius:12px; background:#f1f5f9; border:1px solid #dbe4f0; font-size:0.74rem; font-weight:700;">
-            <span style="color:#475569; text-transform:uppercase; letter-spacing:0.04em; margin-right:4px;">Índice Leitos / Colaborador:</span>
+        <div id="mapa-indice-pills-integrada" class="mapa-pills-bar" {% if tem_perm('mapa_executivo') %}hidden{% endif %}>
+            <span class="mapa-pills-label">Índice Leitos / Colaborador:</span>
 
             <button type="button" class="mapa-indice-pill" data-faixa="BAIXO" onclick="toggleFiltroPillMapa('BAIXO')"
-                style="display:inline-flex; align-items:center; gap:6px; min-height:34px; padding:5px 12px; border-radius:999px; background:#dcfce7; color:#15803d; border:1.5px solid #86efac; cursor:pointer; font-weight:700; font-size:0.74rem; transition:all 0.15s ease;">
+                style="display:inline-flex; align-items:center; gap:6px; min-height:36px; padding:5px 12px; border-radius:999px; background:#dcfce7; color:#15803d; border:1.5px solid #86efac; cursor:pointer; font-weight:700; font-size:0.74rem; transition:all 0.15s ease;">
                 <span style="width:8px; height:8px; border-radius:50%; background:#16a34a;"></span>
                 <span>Sobra (&lt; 5,5)</span>
             </button>
 
             <button type="button" class="mapa-indice-pill" data-faixa="ADEQUADO" onclick="toggleFiltroPillMapa('ADEQUADO')"
-                style="display:inline-flex; align-items:center; gap:6px; min-height:34px; padding:5px 12px; border-radius:999px; background:#dbeafe; color:#1d4ed8; border:1.5px solid #93c5fd; cursor:pointer; font-weight:700; font-size:0.74rem; transition:all 0.15s ease;">
+                style="display:inline-flex; align-items:center; gap:6px; min-height:36px; padding:5px 12px; border-radius:999px; background:#dbeafe; color:#1d4ed8; border:1.5px solid #93c5fd; cursor:pointer; font-weight:700; font-size:0.74rem; transition:all 0.15s ease;">
                 <span style="width:8px; height:8px; border-radius:50%; background:#2563eb;"></span>
                 <span>Adequado (5,5 até 6)</span>
             </button>
 
             <button type="button" class="mapa-indice-pill" data-faixa="MEDIO" onclick="toggleFiltroPillMapa('MEDIO')"
-                style="display:inline-flex; align-items:center; gap:6px; min-height:34px; padding:5px 12px; border-radius:999px; background:#fef3c7; color:#c2410c; border:1.5px solid #fcd34d; cursor:pointer; font-weight:700; font-size:0.74rem; transition:all 0.15s ease;">
+                style="display:inline-flex; align-items:center; gap:6px; min-height:36px; padding:5px 12px; border-radius:999px; background:#fef3c7; color:#c2410c; border:1.5px solid #fcd34d; cursor:pointer; font-weight:700; font-size:0.74rem; transition:all 0.15s ease;">
                 <span style="width:8px; height:8px; border-radius:50%; background:#ea580c;"></span>
                 <span>Sem sobra (&gt; 6 até 6,5)</span>
             </button>
 
             <button type="button" class="mapa-indice-pill" data-faixa="ALTO" onclick="toggleFiltroPillMapa('ALTO')"
-                style="display:inline-flex; align-items:center; gap:6px; min-height:34px; padding:5px 12px; border-radius:999px; background:#fee2e2; color:#b91c1c; border:1.5px solid #fca5a5; cursor:pointer; font-weight:700; font-size:0.74rem; transition:all 0.15s ease;">
+                style="display:inline-flex; align-items:center; gap:6px; min-height:36px; padding:5px 12px; border-radius:999px; background:#fee2e2; color:#b91c1c; border:1.5px solid #fca5a5; cursor:pointer; font-weight:700; font-size:0.74rem; transition:all 0.15s ease;">
                 <span style="width:8px; height:8px; border-radius:50%; background:#dc2626;"></span>
                 <span>Déficit (&gt; 6,5)</span>
             </button>
 
             <button type="button" class="btn-limpar-filtro-indice-js" onclick="limparFiltroPillMapa()"
-                style="display:none; align-items:center; gap:4px; min-height:34px; padding:5px 12px; border-radius:999px; background:#334155; color:#ffffff; border:none; cursor:pointer; font-weight:700; font-size:0.72rem; margin-left:auto;">
+                style="display:none; align-items:center; gap:4px; min-height:36px; padding:5px 12px; border-radius:999px; background:#334155; color:#ffffff; border:none; cursor:pointer; font-weight:700; font-size:0.72rem; margin-left:auto;">
                 <span>× Limpar filtro</span>
             </button>
         </div>
@@ -156,10 +156,10 @@
                         <circle cx="11" cy="11" r="8"></circle>
                         <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
                     </svg>
-                    <input type="text" id="mapa-filtro-busca" class="mapa-premium-search" placeholder="Filtrar unidade..." oninput="renderizarVisualizacaoMapa()">
+                    <input type="search" id="mapa-filtro-busca" class="mapa-premium-search" placeholder="Filtrar unidade..." autocomplete="off" oninput="renderizarVisualizacaoMapa()">
                 </div>
 
-                <button type="button" class="mapa-btn-refresh" style="min-height:40px;" onclick="carregarMapaAssistencial()">
+                <button type="button" class="mapa-btn-refresh" onclick="carregarMapaAssistencial()">
                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
                         <polyline points="23 4 23 10 17 10"></polyline>
                         <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path>
@@ -173,23 +173,24 @@
     <div id="mapa-predios-container"></div>
 </section>
 
-<div id="modal-mapear-equipe" class="modal-backdrop modal-top" onclick="fecharModalMapearEquipe()">
-    <div class="modal-card modal-lg" onclick="event.stopPropagation()">
+<div id="modal-mapear-equipe" class="modal-backdrop modal-top mapa-mobile-sheet" onclick="fecharModalMapearEquipe()">
+    <div class="modal-card modal-lg mapa-sheet-card" onclick="event.stopPropagation()">
+        <div class="mapa-sheet-handle" aria-hidden="true"></div>
         <div class="modal-header">
             <div>
                 <h3>Mapear Equipe Programada</h3>
                 <div class="modal-info" id="mapear-equipe-subtitulo">Enfermeiros responsáveis e equipes programadas por unidade e turno</div>
             </div>
-            <button type="button" class="btn btn-secondary" style="min-height:40px;" onclick="fecharModalMapearEquipe()">Fechar</button>
+            <button type="button" class="btn btn-secondary mapa-touch-btn" onclick="fecharModalMapearEquipe()">Fechar</button>
         </div>
 
         <div style="margin-bottom:12px;">
             <input
-                type="text"
+                type="search"
                 id="filtro-mapear-equipe"
-                class="input-control"
-                style="min-height:42px;"
+                class="input-control mapa-touch-input"
                 placeholder="Filtrar unidade, enfermeiro(a), data ou turno..."
+                autocomplete="off"
                 oninput="filtrarTabelaMapearEquipe()"
             >
         </div>
@@ -211,16 +212,17 @@
     </div>
 </div>
 
-<div id="modal-detalhe-unidade-mapa" class="modal-backdrop" onclick="fecharModalUnidadeMapa()">
-    <div class="modal-card" style="max-width: 650px;" onclick="event.stopPropagation()">
-        <div class="modal-header">
-            <div>
+<div id="modal-detalhe-unidade-mapa" class="modal-backdrop mapa-mobile-sheet" onclick="fecharModalUnidadeMapa()">
+    <div class="modal-card mapa-sheet-card" style="max-width: 660px;" onclick="event.stopPropagation()">
+        <div class="mapa-sheet-handle" aria-hidden="true"></div>
+        <div class="modal-header mapa-modal-header-actions">
+            <div style="min-width:0;">
                 <h3 id="mu-titulo">--</h3>
                 <div class="modal-info" id="mu-subtitulo">--</div>
             </div>
-            <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+            <div class="mapa-modal-btn-group">
                 {% if tem_perm('mapa_registrar_ocorrencia') %}
-                <button type="button" class="btn btn-primary" style="min-height:40px;" onclick="abrirModalRegistroOcorrenciaMapa()">
+                <button type="button" class="btn btn-primary mapa-touch-btn" onclick="abrirModalRegistroOcorrenciaMapa()">
                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
                         <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path>
                         <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path>
@@ -229,7 +231,7 @@
                 </button>
                 {% endif %}
                 {% if tem_perm('mapa_integrada') %}
-                <button type="button" id="btn-mu-remanejamento-integrada" class="btn btn-primary" style="min-height:40px;" onclick="abrirModalRemanejamentoIntegrada()">
+                <button type="button" id="btn-mu-remanejamento-integrada" class="btn btn-primary mapa-touch-btn" onclick="abrirModalRemanejamentoIntegrada()">
                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
                         <polyline points="17 1 21 5 17 9"></polyline>
                         <path d="M3 11V9a4 4 0 0 1 4-4h14"></path>
@@ -239,7 +241,18 @@
                     <span>Emprestar / Receber Colaborador</span>
                 </button>
                 {% endif %}
-                <button type="button" class="btn btn-secondary" style="min-height:40px;" onclick="fecharModalUnidadeMapa()">Fechar</button>
+                <div class="mapa-share-wrap">
+                    <button type="button" class="btn btn-outline mapa-touch-btn" id="btn-compartilhar-unidade" aria-haspopup="true" aria-expanded="false" onclick="toggleMenuCompartilharUnidade(event)">
+                        <span>Compartilhar ▾</span>
+                    </button>
+                    <div id="menu-compartilhar-unidade" class="mapa-share-menu" role="menu">
+                        <button type="button" class="mapa-share-item" role="menuitem" onclick="compartilharUnidadeVia('CHAT')">💬 Enviar no Chat</button>
+                        <button type="button" class="mapa-share-item" role="menuitem" onclick="compartilharUnidadeVia('MURAL')">📰 Publicar no Mural</button>
+                        <button type="button" class="mapa-share-item" role="menuitem" onclick="compartilharUnidadeVia('EMAIL')">✉️ Enviar por E-mail</button>
+                        <button type="button" class="mapa-share-item" role="menuitem" onclick="compartilharUnidadeVia('EXCEL')">📊 Baixar Excel (CSV)</button>
+                    </div>
+                </div>
+                <button type="button" class="btn btn-secondary mapa-touch-btn" onclick="fecharModalUnidadeMapa()">Fechar</button>
             </div>
         </div>
 
@@ -248,14 +261,15 @@
 </div>
 
 {% if tem_perm('mapa_integrada') %}
-<div id="modal-remanejamento-integrada" class="modal-backdrop modal-top" onclick="fecharModalRemanejamentoIntegrada()">
-    <div class="modal-card" style="max-width: 540px;" onclick="event.stopPropagation()">
+<div id="modal-remanejamento-integrada" class="modal-backdrop modal-top mapa-mobile-sheet" onclick="fecharModalRemanejamentoIntegrada()">
+    <div class="modal-card mapa-sheet-card" style="max-width: 540px;" onclick="event.stopPropagation()">
+        <div class="mapa-sheet-handle" aria-hidden="true"></div>
         <div class="modal-header">
             <div>
                 <h3>Emprestar / Receber Colaborador</h3>
                 <div class="modal-info" id="rem-int-subtitulo">--</div>
             </div>
-            <button type="button" class="btn btn-secondary" style="min-height:40px;" onclick="fecharModalRemanejamentoIntegrada()">Fechar</button>
+            <button type="button" class="btn btn-secondary mapa-touch-btn" onclick="fecharModalRemanejamentoIntegrada()">Fechar</button>
         </div>
 
         <form id="form-remanejamento-integrada" onsubmit="salvarRemanejamentoIntegrada(event)" class="modal-body-scroll" style="display:flex; flex-direction:column; gap:14px;">
@@ -263,11 +277,11 @@
                 <div style="font-size:0.84rem; font-weight:800; color:#0f172a; margin-bottom:10px;">
                     Tipo de Movimentação *
                 </div>
-                <div style="display:grid; grid-template-columns: 1fr 1fr; gap:10px;">
+                <div class="mapa-form-grid-2">
                     <label class="ro-radio-row">
                         <input type="radio" name="rem_int_tipo" value="EMPRESTIMO" checked onchange="aoMudarTipoRemanejamentoIntegrada()">
                         <div>
-                            <strong style="display:block; color:#b91c1c;">Emprestar (-)</strong>
+                            <strong style="display:block; color:#1d4ed8;">Emprestar (-)</strong>
                             <span style="font-size:0.72rem; color:#64748b; font-weight:600;">Retira desta unidade e envia</span>
                         </div>
                     </label>
@@ -281,15 +295,15 @@
                 </div>
             </div>
 
-            <div style="display:grid; grid-template-columns: 1fr 1fr 2fr; gap:12px;">
+            <div class="mapa-form-grid-3">
                 <div class="field-group" style="margin:0;">
                     <label for="rem-int-qtd">Quantidade *</label>
-                    <input type="number" id="rem-int-qtd" class="input-control" style="min-height:40px;" min="1" max="15" value="1" required>
+                    <input type="number" inputmode="numeric" id="rem-int-qtd" class="input-control mapa-touch-input" min="1" max="15" value="1" required>
                 </div>
 
                 <div class="field-group" style="margin:0;">
                     <label for="rem-int-jornada">Jornada *</label>
-                    <select id="rem-int-jornada" class="select-control" style="min-height:40px;" required>
+                    <select id="rem-int-jornada" class="select-control mapa-touch-input" required>
                         <option value="12H">12 horas</option>
                         <option value="6H_MANHA">6h Manhã</option>
                         <option value="6H_TARDE">6h Tarde</option>
@@ -298,7 +312,7 @@
 
                 <div class="field-group" style="margin:0;">
                     <label id="lbl-rem-int-contraparte" for="rem-int-contraparte">Unidade de Destino *</label>
-                    <select id="rem-int-contraparte" class="select-control" style="min-height:40px;" required>
+                    <select id="rem-int-contraparte" class="select-control mapa-touch-input" required>
                         <option value="">Selecione a unidade...</option>
                     </select>
                 </div>
@@ -306,21 +320,21 @@
 
             <div class="field-group" style="margin:0;">
                 <label for="rem-int-justificativa-sel">Justificativa *</label>
-                <select id="rem-int-justificativa-sel" class="select-control" style="min-height:40px;" onchange="aoMudarJustificativaRemIntegrada()" required></select>
+                <select id="rem-int-justificativa-sel" class="select-control mapa-touch-input" onchange="aoMudarJustificativaRemIntegrada()" required></select>
             </div>
 
             <div id="rem-int-outro-wrap" class="field-group" style="display:none; margin:0;">
                 <label for="rem-int-justificativa-outro">Descreva o motivo (mínimo 5 caracteres) *</label>
-                <textarea id="rem-int-justificativa-outro" class="textarea-control" style="min-height:70px;" placeholder="Informe o motivo da movimentação..."></textarea>
+                <textarea id="rem-int-justificativa-outro" class="textarea-control mapa-touch-input" style="min-height:74px;" placeholder="Informe o motivo da movimentação..."></textarea>
             </div>
 
             <div style="background:#eff6ff; border:1px solid #bfdbfe; border-radius:10px; padding:10px 12px; font-size:0.78rem; color:#1e40af; line-height:1.45;">
                 <strong>Sincronização automática:</strong> O sistema atualizará imediatamente o quadro efetivo por jornada e os relatórios de Programação Assistencial de ambas as unidades envolvidas.
             </div>
 
-            <div class="modal-actions" style="justify-content:space-between; margin-top:4px;">
-                <button type="button" class="btn btn-secondary" style="min-height:40px;" onclick="fecharModalRemanejamentoIntegrada()">Cancelar</button>
-                <button type="submit" id="btn-salvar-rem-integrada" class="btn btn-success" style="min-height:40px;">Confirmar Movimentação</button>
+            <div class="modal-actions mapa-modal-footer-actions">
+                <button type="button" class="btn btn-secondary mapa-touch-btn" onclick="fecharModalRemanejamentoIntegrada()">Cancelar</button>
+                <button type="submit" id="btn-salvar-rem-integrada" class="btn btn-success mapa-touch-btn">Confirmar Movimentação</button>
             </div>
         </form>
     </div>
@@ -328,29 +342,30 @@
 {% endif %}
 
 {% if tem_perm('mapa_registrar_ocorrencia') %}
-<div id="modal-registro-ocorrencia-mapa" class="modal-backdrop modal-top" onclick="fecharModalRegistroOcorrenciaMapa()">
-    <div class="modal-card" style="max-width: 580px;" onclick="event.stopPropagation()">
+<div id="modal-registro-ocorrencia-mapa" class="modal-backdrop modal-top mapa-mobile-sheet" onclick="fecharModalRegistroOcorrenciaMapa()">
+    <div class="modal-card mapa-sheet-card" style="max-width: 600px;" onclick="event.stopPropagation()">
+        <div class="mapa-sheet-handle" aria-hidden="true"></div>
         <div class="modal-header">
             <div>
                 <h3>Registro de Ocorrência</h3>
                 <div class="modal-info" id="ro-subtitulo">--</div>
             </div>
-            <button type="button" class="btn btn-secondary" style="min-height:40px;" onclick="fecharModalRegistroOcorrenciaMapa()">Fechar</button>
+            <button type="button" class="btn btn-secondary mapa-touch-btn" onclick="fecharModalRegistroOcorrenciaMapa()">Fechar</button>
         </div>
 
-        <form id="form-registro-ocorrencia-mapa" onsubmit="salvarRegistroOcorrenciaMapa(event)" class="modal-body-scroll" style="display:flex; flex-direction:column; gap:16px;">
+        <form id="form-registro-ocorrencia-mapa" onsubmit="salvarRegistroOcorrenciaMapa(event)" class="modal-body-scroll" style="display:flex; flex-direction:column; gap:14px;">
             <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:14px; padding:14px 16px;">
                 <div style="font-size:0.84rem; font-weight:800; color:#0f172a; margin-bottom:10px;">
-                    Tipo de Ocorrência *
+                    Etapa 1 • Natureza da Ocorrência *
                 </div>
-                <div style="display:grid; grid-template-columns: 1fr 1fr; gap:10px;">
+                <div class="mapa-form-grid-2">
                     <label class="ro-radio-row">
                         <input type="radio" name="ro_categoria_tipo" id="ro-cat-assistencial" value="ASSISTENCIAL" onchange="aoMudarCategoriaOcorrenciaMapa()">
-                        <span>Ocorrência Assistencial</span>
+                        <span>Assistencial</span>
                     </label>
                     <label class="ro-radio-row">
                         <input type="radio" name="ro_categoria_tipo" id="ro-cat-administrativa" value="ADMINISTRATIVA" onchange="aoMudarCategoriaOcorrenciaMapa()">
-                        <span>Ocorrência Administrativa</span>
+                        <span>Administrativa</span>
                     </label>
                 </div>
             </div>
@@ -364,7 +379,7 @@
                 </div>
                 <textarea
                     id="ro-relato-assistencial"
-                    class="textarea-control"
+                    class="textarea-control mapa-touch-input"
                     style="min-height:96px; background:#ffffff;"
                     placeholder="Descreva o que ocorreu neste Centro de Custo..."
                 ></textarea>
@@ -372,80 +387,78 @@
 
             <div id="ro-bloco-administrativa" style="display:none; flex-direction:column; gap:14px;">
                 <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:14px; padding:14px 16px;">
-                    <div style="font-size:0.84rem; font-weight:800; color:#0f172a; margin-bottom:8px;">
-                        Jornada da Ocorrência *
+                    <div style="font-size:0.84rem; font-weight:800; color:#0f172a; margin-bottom:10px;">
+                        Etapa 2 • Categoria Profissional e Jornada *
                     </div>
-                    <select id="ro-jornada" class="select-control" style="min-height:40px; max-width:240px;">
-                        <option value="12H">Plantão 12 horas</option>
-                        <option value="6H_MANHA">Plantão 6h – Manhã</option>
-                        <option value="6H_TARDE">Plantão 6h – Tarde</option>
-                    </select>
+                    <div class="mapa-form-grid-2">
+                        <div>
+                            <label for="ro-categoria-profissional" style="display:block; font-size:0.78rem; font-weight:700; color:#334155; margin-bottom:6px;">
+                                Categoria Profissional *
+                            </label>
+                            <select id="ro-categoria-profissional" class="select-control mapa-touch-input">
+                                <option value="TEC_AUX">Técnico / Auxiliar de Enfermagem</option>
+                                <option value="ENFERMEIRO">Enfermeiro(a)</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label for="ro-jornada" style="display:block; font-size:0.78rem; font-weight:700; color:#334155; margin-bottom:6px;">
+                                Jornada *
+                            </label>
+                            <select id="ro-jornada" class="select-control mapa-touch-input">
+                                <option value="12H">Plantão 12 horas</option>
+                                <option value="6H_MANHA">Plantão 6h – Manhã</option>
+                                <option value="6H_TARDE">Plantão 6h – Tarde</option>
+                            </select>
+                        </div>
+                    </div>
                 </div>
 
                 <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:14px; padding:14px 16px;">
                     <div style="font-size:0.84rem; font-weight:800; color:#0f172a; margin-bottom:4px;">
-                        Ocorrências *
+                        Etapa 3 • Ocorrências *
                     </div>
                     <div style="font-size:0.74rem; color:#64748b; margin-bottom:10px;">
-                        Selecione uma ou ambas as opções caso a ocorrência se enquadre nos dois casos
+                        Selecione uma ou mais opções aplicáveis a este registro
                     </div>
 
-                    <div style="display:grid; grid-template-columns: 1fr 1fr; gap:10px;">
-                        <label class="ro-check-card">
+                    <div class="mapa-form-grid-2">
+                        <label class="ro-check-card ro-check-ausencia">
                             <input type="checkbox" id="ro-chk-ausencia">
                             <span>Ausência</span>
                         </label>
-                        <label class="ro-check-card">
+                        <label class="ro-check-card ro-check-emprestimo">
                             <input type="checkbox" id="ro-chk-cancelamento" onchange="aoMudarCancelamentoEmprestimoRO()">
                             <span>Cancelamento de empréstimo</span>
                         </label>
+                        <label class="ro-check-card">
+                            <input type="checkbox" id="ro-chk-cancel-he-pre">
+                            <span>Cancelamento HE pré-programada</span>
+                        </label>
+                        <label class="ro-check-card">
+                            <input type="checkbox" id="ro-chk-autorizado-rh">
+                            <span>Autorizado RH (retirada/banco)</span>
+                        </label>
                     </div>
 
-                    <div id="ro-box-cancelamento-parcial" style="display:none; margin-top:12px; padding:12px 14px; border-radius:12px; background:#fff7ed; border:1.5px solid #fdba74;">
-                        <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; margin-bottom:8px;">
-                            <strong style="font-size:0.78rem; color:#9a3412;">Quantidade de Cancelamento de Empréstimo *</strong>
-                            <span id="ro-lbl-total-emp-disponivel" style="font-size:0.72rem; font-weight:800; color:#c2410c; background:#ffedd5; padding:2px 8px; border-radius:999px;">0 ativo(s)</span>
-                        </div>
-                        <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
-                            <label class="ro-radio-row" style="background:#ffffff;">
-                                <input type="radio" name="ro_modo_cancelamento_emp" value="TOTAL" checked onchange="aoMudarModoCancelamentoRO()">
-                                <span>Cancelar todos (0)</span>
-                            </label>
-                            <label class="ro-radio-row" style="background:#ffffff;">
-                                <input type="radio" name="ro_modo_cancelamento_emp" value="PARCIAL" onchange="aoMudarModoCancelamentoRO()">
-                                <span>Declarar quantidade</span>
-                            </label>
-                        </div>
-                        <div id="ro-wrap-qtd-cancelar-emp" style="display:none; margin-top:10px;">
-                            <label for="ro-qtd-cancelar-emp" style="display:block; font-size:0.76rem; font-weight:700; color:#9a3412; margin-bottom:4px;">
-                                Quantos empréstimos/colaboradores cancelar? *
-                            </label>
-                            <input
-                                type="number"
-                                id="ro-qtd-cancelar-emp"
-                                class="input-control"
-                                style="min-height:40px; max-width:160px; background:#ffffff;"
-                                min="1"
-                                value="1"
-                            >
-                        </div>
-                        <div style="font-size:0.73rem; color:#9a3412; margin-top:8px;">
-                            Ao salvar, o sistema devolve o colaborador ao CC de origem, registra na ficha do CC e aplica a conduta selecionada abaixo.
-                        </div>
+                    <div id="ro-box-cancelamento-parcial" style="display:none; margin-top:12px; padding:12px 14px; border-radius:12px; background:#eff6ff; border:1.5px solid #93c5fd;">
+                        <strong style="display:block; font-size:0.78rem; color:#1e3a8a; margin-bottom:8px;">
+                            Selecione os empréstimos ativos para cancelar *
+                        </strong>
+                        <div id="ro-lista-emprestimos-ativos" style="display:flex; flex-direction:column; gap:6px;"></div>
                     </div>
                 </div>
 
                 <div id="ro-bloco-condutas-wrap" style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:14px; padding:14px 16px;">
                     <div style="font-size:0.84rem; font-weight:800; color:#0f172a; margin-bottom:10px;">
-                        Condutas *
+                        Etapa 4 • Condutas *
                     </div>
                     <div id="ro-lista-condutas-dinamica" style="display:flex; flex-direction:column; gap:8px;"></div>
                 </div>
             </div>
 
-            <div class="modal-actions" style="justify-content:space-between; margin-top:4px;">
-                <button type="button" class="btn btn-secondary" style="min-height:40px;" onclick="fecharModalRegistroOcorrenciaMapa()">Cancelar</button>
-                <button type="submit" id="btn-salvar-ro-mapa" class="btn btn-success" style="min-height:40px;">Salvar Ocorrência</button>
+            <div class="modal-actions mapa-modal-footer-actions">
+                <button type="button" class="btn btn-secondary mapa-touch-btn" onclick="fecharModalRegistroOcorrenciaMapa()">Cancelar</button>
+                <button type="submit" id="btn-salvar-ro-mapa" class="btn btn-success mapa-touch-btn">Salvar Ocorrência</button>
             </div>
         </form>
     </div>
@@ -469,6 +482,17 @@
         if (cod === "6H_MANHA") return "6h Manhã";
         if (cod === "6H_TARDE") return "6h Tarde";
         return "12h";
+    }
+
+    function _labelCategoriaProfMapa(cat) {
+        return String(cat || "TEC_AUX").toUpperCase() === "ENFERMEIRO"
+            ? "Enfermeiro(a)"
+            : "Téc./Aux. Enfermagem";
+    }
+
+    function _limparObsGestorDuplicada(obsRaw) {
+        const partes = String(obsRaw || "").split("|").map(s => s.trim()).filter(Boolean);
+        return partes.filter(p => !p.startsWith("Enfermeiro(a):")).join(" | ");
     }
 
     function _renderResumoJornadaCurto(u) {
@@ -509,6 +533,157 @@
         return "";
     }
 
+    function _registrarEstadoModalMobile(modalId) {
+        if (window.innerWidth <= 640 && window.history && typeof window.history.pushState === "function") {
+            window.history.pushState({ mapaModal: modalId }, "");
+        }
+    }
+
+    function _fecharModaisMapaAbertos() {
+        const ids = [
+            "modal-registro-ocorrencia-mapa",
+            "modal-remanejamento-integrada",
+            "modal-mapear-equipe",
+            "modal-detalhe-unidade-mapa",
+        ];
+        for (const id of ids) {
+            const el = document.getElementById(id);
+            if (el && el.style.display === "flex") {
+                el.style.display = "none";
+                return true;
+            }
+        }
+        return false;
+    }
+
+    window.addEventListener("popstate", () => {
+        _fecharModaisMapaAbertos();
+    });
+
+    document.addEventListener("keydown", (e) => {
+        if (e.key === "Escape") {
+            const menu = document.getElementById("menu-compartilhar-unidade");
+            if (menu && menu.style.display === "block") {
+                menu.style.display = "none";
+                document.getElementById("btn-compartilhar-unidade")?.setAttribute("aria-expanded", "false");
+                return;
+            }
+            _fecharModaisMapaAbertos();
+        }
+    });
+
+    function toggleMenuCompartilharUnidade(e) {
+        if (e) e.stopPropagation();
+        const menu = document.getElementById("menu-compartilhar-unidade");
+        const btn = document.getElementById("btn-compartilhar-unidade");
+        if (!menu) return;
+        const abrindo = menu.style.display !== "block";
+        menu.style.display = abrindo ? "block" : "none";
+        if (btn) btn.setAttribute("aria-expanded", abrindo ? "true" : "false");
+    }
+
+    document.addEventListener("click", () => {
+        const menu = document.getElementById("menu-compartilhar-unidade");
+        const btn = document.getElementById("btn-compartilhar-unidade");
+        if (menu) menu.style.display = "none";
+        if (btn) btn.setAttribute("aria-expanded", "false");
+    });
+
+    function _montarTextoResumoUnidade(u) {
+        const cj = u.composicao_jornada || {};
+        const ef = cj.efetivo || {};
+        return [
+            `Unidade: ${u.nome_unidade} (${mapaAssistencialData.data_br} • ${mapaAssistencialData.turno})`,
+            `Internados: ${u.pacientes_internados ?? 0} | Ocupação: ${u.taxa_ocupacao ?? 0}%`,
+            `Equipe Prog. → Efetiva: ${u.qtd_programados ?? 0} → ${u.qtd_efetivos ?? 0}`,
+            `Por Jornada (Efetivo): 12h=${ef["12H"] ?? 0} | 6hM=${ef["6H_MANHA"] ?? 0} | 6hT=${ef["6H_TARDE"] ?? 0}`,
+            `Ausências: -${u.qtd_ausencias ?? 0} | Emprestados: -${u.qtd_emprestados ?? 0} | Recebidos: +${u.qtd_recebidos ?? 0}`,
+            `Pac/Colab: ${u.pacientes_por_colaborador ?? 0} | Leitos/Colab: ${u.leitos_por_colaborador ?? 0}`,
+        ].join("\n");
+    }
+
+    async function compartilharUnidadeVia(canal) {
+        const menu = document.getElementById("menu-compartilhar-unidade");
+        if (menu) menu.style.display = "none";
+        document.getElementById("btn-compartilhar-unidade")?.setAttribute("aria-expanded", "false");
+        if (!unidadeModalAtual || !mapaAssistencialData) return;
+
+        const u = unidadeModalAtual;
+        const resumo = _montarTextoResumoUnidade(u);
+
+        if (canal === "EMAIL") {
+            const assunto = encodeURIComponent(`Mapa Assistencial - ${u.nome_unidade} (${mapaAssistencialData.data_br})`);
+            window.location.href = `mailto:?subject=${assunto}&body=${encodeURIComponent(resumo)}`;
+            return;
+        }
+
+        if (canal === "EXCEL") {
+            const cj = u.composicao_jornada || {};
+            const linhas = [
+                ["Unidade", "Data", "Turno", "Internados", "Ocupacao%", "Prog_Total", "Ausencias", "Emprestados", "Recebidos", "Efetivo_Total", "Efetivo_12h", "Efetivo_6hM", "Efetivo_6hT"],
+                [
+                    u.nome_unidade,
+                    mapaAssistencialData.data_br,
+                    mapaAssistencialData.turno,
+                    u.pacientes_internados ?? 0,
+                    u.taxa_ocupacao ?? 0,
+                    u.qtd_programados ?? 0,
+                    u.qtd_ausencias ?? 0,
+                    u.qtd_emprestados ?? 0,
+                    u.qtd_recebidos ?? 0,
+                    u.qtd_efetivos ?? 0,
+                    cj.efetivo?.["12H"] ?? 0,
+                    cj.efetivo?.["6H_MANHA"] ?? 0,
+                    cj.efetivo?.["6H_TARDE"] ?? 0,
+                ],
+            ];
+            const csv = "\uFEFF" + linhas.map(l => l.map(v => `"${String(v).replace(/"/g, '""')}"`).join(";")).join("\n");
+            const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement("a");
+            a.href = url;
+            a.download = `mapa_${u.nome_unidade.replace(/[^a-zA-Z0-9]+/g, "_")}_${mapaAssistencialData.data_iso}.csv`;
+            a.click();
+            URL.revokeObjectURL(url);
+            mostrarToast("Planilha exportada com sucesso!");
+            return;
+        }
+
+        if (canal === "MURAL") {
+            try {
+                const res = await fetch("/api/mural/mensagens", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({
+                        tipo: "AVISO_PERFIL",
+                        titulo: `Situação • ${u.nome_unidade} (${mapaAssistencialData.data_br})`,
+                        conteudo: resumo,
+                        unidade_destino: u.nome_unidade,
+                        data_referencia: mapaAssistencialData.data_iso,
+                        turno: mapaAssistencialData.turno,
+                    }),
+                });
+                const d = await res.json();
+                mostrarToast(d.mensagem || "Publicado no Mural!", !d.sucesso);
+            } catch (_) {
+                mostrarToast("Erro ao publicar no Mural.", true);
+            }
+            return;
+        }
+
+        if (canal === "CHAT") {
+            try {
+                await navigator.clipboard.writeText(resumo);
+            } catch (_) {}
+            if (typeof toggleChatboxWidget === "function") {
+                toggleChatboxWidget(true);
+                mostrarToast("Resumo copiado! Escolha o contato e cole no Chat.");
+            } else {
+                mostrarToast("Resumo copiado para a área de transferência!");
+            }
+        }
+    }
+
     async function abrirModalMapearEquipe() {
         const modal = document.getElementById("modal-mapear-equipe");
         const tbody = document.getElementById("tbody-mapear-equipe");
@@ -517,7 +692,10 @@
         if (tbody) {
             tbody.innerHTML = '<tr><td colspan="5"><div class="skeleton-line" style="width:100%; height:18px; margin:6px 0;"></div><div class="skeleton-line" style="width:86%; height:18px; margin:6px 0;"></div></td></tr>';
         }
-        if (modal) modal.style.display = "flex";
+        if (modal) {
+            modal.style.display = "flex";
+            _registrarEstadoModalMobile("modal-mapear-equipe");
+        }
 
         const dataIso = document.getElementById("mapa-filtro-data")?.value || mapaAssistencialData?.data_iso || "";
         const turno = document.getElementById("mapa-filtro-turno")?.value || mapaAssistencialData?.turno || "";
@@ -572,7 +750,10 @@
                 <td>12h: <strong>${Number(item.qtd_aux_12h || 0)}</strong> • 6hM: <strong>${Number(item.qtd_aux_6h_manha || 0)}</strong> • 6hT: <strong>${Number(item.qtd_aux_6h_tarde || 0)}</strong></td>
                 <td>
                     <strong>${Number(item.qtd_programados || 0)} → ${Number(item.qtd_efetivos || 0)} colab.</strong>
-                    <span style="display:block; font-size:0.72rem; color:#64748b;">Emp: -${Number(item.qtd_emprestados || 0)} • Rec: +${Number(item.qtd_recebidos || 0)}</span>
+                    <span style="display:block; font-size:0.72rem; color:#64748b;">
+                        <span style="color:#1d4ed8; font-weight:700;">Emp: -${Number(item.qtd_emprestados || 0)}</span> •
+                        <span style="color:#047857; font-weight:700;">Rec: +${Number(item.qtd_recebidos || 0)}</span>
+                    </span>
                 </td>
             </tr>
         `).join("");
@@ -1176,7 +1357,7 @@
                             const leitosColTxt = u.programado ? `${il.valorFmt}` : "--";
 
                             return `
-                                <div class="unidade-room-card risco-${il.codigo}" onclick="abrirDetalheUnidadeMapa('${unidadeAttr}')">
+                                <div class="unidade-room-card risco-${il.codigo}" tabindex="0" role="button" onclick="abrirDetalheUnidadeMapa('${unidadeAttr}')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();abrirDetalheUnidadeMapa('${unidadeAttr}');}">
                                     <div class="room-top-line">
                                         <div class="room-name">${_escaparHtmlMapa(u.nome_unidade)}</div>
                                         <span class="room-badge ${il.badgeCls}">${_escaparHtmlMapa(badgeGestor)}</span>
@@ -1226,7 +1407,7 @@
                         const ratioTxt = u.programado ? `${u.pacientes_por_colaborador}` : "--";
 
                         return `
-                            <div class="unidade-room-card risco-${indicadorAtivo.codigo}" onclick="abrirDetalheUnidadeMapa('${unidadeAttr}')">
+                            <div class="unidade-room-card risco-${indicadorAtivo.codigo}" tabindex="0" role="button" onclick="abrirDetalheUnidadeMapa('${unidadeAttr}')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();abrirDetalheUnidadeMapa('${unidadeAttr}');}">
                                 <div class="room-top-line">
                                     <div class="room-name">${_escaparHtmlMapa(u.nome_unidade)}</div>
                                     <span class="room-badge ${indicadorAtivo.badgeCls}">${_escaparHtmlMapa(badgeTxt)}</span>
@@ -1314,6 +1495,7 @@
         const ca = u.conduta_assistencial;
         const listaOcorr = Array.isArray(u.ocorrencias_dia) ? u.ocorrencias_dia : [];
         const enfNome = _extrairEnfermeirosDaObservacaoMapa(u.observacao);
+        const obsLimpa = _limparObsGestorDuplicada(u.observacao);
 
         document.getElementById("mu-titulo").innerText = u.nome_unidade;
         document.getElementById("mu-subtitulo").innerText =
@@ -1328,48 +1510,33 @@
         let blocoJornadaHtml = "";
         if (u.programado && u.composicao_jornada) {
             const cj = u.composicao_jornada;
+            const _linhaJornada = (label, chave) => `
+                <tr>
+                    <td><strong>${label}</strong></td>
+                    <td style="text-align:center;">${cj.programado[chave]}</td>
+                    <td style="text-align:center; color:#b91c1c; font-weight:800;">-${cj.ausencias[chave]}</td>
+                    <td style="text-align:center; color:#1d4ed8; font-weight:800;">-${cj.emprestados[chave]}</td>
+                    <td style="text-align:center; color:#047857; font-weight:800;">+${cj.recebidos[chave]}</td>
+                    <td style="text-align:center;"><strong>${cj.efetivo[chave]}</strong></td>
+                </tr>
+            `;
+
             const linhasJornada = isNoturno
-                ? `<tr>
-                       <td><strong>Plantão 12h</strong></td>
-                       <td style="text-align:center;">${cj.programado["12H"]}</td>
-                       <td style="text-align:center;">-${cj.ausencias["12H"]}</td>
-                       <td style="text-align:center;">-${cj.emprestados["12H"]}</td>
-                       <td style="text-align:center;">+${cj.recebidos["12H"]}</td>
-                       <td style="text-align:center;"><strong>${cj.efetivo["12H"]}</strong></td>
-                   </tr>`
-                : `<tr>
-                       <td><strong>Plantão 12h</strong></td>
-                       <td style="text-align:center;">${cj.programado["12H"]}</td>
-                       <td style="text-align:center;">-${cj.ausencias["12H"]}</td>
-                       <td style="text-align:center;">-${cj.emprestados["12H"]}</td>
-                       <td style="text-align:center;">+${cj.recebidos["12H"]}</td>
-                       <td style="text-align:center;"><strong>${cj.efetivo["12H"]}</strong></td>
-                   </tr>
-                   <tr>
-                       <td><strong>6h Manhã</strong></td>
-                       <td style="text-align:center;">${cj.programado["6H_MANHA"]}</td>
-                       <td style="text-align:center;">-${cj.ausencias["6H_MANHA"]}</td>
-                       <td style="text-align:center;">-${cj.emprestados["6H_MANHA"]}</td>
-                       <td style="text-align:center;">+${cj.recebidos["6H_MANHA"]}</td>
-                       <td style="text-align:center;"><strong>${cj.efetivo["6H_MANHA"]}</strong></td>
-                   </tr>
-                   <tr>
-                       <td><strong>6h Tarde</strong></td>
-                       <td style="text-align:center;">${cj.programado["6H_TARDE"]}</td>
-                       <td style="text-align:center;">-${cj.ausencias["6H_TARDE"]}</td>
-                       <td style="text-align:center;">-${cj.emprestados["6H_TARDE"]}</td>
-                       <td style="text-align:center;">+${cj.recebidos["6H_TARDE"]}</td>
-                       <td style="text-align:center;"><strong>${cj.efetivo["6H_TARDE"]}</strong></td>
-                   </tr>`;
+                ? _linhaJornada("Plantão 12h", "12H")
+                : (
+                    _linhaJornada("Plantão 12h", "12H") +
+                    _linhaJornada("6h Manhã", "6H_MANHA") +
+                    _linhaJornada("6h Tarde", "6H_TARDE")
+                );
 
             const dispHtml = isNoturno
                 ? ""
-                : `<div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:8px;">
-                       <div style="background:#ffffff; border:1px solid #cbd5e1; border-radius:8px; padding:7px 10px; font-size:0.78rem; display:flex; justify-content:space-between;">
+                : `<div class="mapa-disp-grid">
+                       <div class="mapa-disp-card">
                            <span style="color:#475569;">Disponíveis Manhã (12h+6hM)</span>
                            <strong style="color:#0f172a;">${cj.disponibilidade_periodo.manha}</strong>
                        </div>
-                       <div style="background:#ffffff; border:1px solid #cbd5e1; border-radius:8px; padding:7px 10px; font-size:0.78rem; display:flex; justify-content:space-between;">
+                       <div class="mapa-disp-card">
                            <span style="color:#475569;">Disponíveis Tarde (12h+6hT)</span>
                            <strong style="color:#0f172a;">${cj.disponibilidade_periodo.tarde}</strong>
                        </div>
@@ -1377,8 +1544,15 @@
 
             blocoJornadaHtml = `
                 <div style="margin-bottom:14px; background:#f8fafc; border:1px solid #dbe4f0; border-radius:12px; padding:11px 13px;">
-                    <div style="font-size:0.72rem; font-weight:800; color:#475569; text-transform:uppercase; letter-spacing:0.04em; margin-bottom:8px;">
-                        Composição da Equipe por Jornada
+                    <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:6px; margin-bottom:8px;">
+                        <div style="font-size:0.72rem; font-weight:800; color:#475569; text-transform:uppercase; letter-spacing:0.04em;">
+                            Composição da Equipe por Jornada
+                        </div>
+                        <div class="mapa-legenda-cores">
+                            <span style="color:#b91c1c;">● Ausência</span>
+                            <span style="color:#1d4ed8;">● Empréstimo</span>
+                            <span style="color:#047857;">● Recebimento</span>
+                        </div>
                     </div>
                     <div style="overflow-x:auto;">
                         <table style="width:100%; border-collapse:collapse; font-size:0.78rem;">
@@ -1386,9 +1560,9 @@
                                 <tr style="color:#64748b; border-bottom:1px solid #cbd5e1;">
                                     <th style="text-align:left; padding:4px 6px;">Jornada</th>
                                     <th style="text-align:center; padding:4px 6px;">Prog.</th>
-                                    <th style="text-align:center; padding:4px 6px;">Ausên.</th>
-                                    <th style="text-align:center; padding:4px 6px;">Empr.</th>
-                                    <th style="text-align:center; padding:4px 6px;">Receb.</th>
+                                    <th style="text-align:center; padding:4px 6px; color:#b91c1c;">Ausên.</th>
+                                    <th style="text-align:center; padding:4px 6px; color:#1d4ed8;">Empr.</th>
+                                    <th style="text-align:center; padding:4px 6px; color:#047857;">Receb.</th>
                                     <th style="text-align:center; padding:4px 6px;">Efetivo</th>
                                 </tr>
                             </thead>
@@ -1409,7 +1583,7 @@
                 <div style="font-size:0.72rem; font-weight:800; color:#475569; text-transform:uppercase; letter-spacing:0.04em; margin-bottom:8px;">
                     Movimentação Censo MV • Alta Médica &amp; Regulação NIR
                 </div>
-                <div style="display:grid; grid-template-columns: repeat(3, 1fr); gap:8px;">
+                <div class="mapa-nir-grid">
                     <div style="background:#ffffff; border:1px solid #cbd5e1; border-radius:10px; padding:8px 10px;">
                         <div style="font-size:0.68rem; font-weight:700; color:#64748b; text-transform:uppercase;">Qtd. Altas (Médica)</div>
                         <div style="font-size:1.1rem; font-weight:800; color:#059669; margin-top:2px;">${qtdAltas}</div>
@@ -1427,12 +1601,24 @@
         `;
 
         const remsHtml = (u.remanejamentos && u.remanejamentos.length)
-            ? u.remanejamentos.map(r => `
-                <div style="display:flex; justify-content:space-between; align-items:center; padding:7px 10px; border-radius:8px; background:#f8fafc; border:1px solid #e2e8f0; font-size:0.8rem;">
-                    <span><strong>${r.tipo === "EMPRESTIMO" ? "Emprestou para" : "Recebeu de"}:</strong> ${_escaparHtmlMapa(r.unidade_contraparte)} <span style="color:#64748b;">(${_escaparHtmlMapa(_labelJornadaMapa(r.jornada))})</span></span>
-                    <span class="status-pill ${r.tipo === "EMPRESTIMO" ? "pill-pendente" : "pill-analisada"}">${r.quantidade} colab.</span>
-                </div>
-            `).join("")
+            ? u.remanejamentos.map(r => {
+                const isEmp = r.tipo === "EMPRESTIMO";
+                const isCanc = String(r.status || "ATIVO").toUpperCase() === "CANCELADO";
+                const corBorda = isCanc ? "#cbd5e1" : (isEmp ? "#93c5fd" : "#86efac");
+                const corBg = isCanc ? "#f1f5f9" : (isEmp ? "#eff6ff" : "#f0fdf4");
+                const corTxt = isCanc ? "#64748b" : (isEmp ? "#1d4ed8" : "#047857");
+                return `
+                    <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; padding:8px 10px; border-radius:8px; background:${corBg}; border:1px solid ${corBorda}; font-size:0.8rem; ${isCanc ? "text-decoration:line-through; opacity:0.75;" : ""}">
+                        <span>
+                            <strong style="color:${corTxt};">${isEmp ? "Emprestou para" : "Recebeu de"}:</strong>
+                            ${_escaparHtmlMapa(r.unidade_contraparte)}
+                            <span style="color:#475569;">(${_escaparHtmlMapa(_labelCategoriaProfMapa(r.categoria_profissional))} • ${_escaparHtmlMapa(_labelJornadaMapa(r.jornada))})</span>
+                            ${isCanc ? '<strong style="color:#b91c1c; text-decoration:none; margin-left:6px;">[CANCELADO]</strong>' : ""}
+                        </span>
+                        <span class="status-pill" style="background:${corBg}; color:${corTxt}; border:1px solid ${corBorda};">${r.quantidade} colab.</span>
+                    </div>
+                `;
+            }).join("")
             : '<div style="font-size:0.8rem; color:#64748b;">Sem remanejamentos registrados neste turno.</div>';
 
         const listaRegistrosHtml = listaOcorr.length
@@ -1445,12 +1631,16 @@
                        const corBg = isAssist ? "#f0fdf4" : "#eff6ff";
                        const corBorda = isAssist ? "#86efac" : "#93c5fd";
                        const corTitulo = isAssist ? "#065f46" : "#1d4ed8";
+                       const ocorrTxt = (item.ocorrencias_lista && item.ocorrencias_lista.length)
+                           ? item.ocorrencias_lista.join(" + ")
+                           : (isAssist ? "Ocorrência Assistencial" : "—");
                        return `
-                           <div style="padding:11px 14px; border-radius:12px; background:${corBg}; border:1.5px solid ${corBorda}; font-size:0.82rem; color:#0f172a; line-height:1.45;">
-                               <div style="font-size:0.7rem; font-weight:800; text-transform:uppercase; color:${corTitulo}; margin-bottom:3px;">
-                                   ${_escaparHtmlMapa(isAssist ? "Ocorrência Assistencial" : "Conduta Aplicada • Administrativa")} • ${_escaparHtmlMapa(_labelJornadaMapa(item.jornada))}
+                           <div style="padding:11px 14px; border-radius:12px; background:${corBg}; border:1.5px solid ${corBorda}; font-size:0.82rem; color:#0f172a; line-height:1.5;">
+                               <div style="font-size:0.7rem; font-weight:800; text-transform:uppercase; color:${corTitulo}; margin-bottom:4px;">
+                                   ${_escaparHtmlMapa(isAssist ? "Ocorrência Assistencial" : "Ocorrência Administrativa")} • ${_escaparHtmlMapa(_labelCategoriaProfMapa(item.categoria_profissional))} • ${_escaparHtmlMapa(_labelJornadaMapa(item.jornada))}
                                </div>
-                               <div>${_escaparHtmlMapa(item.resumo_completo || "")}</div>
+                               <div><strong>Ocorrência:</strong> ${_escaparHtmlMapa(ocorrTxt)}</div>
+                               <div><strong>${isAssist ? "Relato" : "Conduta"}:</strong> ${_escaparHtmlMapa(item.resumo_completo || "")}</div>
                                <div style="font-size:0.72rem; color:#475569; margin-top:4px;">Por ${_escaparHtmlMapa(item.registrado_por || "")} em ${_escaparHtmlMapa(item.atualizado_em || "")}</div>
                            </div>
                        `;
@@ -1519,13 +1709,14 @@
                     <div style="display:flex; flex-direction:column; gap:6px;">${remsHtml}</div>
                 </div>
 
-                ${u.observacao ? `<div style="background:#f8fafc; border:1px solid #cbd5e1; border-radius:10px; padding:10px 12px; font-size:0.82rem; color:#334155;"><strong>Observação do Gestor:</strong> ${_escaparHtmlMapa(u.observacao)}</div>` : ""}
+                ${obsLimpa ? `<div style="background:#f8fafc; border:1px solid #cbd5e1; border-radius:10px; padding:10px 12px; font-size:0.82rem; color:#334155;"><strong>Observação do Gestor:</strong> ${_escaparHtmlMapa(obsLimpa)}</div>` : ""}
 
                 ${listaRegistrosHtml}
             `;
         }
 
         document.getElementById("modal-detalhe-unidade-mapa").style.display = "flex";
+        _registrarEstadoModalMobile("modal-detalhe-unidade-mapa");
     }
 
     function fecharModalUnidadeMapa() {
@@ -1551,6 +1742,7 @@
 
         aoMudarTipoRemanejamentoIntegrada();
         document.getElementById("modal-remanejamento-integrada").style.display = "flex";
+        _registrarEstadoModalMobile("modal-remanejamento-integrada");
     }
 
     function fecharModalRemanejamentoIntegrada() {
@@ -1598,10 +1790,12 @@
 
         if (!contraparte) {
             mostrarToast("Selecione a unidade contraparte.", true);
+            document.getElementById("rem-int-contraparte")?.focus();
             return;
         }
         if (qtd < 1 || qtd > 15) {
             mostrarToast("Informe uma quantidade entre 1 e 15 colaboradores.", true);
+            document.getElementById("rem-int-qtd")?.focus();
             return;
         }
 
@@ -1609,6 +1803,7 @@
         if (justSel === "Outro") {
             if (justOutro.length < 5) {
                 mostrarToast("Descreva o motivo com pelo menos 5 caracteres.", true);
+                document.getElementById("rem-int-justificativa-outro")?.focus();
                 return;
             }
             justificativaFinal = `Outro: ${justOutro}`;
@@ -1657,51 +1852,33 @@
         if (blAdm) blAdm.style.display = (cat === "ADMINISTRATIVA") ? "flex" : "none";
     }
 
-    function _totalRemanejamentosUnidadeAtual() {
-        const rems = unidadeModalAtual?.remanejamentos || [];
-        return rems.reduce((acc, r) => acc + Math.max(0, Number(r.quantidade || 0)), 0);
-    }
-
-    function aoMudarModoCancelamentoRO() {
-        const modo = document.querySelector('input[name="ro_modo_cancelamento_emp"]:checked')?.value || "TOTAL";
-        const wrapQtd = document.getElementById("ro-wrap-qtd-cancelar-emp");
-        if (wrapQtd) {
-            wrapQtd.style.display = (modo === "PARCIAL") ? "block" : "none";
-        }
-    }
-
     function aoMudarCancelamentoEmprestimoRO() {
         const chkCanc = Boolean(document.getElementById("ro-chk-cancelamento")?.checked);
         const boxCanc = document.getElementById("ro-box-cancelamento-parcial");
-        const wrapCond = document.getElementById("ro-bloco-condutas-wrap");
-
-        const totalAtivo = _totalRemanejamentosUnidadeAtual();
-        const lblDisp = document.getElementById("ro-lbl-total-emp-disponivel");
-        const inpQtd = document.getElementById("ro-qtd-cancelar-emp");
-        const radioTodosLbl = document.querySelector('input[name="ro_modo_cancelamento_emp"][value="TOTAL"]')?.nextElementSibling;
-
-        if (lblDisp) {
-            lblDisp.innerText = totalAtivo > 0
-                ? `${totalAtivo} ativo(s) neste turno`
-                : "Nenhuma movimentação ativa neste turno";
-        }
-        if (radioTodosLbl) {
-            radioTodosLbl.innerText = `Cancelar todos (${totalAtivo})`;
-        }
-        if (inpQtd) {
-            const maxQtd = Math.max(1, totalAtivo || 1);
-            inpQtd.max = String(maxQtd);
-            if (parseInt(inpQtd.value || "1", 10) > maxQtd) {
-                inpQtd.value = "1";
-            }
-        }
-
+        const listaEl = document.getElementById("ro-lista-emprestimos-ativos");
         if (boxCanc) boxCanc.style.display = chkCanc ? "block" : "none";
-        if (wrapCond) {
-            wrapCond.style.borderColor = chkCanc ? "#f59e0b" : "#e2e8f0";
-            wrapCond.style.background = chkCanc ? "#fffbeb" : "#f8fafc";
+        if (!chkCanc || !listaEl) return;
+
+        const ativos = (unidadeModalAtual?.remanejamentos || []).filter(r => (r.status || "ATIVO").toUpperCase() === "ATIVO");
+        if (!ativos.length) {
+            listaEl.innerHTML = '<div style="font-size:0.76rem; color:#475569;">Nenhum empréstimo ativo neste turno.</div>';
+            return;
         }
-        aoMudarModoCancelamentoRO();
+        listaEl.innerHTML = ativos.map(r => {
+            const isEmp = r.tipo === "EMPRESTIMO";
+            return `
+                <label class="ro-check-card" style="min-height:44px; padding:8px 10px; border-color:${isEmp ? "#93c5fd" : "#86efac"};">
+                    <input type="checkbox" name="ro_rems_cancelar" value="${r.id}">
+                    <span style="font-size:0.78rem; line-height:1.35;">
+                        <strong style="color:${isEmp ? "#1d4ed8" : "#047857"};">${isEmp ? "Empréstimo" : "Recebimento"}</strong>
+                        • ${_escaparHtmlMapa(r.unidade_contraparte)}
+                        • ${_escaparHtmlMapa(_labelCategoriaProfMapa(r.categoria_profissional))}
+                        • ${_escaparHtmlMapa(_labelJornadaMapa(r.jornada))}
+                        • Qtd: <strong>${r.quantidade}</strong>
+                    </span>
+                </label>
+            `;
+        }).join("");
     }
 
     async function abrirModalRegistroOcorrenciaMapa() {
@@ -1725,6 +1902,7 @@
         aoMudarCategoriaOcorrenciaMapa();
         aoMudarCancelamentoEmprestimoRO();
         document.getElementById("modal-registro-ocorrencia-mapa").style.display = "flex";
+        _registrarEstadoModalMobile("modal-registro-ocorrencia-mapa");
     }
 
     function fecharModalRegistroOcorrenciaMapa() {
@@ -1761,27 +1939,28 @@
 
             if (item.tipo_complemento === "SETORES_ORIGEM") {
                 extraHtml += `
-                    <div id="ro-box-setores-origem" style="display:none; margin:4px 0 4px 22px; padding:12px; border-radius:11px; background:#eff6ff; border:1.5px solid #93c5fd;">
+                    <div id="ro-box-setores-origem" style="display:none; margin:4px 0 4px 14px; padding:12px; border-radius:11px; background:#eff6ff; border:1.5px solid #93c5fd;">
                         <label style="display:block; font-size:0.78rem; font-weight:800; color:#1e3a8a; margin-bottom:4px;">
                             Selecione o(s) setor(es) de origem *
                         </label>
                         <input
-                            type="text"
+                            type="search"
                             id="ro-filtro-setor-origem"
-                            class="input-control"
-                            style="padding:6px 10px; font-size:0.79rem; margin-bottom:8px;"
+                            class="input-control mapa-touch-input"
+                            style="padding:6px 10px; margin-bottom:8px;"
                             placeholder="Filtrar setor de origem..."
+                            autocomplete="off"
                             oninput="filtrarListaSetoresOrigemRO()"
                         >
-                        <div id="ro-lista-setores-origem" style="max-height:150px; overflow-y:auto; display:flex; flex-direction:column; gap:5px; background:#ffffff; border:1px solid #cbd5e1; border-radius:9px; padding:8px;"></div>
+                        <div id="ro-lista-setores-origem" style="max-height:170px; overflow-y:auto; display:flex; flex-direction:column; gap:5px; background:#ffffff; border:1px solid #cbd5e1; border-radius:9px; padding:8px;"></div>
                     </div>
                 `;
             } else if (item.tipo_complemento === "TEXTO_LIVRE") {
                 extraHtml += `
-                    <div id="ro-box-outros" style="display:none; margin:4px 0 0 22px;">
+                    <div id="ro-box-outros" style="display:none; margin:4px 0 0 14px;">
                         <textarea
                             id="ro-txt-outros"
-                            class="textarea-control"
+                            class="textarea-control mapa-touch-input"
                             style="min-height:74px;"
                             placeholder="Descreva a conduta aplicada..."
                         >${_escaparHtmlMapa(textoOutrosPrevio)}</textarea>
@@ -1812,7 +1991,7 @@
 
         const setSel = new Set(selecionados);
         container.innerHTML = nomesTodos.map(nome => `
-            <label class="ro-setor-item" data-texto="${_escaparHtmlMapa(nome.toLowerCase())}" style="display:flex; align-items:center; gap:8px; padding:5px 7px; border-radius:7px; font-size:0.79rem; font-weight:600; color:#1e293b; cursor:pointer;">
+            <label class="ro-setor-item" data-texto="${_escaparHtmlMapa(nome.toLowerCase())}" style="display:flex; align-items:center; gap:8px; min-height:38px; padding:6px 8px; border-radius:7px; font-size:0.8rem; font-weight:600; color:#1e293b; cursor:pointer;">
                 <input type="checkbox" name="ro_setores_origem" value="${_escaparHtmlMapa(nome)}" ${setSel.has(nome) ? "checked" : ""}>
                 <span>${_escaparHtmlMapa(nome)}</span>
             </label>
@@ -1842,7 +2021,8 @@
 
         const categoria = document.querySelector('input[name="ro_categoria_tipo"]:checked')?.value || "";
         if (!categoria) {
-            mostrarToast("Selecione Ocorrência Assistencial ou Ocorrência Administrativa.", true);
+            mostrarToast("Selecione a Natureza da ocorrência (Assistencial ou Administrativa).", true);
+            document.getElementById("ro-cat-administrativa")?.scrollIntoView({ behavior: "smooth", block: "center" });
             return;
         }
 
@@ -1851,6 +2031,7 @@
             data_programacao: mapaAssistencialData.data_iso,
             turno: mapaAssistencialData.turno,
             categoria_ocorrencia: categoria,
+            categoria_profissional: document.getElementById("ro-categoria-profissional")?.value || "TEC_AUX",
             jornada: document.getElementById("ro-jornada")?.value || "12H",
         };
 
@@ -1858,22 +2039,27 @@
             const relato = (document.getElementById("ro-relato-assistencial")?.value || "").trim();
             if (relato.length < 3) {
                 mostrarToast("Descreva a ocorrência assistencial antes de salvar.", true);
+                document.getElementById("ro-relato-assistencial")?.focus();
                 return;
             }
             payload.relato_assistencial = relato;
         } else {
             const ocorrAusencia = document.getElementById("ro-chk-ausencia").checked;
             const ocorrCancelamento = document.getElementById("ro-chk-cancelamento").checked;
+            const ocorrCancHePre = Boolean(document.getElementById("ro-chk-cancel-he-pre")?.checked);
+            const ocorrAutorizadoRh = Boolean(document.getElementById("ro-chk-autorizado-rh")?.checked);
             const radioMarcado = document.querySelector('input[name="ro_conduta"]:checked');
             const condutaTipo = radioMarcado?.value || "";
             const tipoComp = radioMarcado?.getAttribute("data-complemento") || "NENHUM";
 
-            if (!ocorrAusencia && !ocorrCancelamento) {
-                mostrarToast("Marque pelo menos uma ocorrência (Ausência ou Cancelamento de empréstimo).", true);
+            if (!ocorrAusencia && !ocorrCancelamento && !ocorrCancHePre && !ocorrAutorizadoRh) {
+                mostrarToast("Marque pelo menos uma ocorrência.", true);
+                document.getElementById("ro-chk-ausencia")?.scrollIntoView({ behavior: "smooth", block: "center" });
                 return;
             }
             if (!condutaTipo) {
                 mostrarToast("Selecione uma conduta antes de salvar.", true);
+                document.getElementById("ro-bloco-condutas-wrap")?.scrollIntoView({ behavior: "smooth", block: "center" });
                 return;
             }
 
@@ -1883,25 +2069,28 @@
 
             if (tipoComp === "SETORES_ORIGEM" && !setoresOrigem.length) {
                 mostrarToast("Selecione pelo menos um setor de origem.", true);
+                document.getElementById("ro-box-setores-origem")?.scrollIntoView({ behavior: "smooth", block: "center" });
                 return;
             }
             if (tipoComp === "TEXTO_LIVRE" && outrosTexto.length < 3) {
                 mostrarToast("Descreva a conduta aplicada no campo aberto.", true);
+                document.getElementById("ro-txt-outros")?.focus();
                 return;
             }
 
-            const modoCancel = document.querySelector('input[name="ro_modo_cancelamento_emp"]:checked')?.value || "TOTAL";
-            const qtdCancelar = parseInt(document.getElementById("ro-qtd-cancelar-emp")?.value || "1", 10);
+            const remIdsCancelar = Array.from(document.querySelectorAll('input[name="ro_rems_cancelar"]:checked'))
+                .map(el => Number(el.value));
 
             payload = {
                 ...payload,
                 ocorrencia_ausencia: ocorrAusencia,
                 ocorrencia_cancelamento_emprestimo: ocorrCancelamento,
+                ocorrencia_cancelamento_he_pre: ocorrCancHePre,
+                ocorrencia_autorizado_rh: ocorrAutorizadoRh,
+                remanejamentos_ids_cancelar: remIdsCancelar,
                 conduta_tipo: condutaTipo,
                 setores_origem: setoresOrigem,
                 outros_texto: outrosTexto,
-                modo_cancelamento_emprestimo: modoCancel,
-                qtd_cancelamento_emprestimo: qtdCancelar,
                 qtd_remanejamento_setores: 1,
             };
         }

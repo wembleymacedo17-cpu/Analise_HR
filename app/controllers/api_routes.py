@@ -3830,10 +3830,13 @@ def _montar_payload_mapa_assistencial(db, data_str: str, turno_raw: str) -> dict
             oc.id,
             oc.nome_unidade,
             COALESCE(oc.categoria_ocorrencia, 'ADMINISTRATIVA') AS categoria_ocorrencia,
+            COALESCE(oc.categoria_profissional, 'TEC_AUX') AS categoria_profissional,
             COALESCE(oc.jornada, '12H') AS jornada,
             oc.relato_assistencial,
             oc.ocorrencia_ausencia,
             oc.ocorrencia_cancelamento_emprestimo,
+            COALESCE(oc.ocorrencia_cancelamento_he_pre, FALSE) AS ocorrencia_cancelamento_he_pre,
+            COALESCE(oc.ocorrencia_autorizado_rh, FALSE) AS ocorrencia_autorizado_rh,
             oc.conduta_tipo,
             oc.conduta_label,
             oc.conduta_detalhe,
@@ -3851,6 +3854,7 @@ def _montar_payload_mapa_assistencial(db, data_str: str, turno_raw: str) -> dict
     ocorrencias_dia_por_unidade = {}
     for row in condutas_sql:
         cat = (row.categoria_ocorrencia or 'ADMINISTRATIVA').upper()
+        cat_prof = _normalizar_categoria_profissional(row.categoria_profissional)
         ocorr_lista = []
         if cat == 'ASSISTENCIAL':
             ocorr_lista.append('Ocorrência Assistencial')
@@ -3860,14 +3864,21 @@ def _montar_payload_mapa_assistencial(db, data_str: str, turno_raw: str) -> dict
                 ocorr_lista.append('Ausência')
             if row.ocorrencia_cancelamento_emprestimo:
                 ocorr_lista.append('Cancelamento de empréstimo')
+            if row.ocorrencia_cancelamento_he_pre:
+                ocorr_lista.append('Cancelamento HE pré-programada')
+            if row.ocorrencia_autorizado_rh:
+                ocorr_lista.append('Autorizado RH (retirada/banco de horas)')
             resumo_txt = f"{row.conduta_label} ({row.conduta_detalhe})" if row.conduta_detalhe else row.conduta_label
         dt_fmt = (row.atualizado_em - timedelta(hours=3)).strftime('%d/%m/%Y %H:%M') if row.atualizado_em else '--'
         item_oc = {
             'id': row.id,
             'categoria_ocorrencia': cat,
+            'categoria_profissional': cat_prof,
             'jornada': _normalizar_jornada(row.jornada),
             'ocorrencia_ausencia': bool(row.ocorrencia_ausencia),
             'ocorrencia_cancelamento_emprestimo': bool(row.ocorrencia_cancelamento_emprestimo),
+            'ocorrencia_cancelamento_he_pre': bool(row.ocorrencia_cancelamento_he_pre),
+            'ocorrencia_autorizado_rh': bool(row.ocorrencia_autorizado_rh),
             'ocorrencias_lista': ocorr_lista,
             'conduta_tipo': row.conduta_tipo,
             'conduta_label': row.conduta_label,
@@ -3978,6 +3989,8 @@ def _montar_payload_mapa_assistencial(db, data_str: str, turno_raw: str) -> dict
                         'tipo': r.tipo,
                         'quantidade': r.quantidade,
                         'jornada': _normalizar_jornada(getattr(r, 'jornada', '12H')),
+                        'categoria_profissional': _normalizar_categoria_profissional(getattr(r, 'categoria_profissional', 'TEC_AUX')),
+                        'status': str(getattr(r, 'status', 'ATIVO') or 'ATIVO').upper(),
                         'unidade_contraparte': r.unidade_contraparte,
                         'justificativa': r.justificativa or '',
                     }
@@ -4101,6 +4114,13 @@ def _normalizar_jornada(valor: str | None) -> str:
     return "12H"
 
 
+def _normalizar_categoria_profissional(valor: str | None) -> str:
+    c = str(valor or "TEC_AUX").strip().upper()
+    if c in ("ENFERMEIRO", "ENF", "ENFERMEIRA"):
+        return "ENFERMEIRO"
+    return "TEC_AUX"
+
+
 def _calcular_composicao_jornada(db, prog: ProgramacaoAssistencial) -> dict:
     turno = (prog.turno or "DIURNO").strip().upper()
     is_noturno = turno == "NOTURNO"
@@ -4114,13 +4134,21 @@ def _calcular_composicao_jornada(db, prog: ProgramacaoAssistencial) -> dict:
 
     rems = (
         db.query(RemanejamentoAssistencial)
-        .filter(RemanejamentoAssistencial.programacao_id == prog.id)
+        .filter(
+            RemanejamentoAssistencial.programacao_id == prog.id,
+            or_(
+                RemanejamentoAssistencial.status.is_(None),
+                RemanejamentoAssistencial.status == "ATIVO",
+            ),
+        )
         .all()
     )
 
     emp = {"12H": 0, "6H_MANHA": 0, "6H_TARDE": 0}
     rec = {"12H": 0, "6H_MANHA": 0, "6H_TARDE": 0}
     for r in rems:
+        if _normalizar_categoria_profissional(getattr(r, "categoria_profissional", "TEC_AUX")) != "TEC_AUX":
+            continue
         j = _normalizar_jornada(getattr(r, "jornada", "12H"))
         if is_noturno:
             j = "12H"
@@ -4133,13 +4161,19 @@ def _calcular_composicao_jornada(db, prog: ProgramacaoAssistencial) -> dict:
     aus = {"12H": 0, "6H_MANHA": 0, "6H_TARDE": 0}
     try:
         rows_aus = db.execute(text("""
-            SELECT COALESCE(jornada, '12H') AS jornada, COUNT(*) AS qtd
+            SELECT
+                COALESCE(jornada, '12H') AS jornada,
+                SUM(
+                    CASE WHEN ocorrencia_ausencia IS TRUE THEN 1 ELSE 0 END +
+                    CASE WHEN COALESCE(ocorrencia_cancelamento_he_pre, FALSE) IS TRUE THEN 1 ELSE 0 END +
+                    CASE WHEN COALESCE(ocorrencia_autorizado_rh, FALSE) IS TRUE THEN 1 ELSE 0 END
+                ) AS qtd
             FROM ocorrencias_condutas_assistenciais
             WHERE nome_unidade = :nome_unidade
               AND data_programacao = :data_prog
               AND UPPER(turno) = :turno
               AND COALESCE(categoria_ocorrencia, 'ADMINISTRATIVA') = 'ADMINISTRATIVA'
-              AND ocorrencia_ausencia IS TRUE
+              AND COALESCE(categoria_profissional, 'TEC_AUX') = 'TEC_AUX'
             GROUP BY COALESCE(jornada, '12H')
         """), {
             "nome_unidade": prog.nome_unidade,
