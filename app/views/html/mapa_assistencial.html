@@ -285,7 +285,7 @@
             </div>
 
             <div id="ar-qtd-he-wrap" class="field-group" style="display:none; margin:0;">
-                <label for="ar-qtd-he">Quantidade de Horas Extras a Cancelar *</label>
+                <label id="ar-qtd-he-label" for="ar-qtd-he">Quantidade de Horas Extras a Cancelar *</label>
                 <input
                     type="number"
                     inputmode="numeric"
@@ -846,17 +846,23 @@
             `${unidadeModalAtual.nome_unidade} • ${mapaAssistencialData.data_br} (${mapaAssistencialData.turno})`;
         document.getElementById("ar-descricao").innerText = ehCancelHe
             ? `HE aprovadas disponíveis para cancelamento: ${qtdAprovadas}. Informe a quantidade e o motivo para atualizar o status para CANCELADA, recalcular o quadro e avisar no Chat.`
-            : "Registra a autorização do RH no relatório, reajusta o quadro de colaboradores e envia aviso automático no Chat para o responsável.";
+            : "Informe a quantidade autorizada pelo RH para retirada/banco de horas. O sistema registrará no relatório, reajustará o quadro e avisará o responsável no Chat.";
 
         const qtdWrap = document.getElementById("ar-qtd-he-wrap");
+        const qtdLbl = document.getElementById("ar-qtd-he-label");
         const qtdInp = document.getElementById("ar-qtd-he");
         const obsLbl = document.getElementById("ar-obs-label");
         const obsInp = document.getElementById("ar-observacao");
 
-        if (qtdWrap) qtdWrap.style.display = ehCancelHe ? "block" : "none";
+        if (qtdWrap) qtdWrap.style.display = "block";
+        if (qtdLbl) {
+            qtdLbl.innerText = ehCancelHe
+                ? "Quantidade de Horas Extras a Cancelar *"
+                : "Quantidade de Horas Extras Autorizadas pelo RH *";
+        }
         if (qtdInp) {
-            qtdInp.required = ehCancelHe;
-            qtdInp.max = String(Math.max(qtdAprovadas, 1));
+            qtdInp.required = true;
+            qtdInp.max = ehCancelHe ? String(Math.max(qtdAprovadas, 1)) : "20";
             qtdInp.value = "1";
         }
         if (obsLbl) obsLbl.innerText = ehCancelHe ? "Motivo do cancelamento *" : "Observação (opcional)";
@@ -875,7 +881,7 @@
         if (modal) {
             modal.style.display = "flex";
             _registrarEstadoModalMobile("modal-acao-rapida-mapa");
-            setTimeout(() => (ehCancelHe ? qtdInp : obsInp)?.focus(), 40);
+            setTimeout(() => qtdInp?.focus(), 40);
         }
     }
 
@@ -893,13 +899,19 @@
         const observacao = (document.getElementById("ar-observacao")?.value || "").trim();
         const quantidadeHe = parseInt(document.getElementById("ar-qtd-he")?.value || "1", 10);
 
+        if (!Number.isFinite(quantidadeHe) || quantidadeHe < 1) {
+            mostrarToast("Informe uma quantidade válida.", true);
+            document.getElementById("ar-qtd-he")?.focus();
+            return;
+        }
+
         if (payloadBase.acao === "CANCELAR_HE_PRE") {
             const qtdAprovadas = Number(unidadeModalAtual?.solicitacao_hora_extra?.qtd_aprovadas || 0);
             if (qtdAprovadas < 1) {
                 mostrarToast("Este centro de custo não possui hora extra aprovada para cancelar.", true);
                 return;
             }
-            if (!Number.isFinite(quantidadeHe) || quantidadeHe < 1 || quantidadeHe > qtdAprovadas) {
+            if (quantidadeHe > qtdAprovadas) {
                 mostrarToast(`Informe uma quantidade entre 1 e ${qtdAprovadas}.`, true);
                 document.getElementById("ar-qtd-he")?.focus();
                 return;

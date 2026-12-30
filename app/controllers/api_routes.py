@@ -4209,9 +4209,18 @@ def _calcular_composicao_jornada(db, prog: ProgramacaoAssistencial) -> dict:
                 COALESCE(jornada, '12H') AS jornada,
                 SUM(
                     CASE WHEN ocorrencia_ausencia IS TRUE THEN 1 ELSE 0 END +
-                    CASE WHEN COALESCE(ocorrencia_cancelamento_he_pre, FALSE) IS TRUE THEN 1 ELSE 0 END +
-                    CASE WHEN COALESCE(ocorrencia_autorizado_rh, FALSE) IS TRUE THEN 1 ELSE 0 END
-                ) AS qtd
+                    CASE WHEN COALESCE(ocorrencia_cancelamento_he_pre, FALSE) IS TRUE THEN 1 ELSE 0 END
+                ) AS qtd_base,
+                COALESCE(SUM(
+                    CASE
+                        WHEN COALESCE(ocorrencia_autorizado_rh, FALSE) IS TRUE THEN
+                            COALESCE(
+                                NULLIF(substring(conduta_detalhe FROM 'Qtd:[[:space:]]*([0-9]+)'), '')::int,
+                                1
+                            )
+                        ELSE 0
+                    END
+                ), 0) AS qtd_rh
             FROM ocorrencias_condutas_assistenciais
             WHERE nome_unidade = :nome_unidade
               AND data_programacao = :data_prog
@@ -4228,7 +4237,7 @@ def _calcular_composicao_jornada(db, prog: ProgramacaoAssistencial) -> dict:
             j = _normalizar_jornada(row.jornada)
             if is_noturno:
                 j = "12H"
-            aus[j] += int(row.qtd or 0)
+            aus[j] += int(row.qtd_base or 0) + int(row.qtd_rh or 0)
     except Exception:
         pass
 
@@ -7727,11 +7736,10 @@ def acao_rapida_mapa_assistencial():
         return jsonify({'sucesso': False, 'mensagem': 'Unidade, data e turno são obrigatórios.'}), 400
     if acao not in ('CANCELAR_HE_PRE', 'AUTORIZADO_RH'):
         return jsonify({'sucesso': False, 'mensagem': 'Ação rápida inválida.'}), 400
-    if acao == 'CANCELAR_HE_PRE':
-        if quantidade_he < 1:
-            return jsonify({'sucesso': False, 'mensagem': 'Informe uma quantidade de horas extras maior que zero.'}), 400
-        if not justificativa:
-            return jsonify({'sucesso': False, 'mensagem': 'Informe o motivo do cancelamento da Hora Extra.'}), 400
+    if quantidade_he < 1:
+        return jsonify({'sucesso': False, 'mensagem': 'Informe uma quantidade maior que zero.'}), 400
+    if acao == 'CANCELAR_HE_PRE' and not justificativa:
+        return jsonify({'sucesso': False, 'mensagem': 'Informe o motivo do cancelamento da Hora Extra.'}), 400
 
     try:
         data_prog = datetime.strptime(data_str, '%Y-%m-%d').date()
@@ -7755,30 +7763,45 @@ def acao_rapida_mapa_assistencial():
         )
 
         if acao == 'CANCELAR_HE_PRE':
-            conduta_tipo = 'CANCELAMENTO_HE_PRE'
-            conduta_label = f'Cancelamento HE pré-programada ({quantidade_he})'
-            ocorr_canc_he_pre = True
-            ocorr_autorizado_rh = False
-            titulo_chat = f"HE cancelada ({quantidade_he}) • {nome_unidade}"
-            detalhe = f"Qtd: {quantidade_he} • Motivo: {justificativa}"
-
-            restantes_cancelar = quantidade_he
             sols_he = (
                 db.query(SolicitacaoHoraExtra)
                 .filter(SolicitacaoHoraExtra.programacao_id == prog.id)
                 .order_by(SolicitacaoHoraExtra.id.desc())
                 .all()
             )
+
+            sols_com_itens = []
+            total_aprovadas_disp = 0
             for sol in sols_he:
+                itens = _normalizar_itens_solicitacao_he(sol)
+                qtd_aprov = sum(1 for i in itens if str(i.get('status') or '').upper() == 'APROVADA')
+                if qtd_aprov > 0:
+                    sols_com_itens.append((sol, itens))
+                    total_aprovadas_disp += qtd_aprov
+
+            if total_aprovadas_disp < 1:
+                db.rollback()
+                return jsonify({
+                    'sucesso': False,
+                    'mensagem': f'Não há hora extra aprovada em {nome_unidade} para cancelar.'
+                }), 400
+
+            if quantidade_he > total_aprovadas_disp:
+                db.rollback()
+                return jsonify({
+                    'sucesso': False,
+                    'mensagem': f'Quantidade solicitada ({quantidade_he}) excede o total de HE aprovadas ({total_aprovadas_disp}) em {nome_unidade}.'
+                }), 400
+
+            restantes_cancelar = quantidade_he
+            for sol, itens in sols_com_itens:
                 if restantes_cancelar <= 0:
                     break
-                itens = _normalizar_itens_solicitacao_he(sol)
                 alterou_sol = False
                 for it in itens:
                     if restantes_cancelar <= 0:
                         break
-                    st_atual = str(it.get('status') or 'PENDENTE').upper()
-                    if st_atual in ('APROVADA', 'PENDENTE'):
+                    if str(it.get('status') or '').upper() == 'APROVADA':
                         it['status'] = 'CANCELADA'
                         it['motivo_resposta'] = justificativa
                         it['respondido_por'] = autor_nome
@@ -7787,31 +7810,38 @@ def acao_rapida_mapa_assistencial():
                         alterou_sol = True
                 if alterou_sol:
                     sol.justificativas_json = json.dumps(itens, ensure_ascii=False)
-                    sol.motivo_resposta = justificativa
+                    sol.motivo_resposta = f"[CANCELADA] {justificativa}"
                     sol.respondido_por_id = int(id_user)
                     sol.respondido_em = agora_utc
                     sol.atualizado_em = agora_utc
-                    qtd_aprov = sum(1 for i in itens if str(i.get('status') or '').upper() == 'APROVADA')
-                    qtd_pend = sum(1 for i in itens if str(i.get('status') or '').upper() == 'PENDENTE')
-                    qtd_canc = sum(1 for i in itens if str(i.get('status') or '').upper() == 'CANCELADA')
-                    if qtd_canc == len(itens):
-                        sol.status = 'CANCELADA'
-                    elif qtd_pend > 0:
-                        sol.status = 'PENDENTE'
-                    elif qtd_aprov > 0:
+                    qtd_aprov_rest = sum(1 for i in itens if str(i.get('status') or '').upper() == 'APROVADA')
+                    qtd_pend_rest = sum(1 for i in itens if str(i.get('status') or '').upper() == 'PENDENTE')
+                    if qtd_aprov_rest > 0:
                         sol.status = 'APROVADA'
+                    elif qtd_pend_rest > 0:
+                        sol.status = 'PENDENTE'
                     else:
-                        sol.status = 'CANCELADA'
+                        sol.status = 'RECUSADA'
 
-            msg_ok = f"Cancelamento de {quantidade_he} HE registrado, quadro recalculado e responsável avisado no Chat!"
+            conduta_tipo = 'CANCELAMENTO_HE_PRE'
+            conduta_label = f'Cancelamento HE pré-programada ({quantidade_he})'
+            ocorr_canc_he_pre = True
+            ocorr_autorizado_rh = False
+            titulo_chat = f"HE cancelada ({quantidade_he}) • {nome_unidade}"
+            detalhe = f"Qtd: {quantidade_he} • Motivo: {justificativa}"
+            msg_ok = f"Cancelamento de {quantidade_he} HE aprovado registrado, quadro recalculado e responsável avisado no Chat!"
         else:
             conduta_tipo = 'AUTORIZADO_RH'
-            conduta_label = 'Autorizado RH (retirada/banco)'
+            conduta_label = f'Autorizado RH (retirada/banco • {quantidade_he})'
             ocorr_canc_he_pre = False
             ocorr_autorizado_rh = True
-            titulo_chat = f"Autorizado RH (retirada/banco) • {nome_unidade}"
-            detalhe = justificativa or f"Autorizado RH - retirada/banco de horas ({jornada})"
-            msg_ok = "Autorizado RH registrado e responsável avisado no Chat!"
+            titulo_chat = f"Autorizado RH ({quantidade_he}) • {nome_unidade}"
+            detalhe = f"Qtd: {quantidade_he}" + (f" • {justificativa}" if justificativa else f" • Retirada/banco de horas ({jornada})")
+            nota_rh = f"Autorizado RH ({jornada}): {detalhe}"
+            obs_atual = (prog.observacao or '').strip()
+            if nota_rh not in obs_atual:
+                prog.observacao = f"{obs_atual} | {nota_rh}" if obs_atual else nota_rh
+            msg_ok = f"Autorizado RH ({quantidade_he}) registrado no relatório, quadro recalculado e responsável avisado no Chat!"
 
         db.execute(text("""
             INSERT INTO ocorrencias_condutas_assistenciais (
@@ -7859,9 +7889,9 @@ def acao_rapida_mapa_assistencial():
                 remetente_id=int(id_user),
                 destinatario_id=dest_uid,
                 titulo=titulo_chat,
-                descricao=f"{autor_nome} registrou em {data_br} ({turno} • {jornada}): {detalhe}. O quadro efetivo foi recalculado.",
-                link_aba="MAPA_HE",
-                link_texto="Analisar cenário",
+                descricao=f"{autor_nome} registrou em {data_br} ({turno} • {jornada}): {detalhe}. O quadro de colaboradores foi reajustado.",
+                link_aba="MAPA_HE" if acao == 'CANCELAR_HE_PRE' else "MAPA",
+                link_texto="Analisar cenário" if acao == 'CANCELAR_HE_PRE' else "Ver no Mapa",
             )
 
         db.commit()
