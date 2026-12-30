@@ -153,12 +153,28 @@
 
     .chatbox-body {
         flex: 1;
+        min-height: 0;
         overflow-y: auto;
+        overflow-x: hidden;
+        -webkit-overflow-scrolling: touch;
         background: #f8fafc;
         padding: 8px;
         display: flex;
         flex-direction: column;
         gap: 6px;
+    }
+    .chatbox-body::-webkit-scrollbar {
+        width: 6px;
+    }
+    .chatbox-body::-webkit-scrollbar-track {
+        background: transparent;
+    }
+    .chatbox-body::-webkit-scrollbar-thumb {
+        background: #cbd5e1;
+        border-radius: 999px;
+    }
+    .chatbox-body::-webkit-scrollbar-thumb:hover {
+        background: #94a3b8;
     }
     .chatbox-body.is-conversa {
         background: #f1f5f9;
@@ -184,6 +200,8 @@
         position: relative;
         display: flex;
         align-items: center;
+        flex-shrink: 0;
+        min-height: 60px;
         background: #ffffff;
         border: 1px solid #e2e8f0;
         border-radius: 12px;
@@ -263,6 +281,7 @@
     .chatbox-msg-wrap {
         display: flex;
         align-items: center;
+        flex-shrink: 0;
         gap: 4px;
         max-width: 92%;
     }
@@ -302,6 +321,7 @@
         border-radius: 14px;
         font-size: 0.82rem;
         line-height: 1.42;
+        white-space: pre-line;
         word-break: break-word;
         box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06);
     }
@@ -342,6 +362,7 @@
 
     .chatbox-card-notificacao {
         align-self: flex-start;
+        flex-shrink: 0;
         width: 92%;
         background: #ffffff;
         border: 1.5px solid #93c5fd;
@@ -366,6 +387,199 @@
     .chatbox-card-notificacao.aplicada .chatbox-card-title { color: #065f46; }
     .chatbox-card-desc { color: #334155; line-height: 1.4; }
     .chatbox-bubble-time { display: block; font-size: 0.65rem; opacity: 0.78; margin-top: 3px; text-align: right; font-variant-numeric: tabular-nums; }
+
+    .chat-rel-card {
+        width: 96%;
+        flex-shrink: 0;
+        background: #ffffff;
+        border: 1.5px solid #cbd5e1;
+        border-radius: 14px;
+        overflow: hidden;
+        font-size: 0.76rem;
+        color: #0f172a;
+        box-shadow: 0 4px 14px rgba(15, 23, 42, 0.08);
+        align-self: flex-start;
+    }
+    .chat-rel-card.minha {
+        align-self: flex-end;
+        border-color: #93c5fd;
+    }
+    .chat-rel-head {
+        background: #1e3a8a;
+        color: #ffffff;
+        padding: 9px 11px;
+    }
+    .chat-rel-title {
+        font-size: 0.82rem;
+        font-weight: 800;
+        line-height: 1.25;
+    }
+    .chat-rel-sub {
+        font-size: 0.68rem;
+        color: #dbeafe;
+        margin-top: 2px;
+    }
+    .chat-rel-body {
+        padding: 9px 10px;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+    }
+    .chat-rel-badges {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 5px;
+    }
+    .chat-rel-pill {
+        font-size: 0.65rem;
+        font-weight: 800;
+        padding: 2px 7px;
+        border-radius: 999px;
+        border: 1px solid #cbd5e1;
+        background: #f1f5f9;
+        color: #334155;
+    }
+    .chat-rel-pill.ok { background: #dcfce7; border-color: #86efac; color: #065f46; }
+    .chat-rel-pill.warn { background: #fef3c7; border-color: #fcd34d; color: #92400e; }
+    .chat-rel-pill.crit { background: #fee2e2; border-color: #fca5a5; color: #991b1b; }
+    .chat-rel-pill.info { background: #dbeafe; border-color: #93c5fd; color: #1e40af; }
+    .chat-rel-enf {
+        background: #ecfdf5;
+        border: 1px solid #a7f3d0;
+        color: #065f46;
+        border-radius: 8px;
+        padding: 6px 8px;
+        font-size: 0.72rem;
+        line-height: 1.35;
+    }
+    .chat-rel-kpis {
+        display: grid;
+        grid-template-columns: repeat(2, 1fr);
+        gap: 5px;
+    }
+    .chat-rel-kpi {
+        background: #f8fafc;
+        border: 1px solid #e2e8f0;
+        border-radius: 8px;
+        padding: 6px 8px;
+    }
+    .chat-rel-kpi span {
+        display: block;
+        font-size: 0.62rem;
+        font-weight: 700;
+        text-transform: uppercase;
+        color: #64748b;
+    }
+    .chat-rel-kpi strong {
+        display: block;
+        font-size: 0.82rem;
+        font-weight: 800;
+        color: #0f172a;
+        margin-top: 1px;
+        font-variant-numeric: tabular-nums;
+    }
+    .chat-rel-section {
+        border: 1px solid #e2e8f0;
+        border-radius: 9px;
+        background: #f8fafc;
+        padding: 7px 8px;
+    }
+    .chat-rel-sec-title {
+        font-size: 0.64rem;
+        font-weight: 800;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+        color: #475569;
+        margin-bottom: 5px;
+    }
+    .chat-rel-table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 0.7rem;
+        font-variant-numeric: tabular-nums;
+    }
+    .chat-rel-table th {
+        text-align: center;
+        color: #64748b;
+        font-size: 0.62rem;
+        font-weight: 800;
+        padding: 2px 3px 4px;
+        border-bottom: 1px solid #cbd5e1;
+    }
+    .chat-rel-table th:first-child,
+    .chat-rel-table td:first-child {
+        text-align: left;
+    }
+    .chat-rel-table td {
+        text-align: center;
+        padding: 4px 3px;
+        border-bottom: 1px solid #eef2f6;
+    }
+    .chat-rel-table tr:last-child td {
+        border-bottom: none;
+    }
+    .chat-rel-disp {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 5px;
+        margin-top: 5px;
+    }
+    .chat-rel-disp div {
+        background: #ffffff;
+        border: 1px solid #cbd5e1;
+        border-radius: 6px;
+        padding: 4px 6px;
+        display: flex;
+        justify-content: space-between;
+        font-size: 0.68rem;
+    }
+    .chat-rel-nir {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 5px;
+        text-align: center;
+    }
+    .chat-rel-nir div {
+        background: #ffffff;
+        border: 1px solid #cbd5e1;
+        border-radius: 6px;
+        padding: 5px 4px;
+    }
+    .chat-rel-nir span {
+        display: block;
+        font-size: 0.6rem;
+        font-weight: 700;
+        color: #64748b;
+    }
+    .chat-rel-nir strong {
+        display: block;
+        font-size: 0.85rem;
+        font-weight: 800;
+        margin-top: 1px;
+    }
+    .chat-rel-item {
+        background: #ffffff;
+        border: 1px solid #e2e8f0;
+        border-radius: 7px;
+        padding: 5px 7px;
+        font-size: 0.7rem;
+        line-height: 1.35;
+        margin-top: 4px;
+    }
+    .chat-rel-item.is-emp { background: #eff6ff; border-color: #93c5fd; }
+    .chat-rel-item.is-rec { background: #f0fdf4; border-color: #86efac; }
+    .chat-rel-item.is-canc { background: #f1f5f9; border-color: #cbd5e1; opacity: 0.75; text-decoration: line-through; }
+    .chat-rel-foot {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        padding: 7px 10px;
+        background: #f1f5f9;
+        border-top: 1px solid #e2e8f0;
+        font-size: 0.66rem;
+        color: #64748b;
+    }
 
     .chatbox-reply-preview {
         display: none;
@@ -1037,6 +1251,148 @@
         setTimeout(() => document.getElementById("chatbox-msg-input")?.focus(), 50);
     }
 
+    function _renderizarCardRelatorioMapa(card, m) {
+        const d = card.dados || {};
+        const j = d.composicao_jornada || null;
+        const isNoturno = String(d.turno || "").toUpperCase() === "NOTURNO";
+
+        const badgeRisco = d.risco_label
+            ? `<span class="chat-rel-pill ${_escChat(d.risco_cls || "info")}">${_escChat(d.risco_label)} (${_escChat(d.pacientes_por_colaborador ?? 0)} pac/col)</span>`
+            : "";
+        const badgeIndice = d.indice_label
+            ? `<span class="chat-rel-pill ${_escChat(d.indice_cls || "info")}">${_escChat(d.indice_label)} (${_escChat(d.leitos_por_colaborador ?? 0)} leit/col)</span>`
+            : "";
+
+        const enfHtml = d.enfermeiro
+            ? `<div class="chat-rel-enf"><strong>Enfermeiro(a):</strong> ${_escChat(d.enfermeiro)}</div>`
+            : "";
+
+        let kpisHtml = "";
+        if (d.programado) {
+            kpisHtml = `
+                <div class="chat-rel-kpis">
+                    <div class="chat-rel-kpi"><span>Internados</span><strong>${_escChat(d.pacientes_internados ?? 0)}</strong></div>
+                    <div class="chat-rel-kpi"><span>Ocupação</span><strong>${_escChat(d.taxa_ocupacao ?? 0)}%</strong></div>
+                    <div class="chat-rel-kpi"><span>Leitos Fís. / Bloq.</span><strong>${_escChat(d.leitos_fisicos ?? 0)} / ${_escChat(d.leitos_bloqueados ?? 0)}</strong></div>
+                    <div class="chat-rel-kpi"><span>Operac. / Vagos</span><strong>${_escChat(d.leitos_operacionais ?? 0)} / ${_escChat(d.leitos_vagos ?? 0)}</strong></div>
+                    <div class="chat-rel-kpi" style="grid-column:span 2;"><span>Equipe Programada → Efetiva</span><strong>${_escChat(d.qtd_programados ?? 0)} → ${_escChat(d.qtd_efetivos ?? 0)} colaboradores</strong></div>
+                </div>
+            `;
+        } else {
+            kpisHtml = `<div class="chat-rel-item">Programação ainda não lançada. Internados (Censo MV): <strong>${_escChat(d.internados_censo_atual ?? 0)}</strong></div>`;
+        }
+
+        let jornadaHtml = "";
+        if (d.programado && j && j.programado && j.efetivo) {
+            const linha = (lbl, key) => `
+                <tr>
+                    <td><strong>${lbl}</strong></td>
+                    <td>${Number(j.programado[key] || 0)}</td>
+                    <td style="color:#b91c1c; font-weight:800;">-${Number(j.ausencias?.[key] || 0)}</td>
+                    <td style="color:#1d4ed8; font-weight:800;">-${Number(j.emprestados?.[key] || 0)}</td>
+                    <td style="color:#047857; font-weight:800;">+${Number(j.recebidos?.[key] || 0)}</td>
+                    <td><strong>${Number(j.efetivo[key] || 0)}</strong></td>
+                </tr>
+            `;
+            const linhas = isNoturno
+                ? linha("12h", "12H")
+                : linha("12h", "12H") + linha("6h Manhã", "6H_MANHA") + linha("6h Tarde", "6H_TARDE");
+
+            const disp = (!isNoturno && j.disponibilidade_periodo)
+                ? `<div class="chat-rel-disp">
+                       <div><span>Manhã (12h+6hM)</span><strong>${Number(j.disponibilidade_periodo.manha || 0)}</strong></div>
+                       <div><span>Tarde (12h+6hT)</span><strong>${Number(j.disponibilidade_periodo.tarde || 0)}</strong></div>
+                   </div>`
+                : "";
+
+            jornadaHtml = `
+                <div class="chat-rel-section">
+                    <div class="chat-rel-sec-title">Composição por Jornada</div>
+                    <table class="chat-rel-table">
+                        <thead>
+                            <tr>
+                                <th>Jorn.</th>
+                                <th>Prog.</th>
+                                <th style="color:#b91c1c;">Aus.</th>
+                                <th style="color:#1d4ed8;">Emp.</th>
+                                <th style="color:#047857;">Rec.</th>
+                                <th>Efet.</th>
+                            </tr>
+                        </thead>
+                        <tbody>${linhas}</tbody>
+                    </table>
+                    ${disp}
+                </div>
+            `;
+        }
+
+        const nirHtml = `
+            <div class="chat-rel-section">
+                <div class="chat-rel-sec-title">Censo MV / Regulação NIR</div>
+                <div class="chat-rel-nir">
+                    <div><span>Altas</span><strong style="color:#059669;">${Number(d.qtd_altas || 0)}</strong></div>
+                    <div><span>Cedidos</span><strong style="color:#1d4ed8;">${Number(d.qtd_leitos_cedidos || 0)}</strong></div>
+                    <div><span>Regulados</span><strong style="color:#d97706;">${Number(d.qtd_leitos_regulados || 0)}</strong></div>
+                </div>
+            </div>
+        `;
+
+        const rems = Array.isArray(d.remanejamentos) ? d.remanejamentos : [];
+        const remsHtml = rems.length
+            ? `<div class="chat-rel-section">
+                   <div class="chat-rel-sec-title">Remanejamentos (${rems.length})</div>
+                   ${rems.map(r => {
+                       const isEmp = r.tipo === "EMPRESTIMO";
+                       const isCanc = String(r.status || "ATIVO").toUpperCase() === "CANCELADO";
+                       const cls = isCanc ? "is-canc" : (isEmp ? "is-emp" : "is-rec");
+                       const acao = isEmp ? "Emprestou para" : "Recebeu de";
+                       return `<div class="chat-rel-item ${cls}"><strong>${acao}:</strong> ${_escChat(r.unidade_contraparte)} • ${_escChat(r.categoria_label || "")} • ${_escChat(r.jornada_label || "")} (<strong>${Number(r.quantidade || 0)}</strong>)${isCanc ? " [CANCELADO]" : ""}</div>`;
+                   }).join("")}
+               </div>`
+            : "";
+
+        const ocorrs = Array.isArray(d.ocorrencias) ? d.ocorrencias : [];
+        const ocorrsHtml = ocorrs.length
+            ? `<div class="chat-rel-section">
+                   <div class="chat-rel-sec-title">Ocorrências do Dia (${ocorrs.length})</div>
+                   ${ocorrs.map(it => `
+                       <div class="chat-rel-item">
+                           <div style="font-size:0.63rem; font-weight:800; color:#1d4ed8; text-transform:uppercase;">${_escChat(it.natureza)} • ${_escChat(it.categoria_label)} • ${_escChat(it.jornada_label)}</div>
+                           <div><strong>Ocorrência:</strong> ${_escChat(it.ocorrencia)}</div>
+                           <div><strong>Conduta:</strong> ${_escChat(it.resumo)}</div>
+                       </div>
+                   `).join("")}
+               </div>`
+            : "";
+
+        const obsHtml = d.observacao
+            ? `<div class="chat-rel-section"><div class="chat-rel-sec-title">Observação do Gestor</div><div>${_escChat(d.observacao)}</div></div>`
+            : "";
+
+        return `
+            <div class="chat-rel-card ${m.minha ? "minha" : ""}" data-chat-msg-id="${m.id}">
+                <div class="chat-rel-head">
+                    <div class="chat-rel-title">${_escChat(d.nome_unidade || card.titulo || "Unidade")}</div>
+                    <div class="chat-rel-sub">${_escChat(d.bloco_label || "--")} • ${_escChat(d.data_br || "")} (${_escChat(d.turno || "")})</div>
+                </div>
+                <div class="chat-rel-body">
+                    ${(badgeRisco || badgeIndice) ? `<div class="chat-rel-badges">${badgeRisco}${badgeIndice}</div>` : ""}
+                    ${enfHtml}
+                    ${kpisHtml}
+                    ${jornadaHtml}
+                    ${nirHtml}
+                    ${remsHtml}
+                    ${ocorrsHtml}
+                    ${obsHtml}
+                </div>
+                <div class="chat-rel-foot">
+                    <span>${_escChat(m.hora || "")}</span>
+                    <button type="button" class="btn btn-outline btn-sm" style="min-height:28px; padding:2px 9px; font-size:0.68rem;" onclick="navegarPeloLinkChat('MAPA')">Abrir no Mapa</button>
+                </div>
+            </div>
+        `;
+    }
+
     function _renderizarListaMensagensHtml(msgs) {
         const pendentesDesta = _chatMensagensPendentes.filter(
             pm => _chatboxPessoaAtiva && pm.destinatario_id === _chatboxPessoaAtiva.usuario_id
@@ -1051,6 +1407,10 @@
             if (rawTxt.startsWith(PREFIXO_CARD_CHAT)) {
                 try {
                     const card = JSON.parse(rawTxt.slice(PREFIXO_CARD_CHAT.length));
+                    if (card.tipo === "RELATORIO_MAPA") {
+                        return _renderizarCardRelatorioMapa(card, m);
+                    }
+
                     const isAplicada = card.status_conduta === "APLICADA";
 
                     if (m.minha) {
