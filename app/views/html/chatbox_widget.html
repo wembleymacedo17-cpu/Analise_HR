@@ -1449,6 +1449,7 @@
                     }
 
                     const isAplicada = card.status_conduta === "APLICADA";
+                    const ehCardHE = card.tipo === "SOLICITACAO_HE" || /solicita[cç][aã]o de he/i.test(String(card.titulo || ""));
 
                     if (m.minha) {
                         const tituloEnv = String(card.titulo || "Aviso enviado").replace(/^Nova\s+/i, "Enviada: ");
@@ -1467,11 +1468,16 @@
 
                     let btnsLinks = "";
                     if (Array.isArray(card.botoes) && card.botoes.length) {
-                        btnsLinks = card.botoes.map(b =>
-                            `<button type="button" class="btn ${_escChat(b.classe || "btn-primary")} btn-sm" onclick="navegarPeloLinkChat('${_escChat(b.link_aba || "")}')">${_escChat(b.texto || "Abrir")}</button>`
-                        ).join("");
+                        btnsLinks = card.botoes.map(b => {
+                            let linkDestino = String(b.link_aba || "");
+                            if (ehCardHE && linkDestino === "MAPA" && /cen[aá]rio/i.test(String(b.texto || ""))) {
+                                linkDestino = "MAPA_HE";
+                            }
+                            return `<button type="button" class="btn ${_escChat(b.classe || "btn-primary")} btn-sm" onclick="navegarPeloLinkChat('${_escChat(linkDestino)}')">${_escChat(b.texto || "Abrir")}</button>`;
+                        }).join("");
                     } else if (card.link_aba) {
-                        btnsLinks = `<button type="button" class="btn btn-primary btn-sm" onclick="navegarPeloLinkChat('${_escChat(card.link_aba)}')">${_escChat(card.link_texto || "Abrir")}</button>`;
+                        const linkDestino = (ehCardHE && card.link_aba === "MAPA") ? "MAPA_HE" : card.link_aba;
+                        btnsLinks = `<button type="button" class="btn btn-primary btn-sm" onclick="navegarPeloLinkChat('${_escChat(linkDestino)}')">${_escChat(card.link_texto || "Abrir")}</button>`;
                     }
 
                     return sepDataHtml + `
@@ -1692,14 +1698,25 @@
         _despacharMensagemPendente(pm);
     }
 
-    function navegarPeloLinkChat(linkAba) {
+    async function navegarPeloLinkChat(linkAba) {
         toggleChatboxWidget(false);
         if (linkAba === "CONSULTAR_PROG") {
             const btnSub = document.getElementById("btn-sub-consultar-relatorios");
             if (typeof abrirConsultarRelatoriosProgramacao === "function") abrirConsultarRelatoriosProgramacao(btnSub);
-        } else if (linkAba === "MAPA") {
+        } else if (linkAba === "MAPA" || linkAba === "MAPA_HE") {
             const btnMapa = document.querySelector('[data-tab="aba-mapa-assistencial"]');
             if (btnMapa) btnMapa.click();
+            if (linkAba === "MAPA_HE") {
+                if (typeof window.ativarVisaoSolicitacoesHEMapa === "function") {
+                    window.ativarVisaoSolicitacoesHEMapa();
+                }
+                if (typeof carregarMapaAssistencial === "function" && typeof mapaAssistencialData !== "undefined" && !mapaAssistencialData) {
+                    await carregarMapaAssistencial();
+                    if (typeof window.ativarVisaoSolicitacoesHEMapa === "function") {
+                        window.ativarVisaoSolicitacoesHEMapa();
+                    }
+                }
+            }
         } else if (linkAba === "SOLICITACOES_HE") {
             const btnSol = document.getElementById("btn-menu-solicitacoes-he") || document.querySelector('[data-tab="aba-solicitacoes-he"]');
             if (btnSol) btnSol.click();
